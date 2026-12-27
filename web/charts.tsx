@@ -144,7 +144,15 @@ export function Metrics({
     </div>
   );
 }
-function Plot({ rows, k, kind }: { rows: any[]; k: string; kind: string }) {
+export function Plot({
+  rows,
+  k,
+  kind,
+}: {
+  rows: any[];
+  k: string;
+  kind: string;
+}) {
   const [idx, hover] = useState<number | null>(null),
     id = useId();
   const values = rows.map((r) => r[k]),

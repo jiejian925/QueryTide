@@ -161,3 +161,98 @@ for (const test of bench) {
   }
 }
 console.log(bench.length, "benchmark results match independent references");
+const batch = async (db, queries) =>
+  (
+    await cloud.ask(db, "Multi-part question", null, false, {
+      action: "query",
+      queries,
+    })
+  ).results;
+const where = [{ field: "driver_origin", op: "=", value: "China" }];
+const plans = [
+  {
+    fields: ["season"],
+    measures: ["entries", "total_points"],
+    where,
+    chart: "bar",
+  },
+  {
+    fields: ["driver", "season"],
+    measures: ["entries"],
+    where,
+    order_by: "season",
+  },
+  { fields: ["driver", "day", "grand_prix", "finish"], where },
+];
+const raceResults = await batch("racing", plans);
+assert.deepEqual(
+  raceResults[0].rows.map((r) => [r.season, r.entries, r.total_points]),
+  [
+    ["2022", 22, 6],
+    ["2023", 22, 6],
+    ["2024", 24, 4],
+  ],
+);
+assert.ok(raceResults[1].rows.every((r) => r.driver === "Guanyu Zhou"));
+assert.equal(raceResults[2].rows.length, 68);
+assert.deepEqual(
+  raceResults.map((r) => r.chart),
+  ["bar", "table", "table"],
+);
+const flightResults = await batch("flights", [
+  { measures: ["flights", "arrivals", "delayed"] },
+  {
+    fields: ["day", "origin", "carrier", "arrival_delay"],
+    where: [{ field: "origin", value: "JFK" }],
+    order_by: "arrival_delay",
+    direction: "desc",
+    limit: 5,
+  },
+]);
+assert.deepEqual(flightResults[0].rows, [
+  { flights: 336776, arrivals: 327346, delayed: 80100 },
+]);
+assert.equal(flightResults[1].rows.length, 5);
+const orderResults = await batch("delivery", [
+  {
+    fields: ["state", "purchase_month"],
+    measures: ["orders", "late_rate"],
+    where: [
+      { field: "state", value: "SP" },
+      { field: "purchase_month", value: "2018-06-01" },
+    ],
+  },
+  {
+    fields: ["order_id", "state"],
+    where: [{ field: "late", value: 1 }],
+    limit: 10,
+  },
+]);
+assert.equal(orderResults[0].rows[0].orders, 365);
+assert.equal(orderResults[0].rows[0].late_rate, 79 / 365);
+assert.equal(orderResults[1].rows.length, 10);
+await assert.rejects(batch("delivery", [{ fields: ["unknown_field"] }]));
+await assert.rejects(batch("racing", Array(7).fill(plans[0])));
+assert.equal(
+  (
+    await batch("racing", [
+      {
+        fields: ["driver"],
+        where: [{ field: "driver", value: "a' or 1=1 --" }],
+      },
+    ])
+  )[0].rows.length,
+  0,
+);
+console.log(
+  "Multi-query, detail, ranking, combined filters, independent counts and invalid plan tests passed",
+);
+const compare = await batch("delivery", [
+  {
+    fields: ["purchase_month", "state"],
+    measures: ["late_rate"],
+    where: [{ field: "state", op: "in", value: ["SP", "RJ"] }],
+  },
+]);
+assert.equal(compare[0].chart, "comparison");
+assert.equal(compare[0].rows.length, 24);

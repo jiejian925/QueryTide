@@ -8,6 +8,7 @@ import planner, duckdb
 from datasets import analytics as a
 from studio.projects import seed
 from studio.gitlab import ci_yaml
+from detail_data import build as build_detail
 
 out = Path("hosted")
 out.mkdir(exist_ok=True)
@@ -54,7 +55,12 @@ for name in ("delivery", "flights", "racing"):
             m[name] for m in [a.SOURCES, a.GROUP, a.DATE, a.FILTER, a.EVENT, a.ELIGIBLE]
         ]
         db = a.connect(name)
+        if name == "flights":
+            db.set_progress_handler(
+                None, 0
+            )  # offline snapshot build over all source rows
     (out / f"{name}.json").write_text(json.dumps(ctx))
+    build_detail(name, db, source, date, dims, out)
     # One record per day, filter and dimension value. Ratios always use sums.
     with closing(db), closing(sqlite3.connect(":memory:")) as target:
         target.execute(
@@ -83,6 +89,18 @@ subprocess.run(
         "--minify",
         "--platform=browser",
         "--outfile=../hosted/app.js",
+    ],
+    cwd="web",
+    check=True,
+)
+subprocess.run(
+    [
+        "node_modules/.bin/esbuild",
+        "records-worker.ts",
+        "--bundle",
+        "--minify",
+        "--platform=browser",
+        "--outfile=../hosted/records.js",
     ],
     cwd="web",
     check=True,

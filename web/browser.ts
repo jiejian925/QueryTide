@@ -192,20 +192,18 @@ export async function query(c: any, p: any, a?: any) {
       );
       const ix = (b: string) =>
         b.length === 4 ? +b : +b.slice(0, 4) * 12 + Number(b.slice(5, 7));
-      rows = rows
-        .slice(1)
-        .flatMap((r, i) =>
-          ix(r.bucket) - ix(rows[i].bucket) === 1
-            ? [
-                {
-                  ...r,
-                  change_pp: +((r[p.metric] - rows[i][p.metric]) * 100).toFixed(
-                    6,
-                  ),
-                },
-              ]
-            : [],
-        );
+      rows = rows.slice(1).flatMap((r, i) =>
+        ix(r.bucket) - ix(rows[i].bucket) === 1
+          ? [
+              {
+                ...r,
+                change_pp: +((r[p.metric] - rows[i][p.metric]) * 100).toFixed(
+                  6,
+                ),
+              },
+            ]
+          : [],
+      );
     }
   }
   check(rows.length, "No matching groups. Try a wider range.");
@@ -287,15 +285,43 @@ async function workspace(db: string, ctx: any) {
     },
   };
 }
+let runner: Worker | undefined;
+async function runBatch(db: string, plans: any[], metrics: any) {
+  if (typeof Worker === "undefined")
+    return (await import("./records")).execute(db, plans, metrics);
+  return new Promise<any[]>((resolve, reject) => {
+    const worker = (runner ??= new Worker("/records.js"));
+    const stop = () => {
+      worker.terminate();
+      runner = undefined;
+      reject(Error("Query could not finish. Try a narrower date range."));
+    };
+    const timer = setTimeout(stop, 45000);
+    worker.onerror = () => {
+      clearTimeout(timer);
+      stop();
+    };
+    worker.onmessage = ({ data }) => {
+      clearTimeout(timer);
+      if (data.error) reject(Error(data.error));
+      else resolve(data.results);
+    };
+    worker.postMessage({ db, plans, metrics });
+  });
+}
+let snapshot: any;
 async function catalog(db: string) {
-  Object.assign(account, await (await fetch("/account")).json());
-  const ctx = await context(db),
-    { project: p } = await workspace(db, ctx);
-  return {
+  const [ctx, { project: p }, profile] = await Promise.all([
+    context(db),
+    context(db).then((c) => workspace(db, c)),
+    fetch("/account").then((r) => r.json()),
+  ]);
+  Object.assign(account, profile);
+  return (snapshot = {
     ...model(ctx, p.versions[p.refs.main].files),
     backend: "SQLite · WebAssembly",
     ...account,
-  };
+  });
 }
 async function ask(
   db: string,
@@ -304,8 +330,8 @@ async function ask(
   live: boolean,
   custom?: any,
 ) {
-  const c = await catalog(db);
-  let d: any = { plan: custom },
+  const c = snapshot?.catalog.dataset === db ? snapshot : await catalog(db);
+  let d: any = custom?.queries ? custom : { plan: custom },
     usage;
   if (live && !custom) {
     check(account.live, "AI unavailable. Use Build query.");
@@ -332,6 +358,24 @@ async function ask(
       db === "delivery"
     )
       d = { plan: { ...previous, state: "SP" } };
+  }
+  if (d?.action === "query" && Array.isArray(d.queries)) {
+    const start = performance.now();
+    const results = await runBatch(db, d.queries, c.catalog.metrics);
+    return {
+      id: crypto.randomUUID(),
+      dataset: db,
+      action: "query",
+      mode: live ? "live" : "query",
+      model: live ? "DeepSeek Flash" : "SQLite",
+      usage,
+      results,
+      total_ms: Math.round(performance.now() - start),
+      data_version: c.snapshot.version,
+      plan: { queries: d.queries },
+      sql: results.map((x) => x.sql).join(";\n\n"),
+      parameters: results.map((x) => x.parameters),
+    };
   }
   check(
     d?.plan,

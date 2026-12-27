@@ -1,3 +1,4 @@
+import { Answer, Results } from "./answer";
 import Studio from "./studio";
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -219,6 +220,127 @@ function Builder({ c, plan, run }: any) {
   const filter = c.states ? "state" : "filter_value",
     choices = c.states || c.catalog.values;
   const [error, setError] = useState("");
+  const [detail, mode] = useState(false);
+  const [schema, S] = useState<any>();
+  const [field, F] = useState("");
+  useEffect(() => {
+    if (cloud)
+      fetch("/" + db + ".schema.json")
+        .then((r) => r.json())
+        .then(S)
+        .catch(() => setError("Unable to load record fields."));
+  }, []);
+  if (detail && schema)
+    return (
+      <form
+        className="builder"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = new FormData(e.currentTarget);
+          const fields = schema.columns;
+          const where = field
+            ? [{ field, op: form.get("operator"), value: form.get("value") }]
+            : [];
+          run({
+            action: "query",
+            queries: [
+              {
+                title: names[db] + " records",
+                fields,
+                where,
+                limit: Number(form.get("limit")),
+                order_by: form.get("order"),
+                direction: form.get("direction"),
+              },
+            ],
+          });
+        }}
+      >
+        <div className="toggle">
+          <button
+            type="button"
+            aria-pressed="false"
+            onClick={() => mode(false)}
+          >
+            Summary
+          </button>
+          <button type="button" aria-pressed="true">
+            Records
+          </button>
+        </div>
+        <label>
+          Filter by
+          <select value={field} onChange={(e) => F(e.target.value)}>
+            <option value="">All records</option>
+            {schema.columns.map((k: string) => (
+              <option key={k} value={k}>
+                {k.replaceAll("_", " ")}
+              </option>
+            ))}
+          </select>
+        </label>
+        {field && (
+          <>
+            <label>
+              Condition
+              <select name="operator">
+                {["=", "contains", "!=", ">", ">=", "<", "<="].map((op) => (
+                  <option key={op}>{op}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Value
+              <input
+                key={field}
+                required
+                name="value"
+                list="known-values"
+                maxLength={120}
+                placeholder={field === "day" ? "YYYY-MM-DD" : "Filter value"}
+              />
+            </label>
+            <datalist id="known-values">
+              {schema.values[field]?.map((v: string) => (
+                <option value={v} key={v} />
+              ))}
+            </datalist>
+          </>
+        )}
+        <label>
+          Order by
+          <select name="order">
+            {schema.columns.map((k: string) => (
+              <option key={k} value={k}>
+                {k.replaceAll("_", " ")}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Sort
+          <select name="direction">
+            <option value="asc">Ascending</option>
+            <option value="desc">Descending</option>
+          </select>
+        </label>
+        <label>
+          Rows
+          <input
+            type="number"
+            required
+            min={1}
+            max={1000}
+            defaultValue={100}
+            name="limit"
+          />
+        </label>
+        <button type="submit" className="primary">
+          Show records
+        </button>
+        <small>Runs without using an AI question.</small>
+      </form>
+    );
   return (
     <form
       className="builder"
@@ -244,6 +366,21 @@ function Builder({ c, plan, run }: any) {
         });
       }}
     >
+      {cloud && (
+        <div className="toggle">
+          <button type="button" aria-pressed="true">
+            Summary
+          </button>
+          <button
+            type="button"
+            disabled={!schema}
+            aria-pressed="false"
+            onClick={() => mode(true)}
+          >
+            Records
+          </button>
+        </div>
+      )}
       <label>
         Metric
         <select name="metric" defaultValue={plan?.metric}>
@@ -322,6 +459,7 @@ function App() {
     [a, A] = useState<any>(),
     [k, K] = useState(""),
     [q, Q] = useState(""),
+    [submitted, submit] = useState(""),
     [msg, M] = useState(""),
     [busy, B] = useState(false),
     [panel, P] = useState(""),
@@ -338,6 +476,7 @@ function App() {
   };
   async function ask(question: string, start = false, custom?: any) {
     if (busy || !question.trim()) return;
+    submit(question);
     B(true);
     M("");
     P("");
@@ -386,6 +525,12 @@ function App() {
       );
     } finally {
       B(false);
+      if (cloud && !start)
+        requestAnimationFrame(() =>
+          document
+            .querySelector(".responseCard")
+            ?.scrollIntoView({ behavior: "smooth", block: "nearest" }),
+        );
     }
   }
   useEffect(() => {
@@ -442,7 +587,7 @@ function App() {
     location.hash = x;
     P("");
   };
-  const p = a?.plan;
+  const p = a?.results ? undefined : a?.plan;
   const date = (s: string, off = 0) =>
     new Date(Date.parse(s) - off).toLocaleDateString("en-US", {
       timeZone: "UTC",
@@ -534,7 +679,7 @@ function App() {
                 <h1>{titles[db]}</h1>
               </div>
               <div className="row">
-                {p && (
+                {p && !msg && !busy && (
                   <div className="dates">
                     <CalendarDays />
                     {date(p.start)} – {date(p.end_exclusive, 86400000)}
@@ -549,14 +694,29 @@ function App() {
                 </button>
               </div>
             </div>
-            {msg && (
+            {!cloud && msg && (
               <p className="notice" role="status">
                 {String(msg)}
               </p>
             )}
             <div className="layout">
               <div className="left">
-                {a ? (
+                {cloud && (a || busy || msg) && (
+                  <Answer
+                    a={a}
+                    busy={busy}
+                    msg={msg}
+                    question={submitted}
+                    inspect={inspect}
+                    retry={() => {
+                      Q(submitted);
+                      document.querySelector("textarea")?.focus();
+                    }}
+                  />
+                )}
+                {cloud && (busy || msg) ? null : a?.results ? (
+                  <Results key={a.id} a={a} inspect={inspect} />
+                ) : a ? (
                   <>
                     <Metrics a={a} metric={k} set={K} />
                     <Chart a={a} key={a.id + k} k={k} inspect={inspect} />
@@ -649,6 +809,68 @@ function App() {
                   </form>
                   <div className="suggest">
                     <div className="kicker">Suggested questions</div>
+                    {cloud && db === "racing" && (
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          ask(
+                            "Which Chinese drivers raced in F1, and in which seasons?",
+                            true,
+                            {
+                              action: "query",
+                              queries: [
+                                {
+                                  title: "Entries by season",
+                                  fields: ["season"],
+                                  measures: ["entries", "total_points"],
+                                  where: [
+                                    {
+                                      field: "driver_origin",
+                                      op: "=",
+                                      value: "china",
+                                    },
+                                  ],
+                                  chart: "bar",
+                                },
+                                {
+                                  title: "Drivers",
+                                  fields: ["driver"],
+                                  measures: ["entries", "best_finish"],
+                                  where: [
+                                    {
+                                      field: "driver_origin",
+                                      op: "=",
+                                      value: "china",
+                                    },
+                                  ],
+                                },
+                                {
+                                  title: "Race records",
+                                  fields: [
+                                    "day",
+                                    "driver",
+                                    "grand_prix",
+                                    "constructor",
+                                    "finish",
+                                    "points",
+                                  ],
+                                  where: [
+                                    {
+                                      field: "driver_origin",
+                                      op: "=",
+                                      value: "china",
+                                    },
+                                  ],
+                                },
+                              ],
+                            },
+                          )
+                        }
+                      >
+                        Which Chinese drivers raced in F1, and in which seasons?
+                        <ArrowUpRight />
+                      </button>
+                    )}
                     {c &&
                       choices.map((i) => (
                         <button
@@ -662,57 +884,59 @@ function App() {
                       ))}
                   </div>
                 </section>
-                <section className="current">
-                  <div className="spread">
-                    <div className="kicker">Current analysis</div>
-                    <button
-                      aria-label="Reset analysis"
-                      disabled={busy}
-                      onClick={() => {
-                        A(undefined);
-                        Q("");
-                        M("");
-                      }}
-                    >
-                      <Plus />
-                    </button>
-                  </div>
-                  {busy ? (
-                    <p>Running analysis…</p>
-                  ) : a ? (
-                    <>
-                      <p>{a.question}</p>
-                      {a.change_pp != null && !a.analysis && (
-                        <p>
-                          {fmt("change_pp", a.change_pp)} from the prior month
-                        </p>
-                      )}
-                      {a.analysis?.limit && (
-                        <p>
-                          Totals cover the {a.rows.length} displayed groups
-                          only.
-                        </p>
-                      )}
-                      <div className="row">
-                        <span className="badge">
-                          {a.mode === "live"
-                            ? "Live"
-                            : cloud
-                              ? "Query"
-                              : "Replay"}
-                        </span>
-                        {(p.state || p.filter_value) && (
-                          <span className="badge">
-                            {p.state || p.filter_value}
-                          </span>
+                {!cloud && (
+                  <section className="current">
+                    <div className="spread">
+                      <div className="kicker">Current analysis</div>
+                      <button
+                        aria-label="Reset analysis"
+                        disabled={busy}
+                        onClick={() => {
+                          A(undefined);
+                          Q("");
+                          M("");
+                        }}
+                      >
+                        <Plus />
+                      </button>
+                    </div>
+                    {busy ? (
+                      <p>Running analysis…</p>
+                    ) : a ? (
+                      <>
+                        <p>{a.question}</p>
+                        {a.change_pp != null && !a.analysis && (
+                          <p>
+                            {fmt("change_pp", a.change_pp)} from the prior month
+                          </p>
                         )}
-                        <small>{a.total_ms} ms</small>
-                      </div>
-                    </>
-                  ) : (
-                    <p>New analysis</p>
-                  )}
-                </section>
+                        {a.analysis?.limit && (
+                          <p>
+                            Totals cover the {a.rows.length} displayed groups
+                            only.
+                          </p>
+                        )}
+                        <div className="row">
+                          <span className="badge">
+                            {a.mode === "live"
+                              ? "Live"
+                              : cloud
+                                ? "Query"
+                                : "Replay"}
+                          </span>
+                          {(p.state || p.filter_value) && (
+                            <span className="badge">
+                              {p.state || p.filter_value}
+                            </span>
+                          )}
+                          <small>{a.total_ms} ms</small>
+                        </div>
+                      </>
+                    ) : (
+                      <p>New analysis</p>
+                    )}
+                  </section>
+                )}
               </div>
             </div>
           </>
@@ -769,9 +993,11 @@ function App() {
                 plan={p}
                 run={(v: any) =>
                   ask(
-                    (labels[v.metric] || v.metric) +
-                      " by " +
-                      v.group_by.replaceAll("_", " "),
+                    v.queries
+                      ? v.queries[0].title
+                      : (labels[v.metric] || v.metric) +
+                          " by " +
+                          v.group_by.replaceAll("_", " "),
                     true,
                     v,
                   )

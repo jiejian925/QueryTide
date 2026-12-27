@@ -13,7 +13,7 @@
 **QueryTide** turns questions into charts you can audit. Choose a dataset, ask DeepSeek a question or build your own query. The browser checks the plan against a semantic model and runs parameterized SQL over compact SQLite snapshots. Open **Query details** to see the calculation behind a chart.
 
 > **Try it in your browser**<br>
-> [Open the web app](https://querytide.vibrantgoldfish3.chatgpt.site) with an authorized account. Choose **Build query** to compare metrics and dates without an API key. Select **Benchmarks → Hard** to compare recorded answers with independent calculations. The [standalone demo](Delivery-Lens.html) is also available for offline viewing.
+> [Open the web app](https://querytide.vibrantgoldfish3.chatgpt.site) without an account. Choose **Build query** to compare metrics and dates without an API key. Select **Benchmarks → Hard** to compare recorded answers with independent calculations. The [standalone demo](Delivery-Lens.html) is also available for offline viewing.
 
 ![Dashboard tour cycling through synthetic delivery orders, NYC flights and Formula 1 race results](media/tour.gif)
 
@@ -23,6 +23,14 @@
 [Delivery orders](dashboard.png) · [NYC flights](datasets/flights.png) · [Formula 1](datasets/racing.png) · [Mobile](mobile.png)
 
 </details>
+
+## One question, several queries
+
+> Which Chinese drivers raced in F1, and in which seasons?
+
+**Guanyu Zhou raced in 2022, 2023 and 2024.** QueryTide can identify the driver and build a season chart from separate SQL statements in one request. The Formula 1 example also lets you inspect the 68 individual Grand Prix result rows. [Try it in Race performance](https://querytide.vibrantgoldfish3.chatgpt.site/?dataset=racing).
+
+Use **Build query → Records** to explore individual orders, scheduled flights or race results without using the AI quota.
 
 ## One question, all the way to the rows
 

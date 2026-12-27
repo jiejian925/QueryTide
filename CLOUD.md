@@ -9,9 +9,23 @@
 3. In **Live** mode, submit a question to DeepSeek through Tok. The browser accepts only supported model operations, validates the dates and filter and builds SQL from allowed identifiers. Saved examples, manual queries and recorded benchmark results do not call the AI service.
 4. Inspect the SQL, parameters, definitions and data version or export the result as CSV. Benchmarks are historical results and do not measure current provider availability.
 
+## Compound questions and records
+
+Use **Build query → Records** to filter and sort individual records. Each live question can generate one to six independent, parameterized SQLite SELECTs on the selected dataset. Each statement can select individual fields, multiple grouping dimensions, totals and rates. Filters support exact values, lists, ranges, substrings and missing values. Each result defaults to 200 rows and supports up to 1,000. A truncation label appears when more records exist. Each accepted question uses a single request against the IP allowance, regardless of the number of SELECTs.
+
+The model proposes a visualization for each statement. The browser checks actual columns, time axes, row counts and available measures before drawing charts. It opens the first chartable result. Use the result tabs for supporting records, the chart selector for alternatives and **Inspect SQL** for every statement and its parameters. The answer card uses returned values. A clarification or error hides the previous result.
+
+Try these live questions.
+
+- Formula 1 — Which Chinese drivers raced in F1, and in which seasons?
+- Flights — Rank the five carriers with the most delayed arrivals among flights departing JFK in January 2013 and list the worst five flights.
+- Delivery — Compare monthly late rates for SP and RJ in Q2 2018 and list the first five late SP orders with their IDs and dates.
+
+The racing data counts Grand Prix result rows by recorded nationality. It excludes sprint results and practice-only appearances. The original flight metrics exclude missing arrival delays. The detail dataset also includes scheduled flights with missing delays.
+
 ## What runs where
 
-The build joins the reference tables using the same data definitions as the original engine. It groups event and eligible counts by date, filter and dimension and ships compressed SQLite snapshots. The browser loads the selected snapshot and computes rates from summed counts. This supports new combinations of filters and date ranges without transferring the raw databases. The browser can inspect all snapshot data. Use only shareable facts and definitions.
+The build joins the reference tables using the same data definitions as the original engine. It generates small summary snapshots and separate row-level SQLite snapshots with allowlisted columns. A browser worker loads the latter on demand and reuses the open database for subsequent questions. The browser loads the selected snapshot and computes rates from summed counts. This supports new combinations of filters and date ranges without transferring the source database files. The complete allowlisted records of each dataset are public. The browser can inspect all snapshot data. Use only shareable facts and definitions.
 
 The Worker exposes a fixed planner endpoint. Only the server sends the provider credential to Tok. The site administrator can check the masked ending in the connection panel. Changing the credential requires access to the hosting provider's secret settings. No full key is returned by the API. Live prompts include the question, schema, skill, dates and prior plan. Keep private information out of questions and published metadata.
 
