@@ -75,7 +75,7 @@ async function plan(r, env) {
     return fail("The administrator has not enabled live AI.", 503);
   const input = await r.json();
   if (
-    !["delivery", "flights", "racing"].includes(input?.dataset) ||
+    !["delivery", "flights", "racing", "commerce"].includes(input?.dataset) ||
     typeof input.question !== "string" ||
     !input.question.trim() ||
     input.question.length > 800
@@ -95,6 +95,7 @@ async function plan(r, env) {
     records: JSON.parse(decode("/" + db + ".schema.json")),
     question: input.question,
   };
+  delete data.records.relations;
   if (input.previous && JSON.stringify(input.previous).length < 4000)
     data.previous_plan = input.previous;
   const q = await quota(r, env, true);
@@ -188,6 +189,23 @@ export default {
           quota: info,
           ...(isAdmin ? { ending: env.TOK_API_KEY?.slice(-4) } : {}),
         });
+      }
+      if (path === "/commerce" && r.method === "POST") {
+        if (!env.DB) return fail("Commerce data has not been provisioned.", 503);
+        const raw = await r.text();
+        if (raw.length > 16000) return fail("Plan too large", 413);
+        const plans = JSON.parse(raw);
+        if (!Array.isArray(plans) || !plans.length || plans.length > 6)
+          return fail("Choose one to six queries", 400);
+        const schema = JSON.parse(decode("/commerce.schema.json"));
+        const queries = plans.map(p => compile(schema, p));
+        const results = [];
+        for (const [i, query] of queries.entries()) {
+          const start = performance.now();
+          const {results: rows} = await env.DB.prepare(query.sql).bind(...query.args).all();
+          results.push(finish(query, plans[i], rows, start));
+        }
+        return json({results});
       }
       if (path === "/plan" && r.method === "POST") return await plan(r, env);
       if (/^\/state\/(delivery|flights|racing)$/.test(path)) {

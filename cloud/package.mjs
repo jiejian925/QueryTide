@@ -23,7 +23,7 @@ const path = process.argv[2] || "dist/server";
 fs.mkdirSync(path, { recursive: true });
 fs.writeFileSync(
   path + "/index.js",
-  fs
+  fs.readFileSync("web/compiler.mjs", "utf8") + "\n" + fs
     .readFileSync("cloud/worker.mjs", "utf8")
     .replace(/JSON.parse\(["']QUERYTIDE_ASSETS["']\)/, JSON.stringify(assets)),
 );
