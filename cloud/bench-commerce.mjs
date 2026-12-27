@@ -1,12 +1,55 @@
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
+import { readFileSync, createReadStream } from "node:fs";
+import { createGunzip } from "node:zlib";
+import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
 import worker from "../dist/server/index.js";
 const db = new DatabaseSync(".querytide/commerce/commerce.sqlite", {readOnly:true});
 const schema = JSON.parse(readFileSync("hosted/commerce.schema.json"));
-const env = { DB: { prepare: sql => ({first:()=>({ready:1}),bind: (...args) => ({
-  all: () => ({results: db.prepare(sql).all(...args)})
-})}) }};
+// Exercise the real owner import route against an independent empty SQLite store.
+const target = new DatabaseSync(".querytide/commerce/website.sqlite");
+target.exec(readFileSync("cloud/migrations/0001_commerce.sql","utf8"));
+const env = { ADMIN_EMAIL:"admin@example.test", DB: {
+  prepare(sql) {
+    const stmt = target.prepare(sql);
+    return {
+      first:()=>stmt.get(),
+      run:()=>stmt.run(),
+      bind:(...args)=>({all:()=>({results:stmt.all(...args)}),run:()=>stmt.run(...args)})
+    };
+  },
+  batch(statements) {
+    target.exec("BEGIN");
+    try {
+      for (const s of statements) s.run();
+      target.exec("COMMIT");
+    } catch(e) {target.exec("ROLLBACK");throw e}
+  }
+}};
+async function upload(batch,admin=true) {
+  const headers={origin:"https://test.invalid","X-QueryTide":"studio"};
+  if(admin) Object.assign(headers,{"oai-authenticated-user-id":"owner","oai-authenticated-user-email":env.ADMIN_EMAIL});
+  const req=new Request("https://test.invalid/commerce/import",{method:"POST",headers,body:JSON.stringify(batch)});
+  return (await worker.fetch(req,env)).status;
+}
+assert.equal(await upload([],false),403);
+const stream=createReadStream(".querytide/commerce/commerce.ndjson.gz").pipe(createGunzip());
+let batch=[];
+for await(const line of createInterface({input:stream})){
+  const item=JSON.parse(line);
+  if(item.complete) {
+    if(batch.length)assert.equal(await upload(batch),200);
+    assert.equal(await upload([item]),200);
+    assert.equal(await upload([item]),409);
+  } else {
+    batch.push(item);
+    if(batch.length===20){
+      assert.equal(await upload(batch),200);
+      batch=[];
+    }
+  }
+}
+console.log("Hosted projection bytes",target.prepare("select page_count*page_size as bytes from pragma_page_count, pragma_page_size").get().bytes);
 async function ask(plan) {
   const req = new Request("https://test.invalid/commerce", {
     method:"POST", headers: {origin:"https://test.invalid","X-QueryTide":"studio"},
@@ -51,4 +94,5 @@ for (const [i,[title,keys,m,reference]] of tests.entries()) {
 assert.equal(new Set(Object.values(schema.relations.tables)).size,8);
 assert.equal((await ask({measures:["items"]})).lineage.length,1);
 await assert.rejects(ask({fields:["country; DROP TABLE orders"]}));
+target.close();
 db.close();
