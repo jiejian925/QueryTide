@@ -58,16 +58,11 @@ def generate(out, scale):
     if dest.exists():
         raise FileExistsError("Use an empty output directory")
     db = duckdb.connect()
-    # Bootstrap the signed binary without a second extension for HTTPS.
-    from urllib.request import urlopen
-    platform = db.execute("PRAGMA platform").fetchone()[0]
-    version = db.execute("SELECT version()").fetchone()[0]
-    url = f"https://extensions.duckdb.org/{version}/{platform}/tpch.duckdb_extension.gz"
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "tpch.duckdb_extension"
-        with urlopen(url, timeout=90) as response:
-            path.write_bytes(gzip.decompress(response.read()))
-        db.execute("LOAD '" + str(path).replace("'", "''") + "'")
+    # Load the signed extension from the installed wheel for offline generation.
+    from importlib.metadata import distribution
+    package = distribution("duckdb-extension-tpch")
+    path = next(p.locate() for p in package.files if p.name == "tpch.duckdb_extension")
+    db.execute("LOAD '" + str(path).replace("'", "''") + "'")
     db.execute(f"CALL dbgen(sf={scale})")
     con = sqlite3.connect(dest)
     counts, size = {}, 0
