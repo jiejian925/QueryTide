@@ -190,8 +190,15 @@ export default {
           ...(isAdmin ? { ending: env.TOK_API_KEY?.slice(-4) } : {}),
         });
       }
+      if (path === "/commerce/import" && r.method === "POST") {
+        if (!isAdmin) return fail("Owner access required.",403);
+        return await seedCommerce(r,env);
+      }
+      if (r.method==="POST" && (path === "/commerce" || (path === "/plan" && (await r.clone().json()).dataset==="commerce"))) {
+        if (!env.DB || !await env.DB.prepare("SELECT ready FROM qt_commerce WHERE id=1").first())
+          return fail("Global Commerce is waiting for the owner to finish loading data.",503);
+      }
       if (path === "/commerce" && r.method === "POST") {
-        if (!env.DB) return fail("Commerce data has not been provisioned.", 503);
         const raw = await r.text();
         if (raw.length > 16000) return fail("Plan too large", 413);
         const plans = JSON.parse(raw);
@@ -199,6 +206,7 @@ export default {
           return fail("Choose one to six queries", 400);
         const schema = JSON.parse(decode("/commerce.schema.json"));
         const queries = plans.map(p => compile(schema, p));
+        if (queries.some(q=>q.args.length>100)) return fail('Use fewer filter values',400);
         const results = [];
         for (const [i, query] of queries.entries()) {
           const start = performance.now();

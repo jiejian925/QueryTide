@@ -43,6 +43,45 @@ const post = async(path:string, data:any)=>{
   if(!r.ok) throw Error(body.detail||"Request unavailable");
   return body;
 };
+function Seed(){
+  const [status,set]=useState(""), [busy,B]=useState(false);
+  async function upload(file:File){
+    B(true);
+    try{
+      const reader=file.stream().pipeThrough(new DecompressionStream("gzip")).pipeThrough(new TextDecoderStream()).getReader();
+      let buffer="",batch:any[]=[],count=0;
+      async function flush(){
+        if(!batch.length)return;
+        await post("/commerce/import",batch);
+        count+=batch.reduce((n,x)=>n+x.rows.length,0);
+        set(count.toLocaleString()+" rows processed");
+        batch=[];
+      }
+      while(true){
+        const {done,value}=await reader.read();
+        if(done)break;
+        const lines=(buffer+value).split("\n");
+        buffer=lines.pop()!;
+        for(const line of lines){
+          const item=JSON.parse(line);
+          if(item.complete){
+            await flush();
+            await post("/commerce/import",[item]);
+            location.reload();
+            return;
+          }
+          batch.push(item);
+          if(batch.length===20)await flush();
+        }
+      }
+      throw Error("Incomplete file. Select the full export to resume.");
+    }catch(e:any){set(e.message)}finally{B(false)}
+  }
+  return <details className="qtPanel"><summary>Owner · Load Global Commerce</summary>
+    <p>Select commerce.ndjson.gz from the verified workflow artifact. Re-select the same file after an interruption.</p>
+    <input aria-label="Commerce seed" type="file" accept=".gz" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void upload(f)}}/>
+    <p role="status">{status}</p></details>
+}
 export function Commerce(){
   const [a,set]=useState<any>(),[question,Q]=useState(""),[busy,B]=useState(false),
     [msg,M]=useState(""),[schema,S]=useState<any>(),[account,A]=useState<any>(),
@@ -108,7 +147,7 @@ export function Commerce(){
       {a&&!busy&&<><Results key={a.id} a={a} inspect={()=>I(!sql)}/>
         {sql&&<section className="qtPanel">{a.results.map((r:any,i:number)=><div key={i}><h3>{r.title}</h3><p>{r.lineage.join(" · ")}</p><pre>{r.sql}{"\n"}{JSON.stringify(r.parameters)}</pre></div>)}</section>}</>}
     </div>
-    <aside className="qtPanel"><h2>Relationships</h2><p>Expand a table for its fields. Highlighted tables contributed to the answer.</p>
+    <aside className="qtPanel">{account?.admin&&<Seed/>}<h2>Relationships</h2><p>Expand a table for its fields. Highlighted tables contributed to the answer.</p>
       <Schema db="commerce" active={busy?[]:a?.results.flatMap((r:any)=>r.lineage)}/></aside></div>
   </main>
 }

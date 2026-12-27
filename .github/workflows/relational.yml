@@ -11,8 +11,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -26,3 +28,13 @@ jobs:
       - run: bash cloud/test.sh
       - run: python commerce.py
       - run: node cloud/bench-commerce.mjs
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: global-commerce-seed
+          path: |
+            .querytide/commerce/commerce.ndjson.gz
+            .querytide/commerce/manifest.json
+          include-hidden-files: true
+          retention-days: 7
+          compression-level: 0

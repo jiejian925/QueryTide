@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import worker from "../dist/server/index.js";
 const db = new DatabaseSync(".querytide/commerce/commerce.sqlite", {readOnly:true});
 const schema = JSON.parse(readFileSync("hosted/commerce.schema.json"));
-const env = { DB: { prepare: sql => ({bind: (...args) => ({
+const env = { DB: { prepare: sql => ({first:()=>({ready:1}),bind: (...args) => ({
   all: () => ({results: db.prepare(sql).all(...args)})
 })}) }};
 async function ask(plan) {

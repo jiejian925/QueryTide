@@ -1,4 +1,5 @@
 """Build the Global Commerce profile and a reproducible SQLite import outside the site."""
+import gzip
 import argparse
 import json
 import sqlite3
@@ -17,7 +18,7 @@ FIELDS = {
     "year": "substr(o.o_orderdate,1,4)", "priority": "o.o_orderpriority",
     "customer": "c.c_name", "segment": "c.c_mktsegment", "country": "n.n_name",
     "region": "r.r_name", "product": "p.p_name", "brand": "p.p_brand",
-    "product_type": "p.p_type", "supplier": "s.s_name", "supplier_country": "v.v_name",
+    "product_type": "p.p_type", "supplier": "s.s_name", "supplier_country": "v.n_name",
     "supplier_region": "g.r_name", "ship_mode": "f.l_shipmode",
     "quantity": "f.l_quantity", "unit_cost": "b.ps_supplycost",
     "net_amount": "round(f.l_extendedprice*(1-f.l_discount),4)",
@@ -37,7 +38,7 @@ METRICS = {
 
 def profile(out):
     numeric = "order_id line_number quantity unit_cost net_amount late international".split()
-    schema = dict(columns=list(FIELDS), numeric=numeric, measures=METRICS,
+    schema = dict(primary=KEYS, columns=list(FIELDS), numeric=numeric, measures=METRICS,
                   relations=graph("commerce", FIELDS, numeric),
                   values={"segment": ["AUTOMOBILE", "BUILDING", "FURNITURE", "HOUSEHOLD", "MACHINERY"]},
                   note="One line item. Dates use order date. Country and region are customer geography. "
@@ -78,6 +79,15 @@ def generate(out, scale):
                                    for v in row) for row in rows))
         counts[table] = con.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
         con.commit()
+    if scale == 0.45:
+        # Send only modeled columns. The website never needs comments or addresses.
+        columns = graph("commerce", FIELDS, [])["columns"]
+        with gzip.open(out / "commerce.ndjson.gz", "wt", encoding="utf-8") as stream:
+            for table in KEYS:
+                cursor = con.execute(f"SELECT {','.join(columns[table])} FROM {table}")
+                while rows := cursor.fetchmany(250):
+                    print(json.dumps(dict(table=table, rows=rows), separators=(",", ":")), file=stream)
+            print(json.dumps(dict(complete=counts)), file=stream)
     con.close()
     db.close()
     report = dict(scale=scale, raw_bytes=size, sqlite_bytes=dest.stat().st_size, rows=counts)
