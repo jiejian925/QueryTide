@@ -10,7 +10,7 @@
   <a href="datasets/README.md">Data sources</a>
 </p>
 
-**QueryTide** turns questions into charts you can audit. Choose a dataset, ask DeepSeek a question or build your own query. The browser checks the plan against a semantic model and runs parameterized SQL over compact SQLite snapshots. Open **Query details** to see the calculation behind a chart.
+**QueryTide** turns questions into charts you can audit. Choose a dataset, ask DeepSeek a question or build your own query. The semantic compiler translates approved plans into parameterized SQL. Flight and racing detail queries join compact relational tables in the browser. The [Global Commerce edition](CLOUD.md#relational-edition-and-owner-setup) runs eight related tables server-side after provisioning. Open **Query details** to see the calculation behind a chart.
 
 > **Try it in your browser**<br>
 > [Open the web app](https://querytide.vibrantgoldfish3.chatgpt.site) without an account. Choose **Build query** to compare metrics and dates without an API key. Select **Benchmarks → Hard** to compare recorded answers with independent calculations. The [standalone demo](Delivery-Lens.html) is also available for offline viewing.
@@ -91,7 +91,7 @@ flowchart LR
     class Y,R,D mint
 ```
 
-The hosted planner receives the question, released context and prior plan. Database rows stay out of the prompt. Visitors share an allowance of ten live requests per IP every six hours across all three datasets. Query builder and saved examples use no AI quota. The standalone HTML contains precomputed answers and makes no model calls.
+The hosted planner receives the question, released context and prior plan. Database rows stay out of the prompt. Visitors share an allowance of ten live requests per IP every six hours across all enabled datasets. Query builder and saved examples use no AI quota. The standalone HTML contains precomputed answers and makes no model calls.
 
 ## How well did the model do?
 

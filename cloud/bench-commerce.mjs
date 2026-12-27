@@ -71,10 +71,10 @@ const tests = [
   ["Late rate by buyer country","country","late_rate","n.n_name,avg(l_receiptdate>l_commitdate) from "+geo],
   ["Revenue by year","year","revenue","strftime('%Y',o_orderdate),round(sum("+sales+"),2) from "+buyer],
   ["Profit by segment","segment","gross_profit","c_mktsegment,round(sum("+sales+"-l_quantity*ps_supplycost),2) from "+buyer+costs],
-  ["Buyer and supplier countries","country supplier_country","items","n.n_name,v.n_name,count(*) from "+geo+vendor],
+  ["Buyer and supplier countries","country supplier_country","items","n.n_name AS buyer_country,v.n_name AS vendor_country,count(*) from "+geo+vendor],
   ["Order value by region","region","average_order_value","r.r_name,round(sum("+sales+")/count(distinct o_orderkey),2) from "+geo],
   ["Cross-border customers by region","region","customers","r.r_name,count(distinct c_custkey) from "+geo+vendor+" where c_nationkey<>s_nationkey"],
-  ["Profit by customer and supplier region","region supplier_region","gross_profit","r.r_name,g.r_name,round(sum("+sales+"-l_quantity*ps_supplycost),2) from "+geo+vendor+costs+" join region g on g.r_regionkey=v.n_regionkey"],
+  ["Profit by customer and supplier region","region supplier_region","gross_profit","r.r_name AS buyer_region,g.r_name AS vendor_region,round(sum("+sales+"-l_quantity*ps_supplycost),2) from "+geo+vendor+costs+" join region g on g.r_regionkey=v.n_regionkey"],
 ];
 for (const [i,[title,keys,m,reference]] of tests.entries()) {
   const fields=keys.split(" "), ord=fields.length===1?"1":"1,2";
@@ -85,6 +85,7 @@ for (const [i,[title,keys,m,reference]] of tests.entries()) {
   assert.equal(r.rows.length,expected.length);
   for(const [j,row] of expected.entries()){
     const values=Object.values(row);
+    assert.equal(values.length,fields.length+1,"Reference fields need distinct column labels");
     assert.deepEqual(fields.map(f=>r.rows[j][f]),values.slice(0,-1));
     assert.ok(Math.abs(r.rows[j][m]-values.at(-1)) < 0.011,title);
   }
