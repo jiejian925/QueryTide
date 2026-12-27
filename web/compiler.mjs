@@ -99,6 +99,8 @@ export function compile(s, p) {
     const needed = new Set(["f"]);
     const projection = [...required].map(k => {
       for (const a of definitions[k].sources) needed.add(a);
+      // Preserve the native integer affinity so SQLite can seek by order key.
+      if (tables.f==="lineitem" && k==="order_id") return "f.l_orderkey AS "+quote(k);
       return definitions[k].sql + " AS " + quote(k);
     });
     for (const {alias, parent} of [...edges].reverse())

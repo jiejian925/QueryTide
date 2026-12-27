@@ -62,3 +62,16 @@ The hosted build preserves a fast summary cache. Detail queries use projected so
 4. Verify revenue by region, monthly sales and gross profit by supplier. Compare counts with the workflow manifest. Open the SQL inspector to see the composite partsupp join. Check the deployed D1 query duration and usage before wider release. Local SQLite timings do not estimate D1 limits.
 
 Global Commerce uses one row per order line. Revenue is extended price after discount before tax. Gross profit subtracts standard supply cost for the quantity. This model cannot establish historical changes in supply cost. Dates refer to orders. Customer and supplier geography use separate aliases. Minimum group size counts lines. Manual queries bypass the AI planner and still incur database reads. The live planner uses the existing per-IP quota.
+
+### Hosted query performance
+
+For this fixed scale 0.45 edition, build the optional result caches from the same database used for the seed. Run these commands from the repository root after the browser build and full correctness checks. Delete both generated cache files before changing the dataset or running the uncached benchmark again.
+
+```sh
+node cloud/warm.mjs .querytide/commerce/commerce.sqlite
+node cloud/groups.mjs .querytide/commerce/commerce.sqlite
+node cloud/package.mjs
+node cloud/verify-hosted.mjs .querytide/commerce/commerce.sqlite
+```
+
+The dashboard labels precomputed results. Filtered queries always use D1. Large, uncached joins can exceed the hosted execution limit. The database import is locked after verification.

@@ -451,7 +451,7 @@ function Sheet({ r, inspect }: any) {
       <div className="spread resultFoot">
         <span>
           {r.truncated ? "First " : ""}
-          {r.rows.length} rows · {r.elapsed} ms
+          {r.rows.length} rows · {r.elapsed} ms{r.precomputed ? " · Precomputed from Global Commerce" : ""}
         </span>
         {pages > 1 && (
           <div className="row">
