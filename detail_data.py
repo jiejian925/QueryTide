@@ -67,15 +67,24 @@ def build(name, db, source, date, dims, out):
             "total_laps": "sum(laps)",
         }
         note = "One Grand Prix result, including shared drives and unclassified entries, no sprints. Driver nationality is driver_origin. Use driver for name, season for year. Points are race points only. grand_prix is a lowercase hyphenated ID."
+    if name == "racing":
+        fields["circuit"] = "t.name"
+    if name == "flights":
+        fields["airline"] = "a.name"
     target = sqlite3.connect(":memory:")
-    cols = [f'"{k}" ' + ("numeric" if k in numeric else "text") for k in fields]
-    target.execute("create table records(" + ",".join(cols) + ")")
-    sql = "SELECT " + ",".join(fields.values()) + " FROM " + source
-    rows = db.execute(sql)
-    while chunk := rows.fetchmany(5000):
-        target.executemany(
-            "insert into records values (" + ",".join("?" * len(fields)) + ")", chunk
-        )
+    relations = None
+    if name != "delivery":
+        from relations import snapshot
+        relations = snapshot(name, db, target, fields, numeric)
+    else:
+        cols = [f'"{k}" ' + ("numeric" if k in numeric else "text") for k in fields]
+        target.execute("create table records(" + ",".join(cols) + ")")
+        sql = "SELECT " + ",".join(fields.values()) + " FROM " + source
+        rows = db.execute(sql)
+        while chunk := rows.fetchmany(5000):
+            target.executemany(
+                "insert into records values (" + ",".join("?" * len(fields)) + ")", chunk
+            )
     target.commit()
     values = {}
     for k in fields:
@@ -90,6 +99,7 @@ def build(name, db, source, date, dims, out):
                 values[k] = distinct
     profile = dict(
         columns=list(fields),
+        relations=relations,
         numeric=numeric,
         measures=measures,
         note=note,
