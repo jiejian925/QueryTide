@@ -373,6 +373,7 @@ async function ask(
       total_ms: Math.round(performance.now() - start),
       data_version: c.snapshot.version,
       plan: { queries: d.queries },
+      lineage: results.map((x) => x.lineage),
       sql: results.map((x) => x.sql).join(";\n\n"),
       parameters: results.map((x) => x.parameters),
     };

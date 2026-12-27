@@ -1,3 +1,4 @@
+import {Schema, Commerce} from "./commerce";
 import { Answer, Results } from "./answer";
 import Studio from "./studio";
 import { useState, useEffect } from "react";
@@ -108,6 +109,7 @@ function Details({ a }: { a: any }) {
   return (
     <>
       {[
+        "lineage",
         "sql",
         "parameters",
         "plan",
@@ -624,6 +626,7 @@ function App() {
             ))}
           </div>
           <div className="tools">
+            {cloud && db !== "delivery" && <button onClick={()=>P("Relationships")} aria-label="Relationships"><Layers3/><span>Schema</span></button>}
             <button
               onClick={() => P("Metric catalog")}
               aria-label="Metric catalog"
@@ -650,6 +653,7 @@ function App() {
                     {names[n]}
                   </option>
                 ))}
+                {cloud && <option value="commerce">Global Commerce</option>}
               </select>
               <ChevronDown />
             </div>
@@ -1120,6 +1124,7 @@ function App() {
                 <p>{c.comparison_skill?.instructions}</p>
               </>
             )}
+            {panel === "Relationships" && <Schema db={db} active={a?.results?.flatMap((r:any)=>r.lineage)}/>}
             {panel === "Query details" && a && <Details a={a} />}
             {panel === "Benchmark result" && selected && (
               <>
@@ -1175,4 +1180,4 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(cloud && selectedDB==="commerce" ? <Commerce/> : <App />);
