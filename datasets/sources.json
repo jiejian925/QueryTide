@@ -1,0 +1,26 @@
+{
+  "airlines.csv": {
+    "url": "https://vincentarelbundock.github.io/Rdatasets/csv/nycflights13/airlines.csv",
+    "sha256": "5c9f0c947dca4a2b7e009c9dc86b96fc637e45bf39a034bffb413e84b98b08f6"
+  },
+  "airports.csv": {
+    "url": "https://vincentarelbundock.github.io/Rdatasets/csv/nycflights13/airports.csv",
+    "sha256": "f1c5dba736fa36ecffa93cd0556b9b920a4b1a5e27bbc3ed417f05fa42edf3d6"
+  },
+  "planes.csv": {
+    "url": "https://vincentarelbundock.github.io/Rdatasets/csv/nycflights13/planes.csv",
+    "sha256": "95a3cd5a64dc1c4ae0c002e6aec457084455ea5835d73368114285f79a66a65c"
+  },
+  "weather.csv": {
+    "url": "https://vincentarelbundock.github.io/Rdatasets/csv/nycflights13/weather.csv",
+    "sha256": "e69580cc3c18070692b6bf2f52e890803a313507c23283b15f06dbbae86451cf"
+  },
+  "flights.csv": {
+    "url": "https://vincentarelbundock.github.io/Rdatasets/csv/nycflights13/flights.csv",
+    "sha256": "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+  },
+  "f1.zip": {
+    "url": "https://github.com/f1db/f1db/releases/download/v2026.23.0/f1db-csv.zip",
+    "sha256": "4507ecb6ccdaba59a65432bcf2645bee9473a5d7ee04e70295c420a57a353780"
+  }
+}

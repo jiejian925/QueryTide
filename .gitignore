@@ -1,0 +1,14 @@
+*.duckdb*
+.venv/
+__pycache__/
+.pytest_cache/
+.env
+node_modules/
+!datasets/racing.duckdb
+.env.*
+!.env.example
+*.pem
+*.key
+.secrets/
+
+.querytide/

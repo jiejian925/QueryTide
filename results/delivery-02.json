@@ -1,0 +1,58 @@
+{
+  "plan": {
+    "metric": "late_orders",
+    "group_by": "state",
+    "start": "2018-07-01",
+    "end_exclusive": "2018-10-01",
+    "state": null
+  },
+  "data_version": "synthetic-v1-42",
+  "context_hash": "d376b3f6b76103fbc163a0efbe8315ff2e24f59d0f48135e32b613709fd333c3",
+  "definition": {
+    "op": "count_late",
+    "description": "Eligible orders delivered after the estimated calendar date.",
+    "synonyms": []
+  },
+  "sql": "SELECT state AS bucket, count(*) FILTER (WHERE late) AS \"late_orders\"\nFROM delivery WHERE purchase_date >= ? AND purchase_date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 100",
+  "parameters": [
+    "2018-07-01",
+    "2018-10-01"
+  ],
+  "rows": [
+    {
+      "bucket": "BA",
+      "late_orders": 46
+    },
+    {
+      "bucket": "MG",
+      "late_orders": 54
+    },
+    {
+      "bucket": "RJ",
+      "late_orders": 42
+    },
+    {
+      "bucket": "SP",
+      "late_orders": 99
+    }
+  ],
+  "change_pp": null,
+  "warnings": [],
+  "chart": "bar",
+  "elapsed_ms": 13.25,
+  "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "bar"
+  },
+  "dataset": "delivery",
+  "action": "query",
+  "mode": "live",
+  "usage": {
+    "input_tokens": 750,
+    "output_tokens": 325
+  },
+  "model": "deepseek-v4.1-flash-1214",
+  "total_ms": 3804.0
+}

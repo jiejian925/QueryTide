@@ -1,0 +1,83 @@
+{
+  "duckdb": "2.0.1",
+  "sqlite": "3.53.1",
+  "results": [
+    {
+      "dataset": "flights",
+      "bytes": 41496576,
+      "base_rows": 336776,
+      "joined_rows": 336776,
+      "unique_keys": 336776,
+      "eligible": 327346,
+      "events": 80100,
+      "comparisons": [
+        {
+          "example": "Monthly trend",
+          "groups": 12,
+          "exact_match": true
+        },
+        {
+          "example": "By airport",
+          "groups": 3,
+          "exact_match": true
+        },
+        {
+          "example": "Weather",
+          "groups": 3,
+          "exact_match": true
+        },
+        {
+          "example": "Airlines",
+          "groups": 16,
+          "exact_match": true
+        },
+        {
+          "example": "Aircraft",
+          "groups": 7,
+          "exact_match": true
+        },
+        {
+          "example": "Time zones",
+          "groups": 8,
+          "exact_match": true
+        }
+      ]
+    },
+    {
+      "dataset": "racing",
+      "bytes": 19148800,
+      "base_rows": 27797,
+      "joined_rows": 27797,
+      "unique_keys": 27797,
+      "eligible": 27797,
+      "events": 3537,
+      "comparisons": [
+        {
+          "example": "Season trend",
+          "groups": 10,
+          "exact_match": true
+        },
+        {
+          "example": "Circuits",
+          "groups": 3,
+          "exact_match": true
+        },
+        {
+          "example": "Pit stops",
+          "groups": 4,
+          "exact_match": true
+        },
+        {
+          "example": "Teams",
+          "groups": 11,
+          "exact_match": true
+        },
+        {
+          "example": "Nationality",
+          "groups": 16,
+          "exact_match": true
+        }
+      ]
+    }
+  ]
+}

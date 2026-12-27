@@ -1,0 +1,53 @@
+{
+  "rows": [
+    {
+      "bucket": "EWR",
+      "delayed": 2490
+    },
+    {
+      "bucket": "JFK",
+      "delayed": 2554
+    },
+    {
+      "bucket": "LGA",
+      "delayed": 2029
+    }
+  ],
+  "sql": "SELECT COALESCE(o.faa, 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+  "parameters": [
+    "2013-08-01",
+    "2013-09-01"
+  ],
+  "definition": {
+    "op": "event",
+    "description": "Arrivals at least 15 minutes late."
+  },
+  "data_version": "nycflights13",
+  "plan": {
+    "metric": "delayed",
+    "group_by": "origin",
+    "start": "2013-08-01",
+    "end_exclusive": "2013-09-01",
+    "filter_value": null
+  },
+  "backend": "SQLite",
+  "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+  "change_pp": null,
+  "warnings": [],
+  "chart": "bar",
+  "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "bar"
+  },
+  "dataset": "flights",
+  "action": "query",
+  "mode": "live",
+  "usage": {
+    "input_tokens": 604,
+    "output_tokens": 379
+  },
+  "model": "deepseek-v4.1-flash-1214",
+  "total_ms": 3843.4
+}

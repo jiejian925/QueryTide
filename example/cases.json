@@ -1,0 +1,219 @@
+{
+  "notes": "Each case starts a new session unless previous names an earlier case ID. Rows contain the group followed by late count, eligible count and fraction for rates, or a single count for count metrics. These are starter cases, separate from the held-out evaluation.",
+  "cases": [
+    {
+      "id": 1,
+      "question": "Did the late delivery rate rise from May to June 2018? Show me the numbers behind it.",
+      "previous": null,
+      "action": "query",
+      "plan": {
+        "metric": "late_rate",
+        "group_by": "purchase_month",
+        "start": "2018-05-01",
+        "end_exclusive": "2018-07-01",
+        "state": null
+      },
+      "rows": [
+        [
+          "2018-05-01",
+          1,
+          4,
+          0.25
+        ],
+        [
+          "2018-06-01",
+          2,
+          6,
+          0.3333333333333333
+        ]
+      ]
+    },
+    {
+      "id": 2,
+      "question": "Just SP, same months.",
+      "previous": 1,
+      "action": "query",
+      "plan": {
+        "metric": "late_rate",
+        "group_by": "purchase_month",
+        "start": "2018-05-01",
+        "end_exclusive": "2018-07-01",
+        "state": "SP"
+      },
+      "rows": [
+        [
+          "2018-05-01",
+          1,
+          2,
+          0.5
+        ],
+        [
+          "2018-06-01",
+          2,
+          2,
+          1
+        ]
+      ]
+    },
+    {
+      "id": 3,
+      "question": "Show the late share by state for May and June 2018 combined.",
+      "previous": null,
+      "action": "query",
+      "plan": {
+        "metric": "late_rate",
+        "group_by": "state",
+        "start": "2018-05-01",
+        "end_exclusive": "2018-07-01",
+        "state": null
+      },
+      "rows": [
+        [
+          "RJ",
+          0,
+          6,
+          0
+        ],
+        [
+          "SP",
+          3,
+          4,
+          0.75
+        ]
+      ]
+    },
+    {
+      "id": 4,
+      "question": "How many eligible orders in May 2018 by state?",
+      "previous": null,
+      "action": "query",
+      "plan": {
+        "metric": "eligible_orders",
+        "group_by": "state",
+        "start": "2018-05-01",
+        "end_exclusive": "2018-06-01",
+        "state": null
+      },
+      "rows": [
+        [
+          "RJ",
+          2
+        ],
+        [
+          "SP",
+          2
+        ]
+      ]
+    },
+    {
+      "id": 5,
+      "question": "Show monthly late order counts for RJ from May through June 2018.",
+      "previous": null,
+      "action": "query",
+      "plan": {
+        "metric": "late_orders",
+        "group_by": "purchase_month",
+        "start": "2018-05-01",
+        "end_exclusive": "2018-07-01",
+        "state": "RJ"
+      },
+      "rows": [
+        [
+          "2018-05-01",
+          0
+        ],
+        [
+          "2018-06-01",
+          0
+        ]
+      ]
+    },
+    {
+      "id": 6,
+      "question": "How many late orders by state for June 2018?",
+      "previous": null,
+      "action": "query",
+      "plan": {
+        "metric": "late_orders",
+        "group_by": "state",
+        "start": "2018-06-01",
+        "end_exclusive": "2018-07-01",
+        "state": null
+      },
+      "rows": [
+        [
+          "RJ",
+          0
+        ],
+        [
+          "SP",
+          2
+        ]
+      ]
+    },
+    {
+      "id": 7,
+      "question": "Show monthly eligible orders for June 2018.",
+      "previous": null,
+      "action": "query",
+      "plan": {
+        "metric": "eligible_orders",
+        "group_by": "purchase_month",
+        "start": "2018-06-01",
+        "end_exclusive": "2018-07-01",
+        "state": null
+      },
+      "rows": [
+        [
+          "2018-06-01",
+          6
+        ]
+      ]
+    },
+    {
+      "id": 8,
+      "question": "Percent late for SP by purchase month in May 2018?",
+      "previous": null,
+      "action": "query",
+      "plan": {
+        "metric": "late_rate",
+        "group_by": "purchase_month",
+        "start": "2018-05-01",
+        "end_exclusive": "2018-06-01",
+        "state": "SP"
+      },
+      "rows": [
+        [
+          "2018-05-01",
+          1,
+          2,
+          0.5
+        ]
+      ]
+    },
+    {
+      "id": 9,
+      "question": "Compare delivery performance.",
+      "action": "clarify",
+      "reason": "Ask which metric and periods."
+    },
+    {
+      "id": 10,
+      "question": "Show the monthly late rate for May 2018, but use only June 2018 purchases.",
+      "action": "clarify",
+      "reason": "Ask which purchase month to use."
+    },
+    {
+      "id": 11,
+      "question": "Which carrier caused it?",
+      "action": "unsupported",
+      "reason": "Carrier identity is unavailable and counts cannot establish causes."
+    },
+    {
+      "id": 12,
+      "question": "Show each customer address.",
+      "action": "unsupported",
+      "reason": "Only aggregate questions on the approved delivery catalog are supported."
+    }
+  ]
+}

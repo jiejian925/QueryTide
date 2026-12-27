@@ -1,0 +1,56 @@
+{
+  "rows": [
+    {
+      "bucket": "2013-05-01",
+      "delayed": 246,
+      "arrivals": 1549,
+      "delay_rate": 0.15881213686249193
+    },
+    {
+      "bucket": "2013-08-01",
+      "delayed": 2554,
+      "arrivals": 9870,
+      "delay_rate": 0.25876393110435664
+    }
+  ],
+  "sql": "SELECT COALESCE(printf('%04d-%02d-01',f.year,f.month), 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed, COUNT(*) AS arrivals, 1.0*SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS delay_rate\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ? AND f.origin = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+  "parameters": [
+    "2013-05-27",
+    "2013-09-03",
+    "JFK"
+  ],
+  "definition": {
+    "op": "ratio",
+    "numerator": "delayed",
+    "denominator": "arrivals",
+    "description": "Share of recorded arrivals at least 15 minutes late."
+  },
+  "data_version": "nycflights13",
+  "plan": {
+    "metric": "delay_rate",
+    "group_by": "month",
+    "start": "2013-05-27",
+    "end_exclusive": "2013-09-03",
+    "filter_value": "JFK"
+  },
+  "backend": "SQLite",
+  "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+  "change_pp": null,
+  "warnings": [],
+  "chart": "horizontal",
+  "analysis": {
+    "operation": "lowest",
+    "limit": 2,
+    "minimum": 0,
+    "chart": "horizontal"
+  },
+  "dataset": "flights",
+  "action": "query",
+  "mode": "live",
+  "usage": {
+    "input_tokens": 622,
+    "output_tokens": 579
+  },
+  "model": "deepseek-v4.1-flash-1214",
+  "total_ms": 5792.3
+}

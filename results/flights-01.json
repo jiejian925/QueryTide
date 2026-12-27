@@ -1,0 +1,61 @@
+{
+  "rows": [
+    {
+      "bucket": "2013-01-01",
+      "delayed": 6201,
+      "arrivals": 26398,
+      "delay_rate": 0.2349041594060156
+    },
+    {
+      "bucket": "2013-02-01",
+      "delayed": 5615,
+      "arrivals": 23611,
+      "delay_rate": 0.23781288382533564
+    },
+    {
+      "bucket": "2013-03-01",
+      "delayed": 6586,
+      "arrivals": 27902,
+      "delay_rate": 0.23604042720951904
+    }
+  ],
+  "sql": "SELECT COALESCE(printf('%04d-%02d-01',f.year,f.month), 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed, COUNT(*) AS arrivals, 1.0*SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS delay_rate\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+  "parameters": [
+    "2013-01-01",
+    "2013-04-01"
+  ],
+  "definition": {
+    "op": "ratio",
+    "numerator": "delayed",
+    "denominator": "arrivals",
+    "description": "Share of recorded arrivals at least 15 minutes late."
+  },
+  "data_version": "nycflights13",
+  "plan": {
+    "metric": "delay_rate",
+    "group_by": "month",
+    "start": "2013-01-01",
+    "end_exclusive": "2013-04-01",
+    "filter_value": null
+  },
+  "backend": "SQLite",
+  "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+  "change_pp": null,
+  "warnings": [],
+  "chart": "line",
+  "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "line"
+  },
+  "dataset": "flights",
+  "action": "query",
+  "mode": "live",
+  "usage": {
+    "input_tokens": 600,
+    "output_tokens": 313
+  },
+  "model": "deepseek-v4.1-flash-1214",
+  "total_ms": 4024.3
+}

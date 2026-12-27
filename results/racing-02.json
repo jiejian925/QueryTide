@@ -1,0 +1,81 @@
+{
+  "rows": [
+    {
+      "bucket": "Alfa Romeo",
+      "podiums": 0
+    },
+    {
+      "bucket": "AlphaTauri",
+      "podiums": 0
+    },
+    {
+      "bucket": "Alpine",
+      "podiums": 0
+    },
+    {
+      "bucket": "Aston Martin",
+      "podiums": 0
+    },
+    {
+      "bucket": "Ferrari",
+      "podiums": 20
+    },
+    {
+      "bucket": "Haas",
+      "podiums": 0
+    },
+    {
+      "bucket": "McLaren",
+      "podiums": 1
+    },
+    {
+      "bucket": "Mercedes",
+      "podiums": 17
+    },
+    {
+      "bucket": "Red Bull",
+      "podiums": 28
+    },
+    {
+      "bucket": "Williams",
+      "podiums": 0
+    }
+  ],
+  "sql": "SELECT COALESCE(c.name, 'Unknown') AS bucket,\n       SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END) AS podiums\nFROM races_race_results f\nJOIN races r ON f.raceId=r.id\nJOIN drivers d ON f.driverId=d.id\nJOIN constructors c ON f.constructorId=c.id\nJOIN circuits t ON r.circuitId=t.id\nLEFT JOIN (SELECT raceId, driverId, COUNT(*) AS stops\n           FROM races_pit_stops GROUP BY raceId, driverId) s\n  ON s.raceId=f.raceId AND s.driverId=f.driverId\nWHERE 1=1 AND r.date >= ? AND r.date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+  "parameters": [
+    "2022-01-01",
+    "2023-01-01"
+  ],
+  "definition": {
+    "op": "event",
+    "description": "Result rows with a finishing position of 1 through 3."
+  },
+  "data_version": "F1DB v2026.23.0",
+  "plan": {
+    "metric": "podiums",
+    "group_by": "constructor",
+    "start": "2022-01-01",
+    "end_exclusive": "2023-01-01",
+    "filter_value": null
+  },
+  "backend": "DuckDB",
+  "context_hash": "0a632bc567b6d63d1279a7a9bda907e3738daf0a747ebc9ec66c617171e035bd",
+  "change_pp": null,
+  "warnings": [],
+  "chart": "bar",
+  "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "bar"
+  },
+  "dataset": "racing",
+  "action": "query",
+  "mode": "live",
+  "usage": {
+    "input_tokens": 636,
+    "output_tokens": 340
+  },
+  "model": "deepseek-v4.1-flash-1214",
+  "total_ms": 3474.8
+}

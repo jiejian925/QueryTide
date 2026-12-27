@@ -1,0 +1,90 @@
+{
+  "rows": [
+    {
+      "bucket": "9E",
+      "arrivals": 258
+    },
+    {
+      "bucket": "AA",
+      "arrivals": 849
+    },
+    {
+      "bucket": "AS",
+      "arrivals": 179
+    },
+    {
+      "bucket": "B6",
+      "arrivals": 1569
+    },
+    {
+      "bucket": "DL",
+      "arrivals": 1075
+    },
+    {
+      "bucket": "EV",
+      "arrivals": 10874
+    },
+    {
+      "bucket": "MQ",
+      "arrivals": 603
+    },
+    {
+      "bucket": "OO",
+      "arrivals": 2
+    },
+    {
+      "bucket": "UA",
+      "arrivals": 11693
+    },
+    {
+      "bucket": "US",
+      "arrivals": 1113
+    },
+    {
+      "bucket": "VX",
+      "arrivals": 535
+    },
+    {
+      "bucket": "WN",
+      "arrivals": 1520
+    }
+  ],
+  "sql": "SELECT COALESCE(a.carrier, 'Unknown') AS bucket,\n       COUNT(*) AS arrivals\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ? AND f.origin = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+  "parameters": [
+    "2013-04-01",
+    "2013-07-01",
+    "EWR"
+  ],
+  "definition": {
+    "op": "count",
+    "description": "Flights with a recorded arrival delay."
+  },
+  "data_version": "nycflights13",
+  "plan": {
+    "metric": "arrivals",
+    "group_by": "carrier",
+    "start": "2013-04-01",
+    "end_exclusive": "2013-07-01",
+    "filter_value": "EWR"
+  },
+  "backend": "SQLite",
+  "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+  "change_pp": null,
+  "warnings": [],
+  "chart": "horizontal",
+  "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "horizontal"
+  },
+  "dataset": "flights",
+  "action": "query",
+  "mode": "live",
+  "usage": {
+    "input_tokens": 608,
+    "output_tokens": 381
+  },
+  "model": "deepseek-v4.1-flash-1214",
+  "total_ms": 4535.1
+}

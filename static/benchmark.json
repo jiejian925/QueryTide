@@ -1,0 +1,3948 @@
+[
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "delivery-01",
+  "dataset": "delivery",
+  "difficulty": "Medium",
+  "question": "Show the monthly late delivery rate for the first half of 2018.",
+  "expected": [
+   [
+    "2018-01-01",
+    0.0772238514173998
+   ],
+   [
+    "2018-02-01",
+    0.08874458874458875
+   ],
+   [
+    "2018-03-01",
+    0.07526881720430108
+   ],
+   [
+    "2018-04-01",
+    0.07777777777777778
+   ],
+   [
+    "2018-05-01",
+    0.07526881720430108
+   ],
+   [
+    "2018-06-01",
+    0.13232323232323231
+   ]
+  ],
+  "reference": {
+   "metric": "late_rate",
+   "group_by": "purchase_month",
+   "start": "2018-01-01",
+   "end_exclusive": "2018-07-01",
+   "filter": null,
+   "operation": "series",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "2018-01-01",
+    0.0772238514173998
+   ],
+   [
+    "2018-02-01",
+    0.08874458874458875
+   ],
+   [
+    "2018-03-01",
+    0.07526881720430108
+   ],
+   [
+    "2018-04-01",
+    0.07777777777777778
+   ],
+   [
+    "2018-05-01",
+    0.07526881720430108
+   ],
+   [
+    "2018-06-01",
+    0.13232323232323231
+   ]
+  ],
+  "answer": {
+   "plan": {
+    "metric": "late_rate",
+    "group_by": "purchase_month",
+    "start": "2018-01-01",
+    "end_exclusive": "2018-07-01",
+    "state": null
+   },
+   "data_version": "synthetic-v1-42",
+   "context_hash": "d376b3f6b76103fbc163a0efbe8315ff2e24f59d0f48135e32b613709fd333c3",
+   "definition": {
+    "op": "ratio",
+    "description": "Share of eligible orders delivered after the promised calendar day.",
+    "synonyms": [
+     "late share",
+     "percent late",
+     "late delivery rate"
+    ],
+    "numerator": "late_orders",
+    "denominator": "eligible_orders",
+    "format": "percent"
+   },
+   "sql": "SELECT date_trunc('month', purchase_date)::DATE AS bucket, count(*) FILTER (WHERE late) AS \"late_orders\", count(*) AS \"eligible_orders\", count(*) FILTER (WHERE late) * 1.0 / nullif(count(*), 0) AS \"late_rate\"\nFROM delivery WHERE purchase_date >= ? AND purchase_date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 100",
+   "parameters": [
+    "2018-01-01",
+    "2018-07-01"
+   ],
+   "rows": [
+    {
+     "bucket": "2018-01-01",
+     "late_orders": 79,
+     "eligible_orders": 1023,
+     "late_rate": 0.0772238514173998
+    },
+    {
+     "bucket": "2018-02-01",
+     "late_orders": 82,
+     "eligible_orders": 924,
+     "late_rate": 0.08874458874458875
+    },
+    {
+     "bucket": "2018-03-01",
+     "late_orders": 77,
+     "eligible_orders": 1023,
+     "late_rate": 0.07526881720430108
+    },
+    {
+     "bucket": "2018-04-01",
+     "late_orders": 77,
+     "eligible_orders": 990,
+     "late_rate": 0.07777777777777778
+    },
+    {
+     "bucket": "2018-05-01",
+     "late_orders": 77,
+     "eligible_orders": 1023,
+     "late_rate": 0.07526881720430108
+    },
+    {
+     "bucket": "2018-06-01",
+     "late_orders": 131,
+     "eligible_orders": 990,
+     "late_rate": 0.13232323232323231
+    }
+   ],
+   "change_pp": null,
+   "warnings": [],
+   "chart": "line",
+   "elapsed_ms": 13.11,
+   "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "line"
+   },
+   "dataset": "delivery",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 753,
+    "output_tokens": 517
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 5865.5
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "delivery-02",
+  "dataset": "delivery",
+  "difficulty": "Medium",
+  "question": "Compare late orders by state during Q3 2018.",
+  "expected": [
+   [
+    "BA",
+    46
+   ],
+   [
+    "MG",
+    54
+   ],
+   [
+    "RJ",
+    42
+   ],
+   [
+    "SP",
+    99
+   ]
+  ],
+  "reference": {
+   "metric": "late_orders",
+   "group_by": "state",
+   "start": "2018-07-01",
+   "end_exclusive": "2018-10-01",
+   "filter": null,
+   "operation": "series",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "BA",
+    46
+   ],
+   [
+    "MG",
+    54
+   ],
+   [
+    "RJ",
+    42
+   ],
+   [
+    "SP",
+    99
+   ]
+  ],
+  "answer": {
+   "plan": {
+    "metric": "late_orders",
+    "group_by": "state",
+    "start": "2018-07-01",
+    "end_exclusive": "2018-10-01",
+    "state": null
+   },
+   "data_version": "synthetic-v1-42",
+   "context_hash": "d376b3f6b76103fbc163a0efbe8315ff2e24f59d0f48135e32b613709fd333c3",
+   "definition": {
+    "op": "count_late",
+    "description": "Eligible orders delivered after the estimated calendar date.",
+    "synonyms": []
+   },
+   "sql": "SELECT state AS bucket, count(*) FILTER (WHERE late) AS \"late_orders\"\nFROM delivery WHERE purchase_date >= ? AND purchase_date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 100",
+   "parameters": [
+    "2018-07-01",
+    "2018-10-01"
+   ],
+   "rows": [
+    {
+     "bucket": "BA",
+     "late_orders": 46
+    },
+    {
+     "bucket": "MG",
+     "late_orders": 54
+    },
+    {
+     "bucket": "RJ",
+     "late_orders": 42
+    },
+    {
+     "bucket": "SP",
+     "late_orders": 99
+    }
+   ],
+   "change_pp": null,
+   "warnings": [],
+   "chart": "bar",
+   "elapsed_ms": 13.25,
+   "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "bar"
+   },
+   "dataset": "delivery",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 750,
+    "output_tokens": 325
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 3804.0
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "delivery-03",
+  "dataset": "delivery",
+  "difficulty": "Medium",
+  "question": "How many eligible orders did SP have in each month of 2018?",
+  "expected": [
+   [
+    "2018-01-01",
+    401
+   ],
+   [
+    "2018-02-01",
+    379
+   ],
+   [
+    "2018-03-01",
+    424
+   ],
+   [
+    "2018-04-01",
+    411
+   ],
+   [
+    "2018-05-01",
+    398
+   ],
+   [
+    "2018-06-01",
+    365
+   ],
+   [
+    "2018-07-01",
+    409
+   ],
+   [
+    "2018-08-01",
+    399
+   ],
+   [
+    "2018-09-01",
+    401
+   ],
+   [
+    "2018-10-01",
+    428
+   ],
+   [
+    "2018-11-01",
+    389
+   ],
+   [
+    "2018-12-01",
+    407
+   ]
+  ],
+  "reference": {
+   "metric": "eligible_orders",
+   "group_by": "purchase_month",
+   "start": "2018-01-01",
+   "end_exclusive": "2019-01-01",
+   "filter": "SP",
+   "operation": "series",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "2018-01-01",
+    401
+   ],
+   [
+    "2018-02-01",
+    379
+   ],
+   [
+    "2018-03-01",
+    424
+   ],
+   [
+    "2018-04-01",
+    411
+   ],
+   [
+    "2018-05-01",
+    398
+   ],
+   [
+    "2018-06-01",
+    365
+   ],
+   [
+    "2018-07-01",
+    409
+   ],
+   [
+    "2018-08-01",
+    399
+   ],
+   [
+    "2018-09-01",
+    401
+   ],
+   [
+    "2018-10-01",
+    428
+   ],
+   [
+    "2018-11-01",
+    389
+   ],
+   [
+    "2018-12-01",
+    407
+   ]
+  ],
+  "answer": {
+   "plan": {
+    "metric": "eligible_orders",
+    "group_by": "purchase_month",
+    "start": "2018-01-01",
+    "end_exclusive": "2019-01-01",
+    "state": "SP"
+   },
+   "data_version": "synthetic-v1-42",
+   "context_hash": "d376b3f6b76103fbc163a0efbe8315ff2e24f59d0f48135e32b613709fd333c3",
+   "definition": {
+    "op": "count",
+    "description": "Delivered orders with both actual and estimated dates.",
+    "synonyms": []
+   },
+   "sql": "SELECT date_trunc('month', purchase_date)::DATE AS bucket, count(*) AS \"eligible_orders\"\nFROM delivery WHERE purchase_date >= ? AND purchase_date < ? AND state = ?\nGROUP BY 1 ORDER BY 1 LIMIT 100",
+   "parameters": [
+    "2018-01-01",
+    "2019-01-01",
+    "SP"
+   ],
+   "rows": [
+    {
+     "bucket": "2018-01-01",
+     "eligible_orders": 401
+    },
+    {
+     "bucket": "2018-02-01",
+     "eligible_orders": 379
+    },
+    {
+     "bucket": "2018-03-01",
+     "eligible_orders": 424
+    },
+    {
+     "bucket": "2018-04-01",
+     "eligible_orders": 411
+    },
+    {
+     "bucket": "2018-05-01",
+     "eligible_orders": 398
+    },
+    {
+     "bucket": "2018-06-01",
+     "eligible_orders": 365
+    },
+    {
+     "bucket": "2018-07-01",
+     "eligible_orders": 409
+    },
+    {
+     "bucket": "2018-08-01",
+     "eligible_orders": 399
+    },
+    {
+     "bucket": "2018-09-01",
+     "eligible_orders": 401
+    },
+    {
+     "bucket": "2018-10-01",
+     "eligible_orders": 428
+    },
+    {
+     "bucket": "2018-11-01",
+     "eligible_orders": 389
+    },
+    {
+     "bucket": "2018-12-01",
+     "eligible_orders": 407
+    }
+   ],
+   "change_pp": null,
+   "warnings": [],
+   "chart": "line",
+   "elapsed_ms": 14.2,
+   "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "line"
+   },
+   "dataset": "delivery",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 753,
+    "output_tokens": 155
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 2567.2
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "delivery-04",
+  "dataset": "delivery",
+  "difficulty": "Medium",
+  "question": "For December 2018 alone, compare the late share by state.",
+  "expected": [
+   [
+    "BA",
+    0.09743589743589744
+   ],
+   [
+    "MG",
+    0.05789473684210526
+   ],
+   [
+    "RJ",
+    0.085
+   ],
+   [
+    "SP",
+    0.08108108108108109
+   ]
+  ],
+  "reference": {
+   "metric": "late_rate",
+   "group_by": "state",
+   "start": "2018-12-01",
+   "end_exclusive": "2019-01-01",
+   "filter": null,
+   "operation": "series",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "BA",
+    0.09743589743589744
+   ],
+   [
+    "MG",
+    0.05789473684210526
+   ],
+   [
+    "RJ",
+    0.085
+   ],
+   [
+    "SP",
+    0.08108108108108109
+   ]
+  ],
+  "answer": {
+   "plan": {
+    "metric": "late_rate",
+    "group_by": "state",
+    "start": "2018-12-01",
+    "end_exclusive": "2019-01-01",
+    "state": null
+   },
+   "data_version": "synthetic-v1-42",
+   "context_hash": "d376b3f6b76103fbc163a0efbe8315ff2e24f59d0f48135e32b613709fd333c3",
+   "definition": {
+    "op": "ratio",
+    "description": "Share of eligible orders delivered after the promised calendar day.",
+    "synonyms": [
+     "late share",
+     "percent late",
+     "late delivery rate"
+    ],
+    "numerator": "late_orders",
+    "denominator": "eligible_orders",
+    "format": "percent"
+   },
+   "sql": "SELECT state AS bucket, count(*) FILTER (WHERE late) AS \"late_orders\", count(*) AS \"eligible_orders\", count(*) FILTER (WHERE late) * 1.0 / nullif(count(*), 0) AS \"late_rate\"\nFROM delivery WHERE purchase_date >= ? AND purchase_date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 100",
+   "parameters": [
+    "2018-12-01",
+    "2019-01-01"
+   ],
+   "rows": [
+    {
+     "bucket": "BA",
+     "late_orders": 19,
+     "eligible_orders": 195,
+     "late_rate": 0.09743589743589744
+    },
+    {
+     "bucket": "MG",
+     "late_orders": 11,
+     "eligible_orders": 190,
+     "late_rate": 0.05789473684210526
+    },
+    {
+     "bucket": "RJ",
+     "late_orders": 17,
+     "eligible_orders": 200,
+     "late_rate": 0.085
+    },
+    {
+     "bucket": "SP",
+     "late_orders": 33,
+     "eligible_orders": 407,
+     "late_rate": 0.08108108108108109
+    }
+   ],
+   "change_pp": null,
+   "warnings": [],
+   "chart": "bar",
+   "elapsed_ms": 12.27,
+   "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "bar"
+   },
+   "dataset": "delivery",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 752,
+    "output_tokens": 482
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 5215.0
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "delivery-05",
+  "dataset": "delivery",
+  "difficulty": "Medium",
+  "question": "Chart monthly late order counts for RJ from March through August 2018.",
+  "expected": [
+   [
+    "2018-03-01",
+    12
+   ],
+   [
+    "2018-04-01",
+    16
+   ],
+   [
+    "2018-05-01",
+    14
+   ],
+   [
+    "2018-06-01",
+    11
+   ],
+   [
+    "2018-07-01",
+    11
+   ],
+   [
+    "2018-08-01",
+    14
+   ]
+  ],
+  "reference": {
+   "metric": "late_orders",
+   "group_by": "purchase_month",
+   "start": "2018-03-01",
+   "end_exclusive": "2018-09-01",
+   "filter": "RJ",
+   "operation": "series",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "2018-03-01",
+    12
+   ],
+   [
+    "2018-04-01",
+    16
+   ],
+   [
+    "2018-05-01",
+    14
+   ],
+   [
+    "2018-06-01",
+    11
+   ],
+   [
+    "2018-07-01",
+    11
+   ],
+   [
+    "2018-08-01",
+    14
+   ]
+  ],
+  "answer": {
+   "plan": {
+    "metric": "late_orders",
+    "group_by": "purchase_month",
+    "start": "2018-03-01",
+    "end_exclusive": "2018-09-01",
+    "state": "RJ"
+   },
+   "data_version": "synthetic-v1-42",
+   "context_hash": "d376b3f6b76103fbc163a0efbe8315ff2e24f59d0f48135e32b613709fd333c3",
+   "definition": {
+    "op": "count_late",
+    "description": "Eligible orders delivered after the estimated calendar date.",
+    "synonyms": []
+   },
+   "sql": "SELECT date_trunc('month', purchase_date)::DATE AS bucket, count(*) FILTER (WHERE late) AS \"late_orders\"\nFROM delivery WHERE purchase_date >= ? AND purchase_date < ? AND state = ?\nGROUP BY 1 ORDER BY 1 LIMIT 100",
+   "parameters": [
+    "2018-03-01",
+    "2018-09-01",
+    "RJ"
+   ],
+   "rows": [
+    {
+     "bucket": "2018-03-01",
+     "late_orders": 12
+    },
+    {
+     "bucket": "2018-04-01",
+     "late_orders": 16
+    },
+    {
+     "bucket": "2018-05-01",
+     "late_orders": 14
+    },
+    {
+     "bucket": "2018-06-01",
+     "late_orders": 11
+    },
+    {
+     "bucket": "2018-07-01",
+     "late_orders": 11
+    },
+    {
+     "bucket": "2018-08-01",
+     "late_orders": 14
+    }
+   ],
+   "change_pp": null,
+   "warnings": [],
+   "chart": "line",
+   "elapsed_ms": 6.88,
+   "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "line"
+   },
+   "dataset": "delivery",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 753,
+    "output_tokens": 243
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 3097.6
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "delivery-06",
+  "dataset": "delivery",
+  "difficulty": "Hard",
+  "question": "Rank the three worst months by late rate in SP during 2018, highest first.",
+  "expected": [
+   [
+    "2018-06-01",
+    0.21643835616438356
+   ],
+   [
+    "2018-07-01",
+    0.09290953545232274
+   ],
+   [
+    "2018-01-01",
+    0.08728179551122195
+   ]
+  ],
+  "reference": {
+   "metric": "late_rate",
+   "group_by": "purchase_month",
+   "start": "2018-01-01",
+   "end_exclusive": "2019-01-01",
+   "filter": "SP",
+   "operation": "highest",
+   "limit": 3,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "2018-06-01",
+    0.21643835616438356
+   ],
+   [
+    "2018-07-01",
+    0.09290953545232274
+   ],
+   [
+    "2018-01-01",
+    0.08728179551122195
+   ]
+  ],
+  "answer": {
+   "plan": {
+    "metric": "late_rate",
+    "group_by": "purchase_month",
+    "start": "2018-01-01",
+    "end_exclusive": "2019-01-01",
+    "state": "SP"
+   },
+   "data_version": "synthetic-v1-42",
+   "context_hash": "d376b3f6b76103fbc163a0efbe8315ff2e24f59d0f48135e32b613709fd333c3",
+   "definition": {
+    "op": "ratio",
+    "description": "Share of eligible orders delivered after the promised calendar day.",
+    "synonyms": [
+     "late share",
+     "percent late",
+     "late delivery rate"
+    ],
+    "numerator": "late_orders",
+    "denominator": "eligible_orders",
+    "format": "percent"
+   },
+   "sql": "SELECT date_trunc('month', purchase_date)::DATE AS bucket, count(*) FILTER (WHERE late) AS \"late_orders\", count(*) AS \"eligible_orders\", count(*) FILTER (WHERE late) * 1.0 / nullif(count(*), 0) AS \"late_rate\"\nFROM delivery WHERE purchase_date >= ? AND purchase_date < ? AND state = ?\nGROUP BY 1 ORDER BY 1 LIMIT 100",
+   "parameters": [
+    "2018-01-01",
+    "2019-01-01",
+    "SP"
+   ],
+   "rows": [
+    {
+     "bucket": "2018-06-01",
+     "late_orders": 79,
+     "eligible_orders": 365,
+     "late_rate": 0.21643835616438356
+    },
+    {
+     "bucket": "2018-07-01",
+     "late_orders": 38,
+     "eligible_orders": 409,
+     "late_rate": 0.09290953545232274
+    },
+    {
+     "bucket": "2018-01-01",
+     "late_orders": 35,
+     "eligible_orders": 401,
+     "late_rate": 0.08728179551122195
+    }
+   ],
+   "change_pp": null,
+   "warnings": [],
+   "chart": "horizontal",
+   "elapsed_ms": 7.31,
+   "analysis": {
+    "operation": "highest",
+    "limit": 3,
+    "minimum": 0,
+    "chart": "horizontal"
+   },
+   "dataset": "delivery",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 756,
+    "output_tokens": 1529
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 11384.5
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "delivery-07",
+  "dataset": "delivery",
+  "difficulty": "Hard",
+  "question": "For April through September 2018, find the two states with the lowest late rates among those with at least 1,000 eligible orders.",
+  "expected": [
+   [
+    "RJ",
+    0.06655974338412189
+   ],
+   [
+    "BA",
+    0.08082545141874463
+   ]
+  ],
+  "reference": {
+   "metric": "late_rate",
+   "group_by": "state",
+   "start": "2018-04-01",
+   "end_exclusive": "2018-10-01",
+   "filter": null,
+   "operation": "lowest",
+   "limit": 2,
+   "minimum": 1000
+  },
+  "actual": [
+   [
+    "RJ",
+    0.06655974338412189
+   ],
+   [
+    "BA",
+    0.08082545141874463
+   ]
+  ],
+  "answer": {
+   "plan": {
+    "metric": "late_rate",
+    "group_by": "state",
+    "start": "2018-04-01",
+    "end_exclusive": "2018-10-01",
+    "state": null
+   },
+   "data_version": "synthetic-v1-42",
+   "context_hash": "d376b3f6b76103fbc163a0efbe8315ff2e24f59d0f48135e32b613709fd333c3",
+   "definition": {
+    "op": "ratio",
+    "description": "Share of eligible orders delivered after the promised calendar day.",
+    "synonyms": [
+     "late share",
+     "percent late",
+     "late delivery rate"
+    ],
+    "numerator": "late_orders",
+    "denominator": "eligible_orders",
+    "format": "percent"
+   },
+   "sql": "SELECT state AS bucket, count(*) FILTER (WHERE late) AS \"late_orders\", count(*) AS \"eligible_orders\", count(*) FILTER (WHERE late) * 1.0 / nullif(count(*), 0) AS \"late_rate\"\nFROM delivery WHERE purchase_date >= ? AND purchase_date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 100",
+   "parameters": [
+    "2018-04-01",
+    "2018-10-01"
+   ],
+   "rows": [
+    {
+     "bucket": "RJ",
+     "late_orders": 83,
+     "eligible_orders": 1247,
+     "late_rate": 0.06655974338412189
+    },
+    {
+     "bucket": "BA",
+     "late_orders": 94,
+     "eligible_orders": 1163,
+     "late_rate": 0.08082545141874463
+    }
+   ],
+   "change_pp": null,
+   "warnings": [],
+   "chart": "horizontal",
+   "elapsed_ms": 3.94,
+   "analysis": {
+    "operation": "lowest",
+    "limit": 2,
+    "minimum": 1000,
+    "chart": "horizontal"
+   },
+   "dataset": "delivery",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 767,
+    "output_tokens": 243
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 3109.3
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "delivery-08",
+  "dataset": "delivery",
+  "difficulty": "Hard",
+  "question": "For MG show successive month-to-month changes in late rate in percentage points within July–December 2018. Omit July.",
+  "expected": [
+   [
+    "2018-08-01",
+    -1.663374
+   ],
+   [
+    "2018-09-01",
+    4.323781
+   ],
+   [
+    "2018-10-01",
+    -1.932367
+   ],
+   [
+    "2018-11-01",
+    -4.94594
+   ],
+   [
+    "2018-12-01",
+    1.556669
+   ]
+  ],
+  "reference": {
+   "metric": "late_rate",
+   "group_by": "purchase_month",
+   "start": "2018-07-01",
+   "end_exclusive": "2019-01-01",
+   "filter": "MG",
+   "operation": "change",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "2018-08-01",
+    -1.663374
+   ],
+   [
+    "2018-09-01",
+    4.323781
+   ],
+   [
+    "2018-10-01",
+    -1.932367
+   ],
+   [
+    "2018-11-01",
+    -4.94594
+   ],
+   [
+    "2018-12-01",
+    1.556669
+   ]
+  ],
+  "answer": {
+   "plan": {
+    "metric": "late_rate",
+    "group_by": "purchase_month",
+    "start": "2018-07-01",
+    "end_exclusive": "2019-01-01",
+    "state": "MG"
+   },
+   "data_version": "synthetic-v1-42",
+   "context_hash": "d376b3f6b76103fbc163a0efbe8315ff2e24f59d0f48135e32b613709fd333c3",
+   "definition": {
+    "op": "ratio",
+    "description": "Share of eligible orders delivered after the promised calendar day.",
+    "synonyms": [
+     "late share",
+     "percent late",
+     "late delivery rate"
+    ],
+    "numerator": "late_orders",
+    "denominator": "eligible_orders",
+    "format": "percent"
+   },
+   "sql": "SELECT date_trunc('month', purchase_date)::DATE AS bucket, count(*) FILTER (WHERE late) AS \"late_orders\", count(*) AS \"eligible_orders\", count(*) FILTER (WHERE late) * 1.0 / nullif(count(*), 0) AS \"late_rate\"\nFROM delivery WHERE purchase_date >= ? AND purchase_date < ? AND state = ?\nGROUP BY 1 ORDER BY 1 LIMIT 100",
+   "parameters": [
+    "2018-07-01",
+    "2019-01-01",
+    "MG"
+   ],
+   "rows": [
+    {
+     "bucket": "2018-08-01",
+     "late_orders": 15,
+     "eligible_orders": 221,
+     "late_rate": 0.06787330316742081,
+     "change_pp": -1.663374
+    },
+    {
+     "bucket": "2018-09-01",
+     "late_orders": 21,
+     "eligible_orders": 189,
+     "late_rate": 0.1111111111111111,
+     "change_pp": 4.323781
+    },
+    {
+     "bucket": "2018-10-01",
+     "late_orders": 19,
+     "eligible_orders": 207,
+     "late_rate": 0.09178743961352658,
+     "change_pp": -1.932367
+    },
+    {
+     "bucket": "2018-11-01",
+     "late_orders": 8,
+     "eligible_orders": 189,
+     "late_rate": 0.042328042328042326,
+     "change_pp": -4.94594
+    },
+    {
+     "bucket": "2018-12-01",
+     "late_orders": 11,
+     "eligible_orders": 190,
+     "late_rate": 0.05789473684210526,
+     "change_pp": 1.556669
+    }
+   ],
+   "change_pp": null,
+   "warnings": [],
+   "chart": "diverging",
+   "elapsed_ms": 6.79,
+   "analysis": {
+    "operation": "change",
+    "limit": null,
+    "minimum": 0,
+    "chart": "diverging"
+   },
+   "dataset": "delivery",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 766,
+    "output_tokens": 333
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 3057.1
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "delivery-09",
+  "dataset": "delivery",
+  "difficulty": "Hard",
+  "question": "Between 15 February and 20 November 2018 inclusive, rank the top two states by late order count.",
+  "expected": [
+   [
+    "SP",
+    336
+   ],
+   [
+    "MG",
+    159
+   ]
+  ],
+  "reference": {
+   "metric": "late_orders",
+   "group_by": "state",
+   "start": "2018-02-15",
+   "end_exclusive": "2018-11-21",
+   "filter": null,
+   "operation": "highest",
+   "limit": 2,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "SP",
+    336
+   ],
+   [
+    "MG",
+    159
+   ]
+  ],
+  "answer": {
+   "plan": {
+    "metric": "late_orders",
+    "group_by": "state",
+    "start": "2018-02-15",
+    "end_exclusive": "2018-11-21",
+    "state": null
+   },
+   "data_version": "synthetic-v1-42",
+   "context_hash": "d376b3f6b76103fbc163a0efbe8315ff2e24f59d0f48135e32b613709fd333c3",
+   "definition": {
+    "op": "count_late",
+    "description": "Eligible orders delivered after the estimated calendar date.",
+    "synonyms": []
+   },
+   "sql": "SELECT state AS bucket, count(*) FILTER (WHERE late) AS \"late_orders\"\nFROM delivery WHERE purchase_date >= ? AND purchase_date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 100",
+   "parameters": [
+    "2018-02-15",
+    "2018-11-21"
+   ],
+   "rows": [
+    {
+     "bucket": "SP",
+     "late_orders": 336
+    },
+    {
+     "bucket": "MG",
+     "late_orders": 159
+    }
+   ],
+   "change_pp": null,
+   "warnings": [],
+   "chart": "horizontal",
+   "elapsed_ms": 4.01,
+   "analysis": {
+    "operation": "highest",
+    "limit": 2,
+    "minimum": 0,
+    "chart": "horizontal"
+   },
+   "dataset": "delivery",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 761,
+    "output_tokens": 267
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 3082.5
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "delivery-10",
+  "dataset": "delivery",
+  "difficulty": "Hard",
+  "question": "Which three months in 2018 had the smallest late share in BA among months with at least 190 eligible orders?",
+  "expected": [
+   [
+    "2018-08-01",
+    0.052083333333333336
+   ],
+   [
+    "2018-05-01",
+    0.06565656565656566
+   ],
+   [
+    "2018-06-01",
+    0.08673469387755102
+   ]
+  ],
+  "reference": {
+   "metric": "late_rate",
+   "group_by": "purchase_month",
+   "start": "2018-01-01",
+   "end_exclusive": "2019-01-01",
+   "filter": "BA",
+   "operation": "lowest",
+   "limit": 3,
+   "minimum": 190
+  },
+  "actual": [
+   [
+    "2018-08-01",
+    0.052083333333333336
+   ],
+   [
+    "2018-05-01",
+    0.06565656565656566
+   ],
+   [
+    "2018-06-01",
+    0.08673469387755102
+   ]
+  ],
+  "answer": {
+   "plan": {
+    "metric": "late_rate",
+    "group_by": "purchase_month",
+    "start": "2018-01-01",
+    "end_exclusive": "2019-01-01",
+    "state": "BA"
+   },
+   "data_version": "synthetic-v1-42",
+   "context_hash": "d376b3f6b76103fbc163a0efbe8315ff2e24f59d0f48135e32b613709fd333c3",
+   "definition": {
+    "op": "ratio",
+    "description": "Share of eligible orders delivered after the promised calendar day.",
+    "synonyms": [
+     "late share",
+     "percent late",
+     "late delivery rate"
+    ],
+    "numerator": "late_orders",
+    "denominator": "eligible_orders",
+    "format": "percent"
+   },
+   "sql": "SELECT date_trunc('month', purchase_date)::DATE AS bucket, count(*) FILTER (WHERE late) AS \"late_orders\", count(*) AS \"eligible_orders\", count(*) FILTER (WHERE late) * 1.0 / nullif(count(*), 0) AS \"late_rate\"\nFROM delivery WHERE purchase_date >= ? AND purchase_date < ? AND state = ?\nGROUP BY 1 ORDER BY 1 LIMIT 100",
+   "parameters": [
+    "2018-01-01",
+    "2019-01-01",
+    "BA"
+   ],
+   "rows": [
+    {
+     "bucket": "2018-08-01",
+     "late_orders": 10,
+     "eligible_orders": 192,
+     "late_rate": 0.052083333333333336
+    },
+    {
+     "bucket": "2018-05-01",
+     "late_orders": 13,
+     "eligible_orders": 198,
+     "late_rate": 0.06565656565656566
+    },
+    {
+     "bucket": "2018-06-01",
+     "late_orders": 17,
+     "eligible_orders": 196,
+     "late_rate": 0.08673469387755102
+    }
+   ],
+   "change_pp": null,
+   "warnings": [],
+   "chart": "horizontal",
+   "elapsed_ms": 5.37,
+   "analysis": {
+    "operation": "lowest",
+    "limit": 3,
+    "minimum": 190,
+    "chart": "horizontal"
+   },
+   "dataset": "delivery",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 784,
+    "output_tokens": 326
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 2982.6
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "flights-01",
+  "dataset": "flights",
+  "difficulty": "Medium",
+  "question": "Plot the monthly arrival delay rate in Q1 2013.",
+  "expected": [
+   [
+    "2013-01-01",
+    0.2349041594060156
+   ],
+   [
+    "2013-02-01",
+    0.23781288382533564
+   ],
+   [
+    "2013-03-01",
+    0.23604042720951904
+   ]
+  ],
+  "reference": {
+   "metric": "delay_rate",
+   "group_by": "month",
+   "start": "2013-01-01",
+   "end_exclusive": "2013-04-01",
+   "filter": null,
+   "operation": "series",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "2013-01-01",
+    0.2349041594060156
+   ],
+   [
+    "2013-02-01",
+    0.23781288382533564
+   ],
+   [
+    "2013-03-01",
+    0.23604042720951904
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "2013-01-01",
+     "delayed": 6201,
+     "arrivals": 26398,
+     "delay_rate": 0.2349041594060156
+    },
+    {
+     "bucket": "2013-02-01",
+     "delayed": 5615,
+     "arrivals": 23611,
+     "delay_rate": 0.23781288382533564
+    },
+    {
+     "bucket": "2013-03-01",
+     "delayed": 6586,
+     "arrivals": 27902,
+     "delay_rate": 0.23604042720951904
+    }
+   ],
+   "sql": "SELECT COALESCE(printf('%04d-%02d-01',f.year,f.month), 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed, COUNT(*) AS arrivals, 1.0*SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS delay_rate\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2013-01-01",
+    "2013-04-01"
+   ],
+   "definition": {
+    "op": "ratio",
+    "numerator": "delayed",
+    "denominator": "arrivals",
+    "description": "Share of recorded arrivals at least 15 minutes late."
+   },
+   "data_version": "nycflights13",
+   "plan": {
+    "metric": "delay_rate",
+    "group_by": "month",
+    "start": "2013-01-01",
+    "end_exclusive": "2013-04-01",
+    "filter_value": null
+   },
+   "backend": "SQLite",
+   "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "line",
+   "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "line"
+   },
+   "dataset": "flights",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 600,
+    "output_tokens": 313
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 4024.3
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "flights-02",
+  "dataset": "flights",
+  "difficulty": "Medium",
+  "question": "Show arrivals at least 15 minutes late by origin airport in August 2013.",
+  "expected": [
+   [
+    "EWR",
+    2490
+   ],
+   [
+    "JFK",
+    2554
+   ],
+   [
+    "LGA",
+    2029
+   ]
+  ],
+  "reference": {
+   "metric": "delayed",
+   "group_by": "origin",
+   "start": "2013-08-01",
+   "end_exclusive": "2013-09-01",
+   "filter": null,
+   "operation": "series",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "EWR",
+    2490
+   ],
+   [
+    "JFK",
+    2554
+   ],
+   [
+    "LGA",
+    2029
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "EWR",
+     "delayed": 2490
+    },
+    {
+     "bucket": "JFK",
+     "delayed": 2554
+    },
+    {
+     "bucket": "LGA",
+     "delayed": 2029
+    }
+   ],
+   "sql": "SELECT COALESCE(o.faa, 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2013-08-01",
+    "2013-09-01"
+   ],
+   "definition": {
+    "op": "event",
+    "description": "Arrivals at least 15 minutes late."
+   },
+   "data_version": "nycflights13",
+   "plan": {
+    "metric": "delayed",
+    "group_by": "origin",
+    "start": "2013-08-01",
+    "end_exclusive": "2013-09-01",
+    "filter_value": null
+   },
+   "backend": "SQLite",
+   "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "bar",
+   "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "bar"
+   },
+   "dataset": "flights",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 604,
+    "output_tokens": 379
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 3843.4
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": false,
+  "first_error": "Incomplete Tok response.",
+  "key": "flights-03",
+  "dataset": "flights",
+  "difficulty": "Medium",
+  "question": "For JFK in 2013 compare arrival delay rates by precipitation category.",
+  "expected": [
+   [
+    "Dry",
+    0.2196210244918819
+   ],
+   [
+    "Unknown",
+    0.2833333333333333
+   ],
+   [
+    "Wet",
+    0.49329995582388453
+   ]
+  ],
+  "reference": {
+   "metric": "delay_rate",
+   "group_by": "weather",
+   "start": "2013-01-01",
+   "end_exclusive": "2014-01-01",
+   "filter": "JFK",
+   "operation": "series",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "Dry",
+    0.2196210244918819
+   ],
+   [
+    "Unknown",
+    0.2833333333333333
+   ],
+   [
+    "Wet",
+    0.49329995582388453
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "Dry",
+     "delayed": 22346,
+     "arrivals": 101748,
+     "delay_rate": 0.2196210244918819
+    },
+    {
+     "bucket": "Unknown",
+     "delayed": 153,
+     "arrivals": 540,
+     "delay_rate": 0.2833333333333333
+    },
+    {
+     "bucket": "Wet",
+     "delayed": 3350,
+     "arrivals": 6791,
+     "delay_rate": 0.49329995582388453
+    }
+   ],
+   "sql": "SELECT COALESCE(CASE WHEN w.precip > 0 THEN 'Wet' WHEN w.precip=0 THEN 'Dry' END, 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed, COUNT(*) AS arrivals, 1.0*SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS delay_rate\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ? AND f.origin = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2013-01-01",
+    "2014-01-01",
+    "JFK"
+   ],
+   "definition": {
+    "op": "ratio",
+    "numerator": "delayed",
+    "denominator": "arrivals",
+    "description": "Share of recorded arrivals at least 15 minutes late."
+   },
+   "data_version": "nycflights13",
+   "plan": {
+    "metric": "delay_rate",
+    "group_by": "weather",
+    "start": "2013-01-01",
+    "end_exclusive": "2014-01-01",
+    "filter_value": "JFK"
+   },
+   "backend": "SQLite",
+   "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "bar",
+   "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "bar"
+   },
+   "dataset": "flights",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 602,
+    "output_tokens": 1294
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 10078.5
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "flights-04",
+  "dataset": "flights",
+  "difficulty": "Medium",
+  "question": "How many recorded arrivals did each airline have from Newark (EWR) in Q2 2013?",
+  "expected": [
+   [
+    "9E",
+    258
+   ],
+   [
+    "AA",
+    849
+   ],
+   [
+    "AS",
+    179
+   ],
+   [
+    "B6",
+    1569
+   ],
+   [
+    "DL",
+    1075
+   ],
+   [
+    "EV",
+    10874
+   ],
+   [
+    "MQ",
+    603
+   ],
+   [
+    "OO",
+    2
+   ],
+   [
+    "UA",
+    11693
+   ],
+   [
+    "US",
+    1113
+   ],
+   [
+    "VX",
+    535
+   ],
+   [
+    "WN",
+    1520
+   ]
+  ],
+  "reference": {
+   "metric": "arrivals",
+   "group_by": "carrier",
+   "start": "2013-04-01",
+   "end_exclusive": "2013-07-01",
+   "filter": "EWR",
+   "operation": "series",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "9E",
+    258
+   ],
+   [
+    "AA",
+    849
+   ],
+   [
+    "AS",
+    179
+   ],
+   [
+    "B6",
+    1569
+   ],
+   [
+    "DL",
+    1075
+   ],
+   [
+    "EV",
+    10874
+   ],
+   [
+    "MQ",
+    603
+   ],
+   [
+    "OO",
+    2
+   ],
+   [
+    "UA",
+    11693
+   ],
+   [
+    "US",
+    1113
+   ],
+   [
+    "VX",
+    535
+   ],
+   [
+    "WN",
+    1520
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "9E",
+     "arrivals": 258
+    },
+    {
+     "bucket": "AA",
+     "arrivals": 849
+    },
+    {
+     "bucket": "AS",
+     "arrivals": 179
+    },
+    {
+     "bucket": "B6",
+     "arrivals": 1569
+    },
+    {
+     "bucket": "DL",
+     "arrivals": 1075
+    },
+    {
+     "bucket": "EV",
+     "arrivals": 10874
+    },
+    {
+     "bucket": "MQ",
+     "arrivals": 603
+    },
+    {
+     "bucket": "OO",
+     "arrivals": 2
+    },
+    {
+     "bucket": "UA",
+     "arrivals": 11693
+    },
+    {
+     "bucket": "US",
+     "arrivals": 1113
+    },
+    {
+     "bucket": "VX",
+     "arrivals": 535
+    },
+    {
+     "bucket": "WN",
+     "arrivals": 1520
+    }
+   ],
+   "sql": "SELECT COALESCE(a.carrier, 'Unknown') AS bucket,\n       COUNT(*) AS arrivals\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ? AND f.origin = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2013-04-01",
+    "2013-07-01",
+    "EWR"
+   ],
+   "definition": {
+    "op": "count",
+    "description": "Flights with a recorded arrival delay."
+   },
+   "data_version": "nycflights13",
+   "plan": {
+    "metric": "arrivals",
+    "group_by": "carrier",
+    "start": "2013-04-01",
+    "end_exclusive": "2013-07-01",
+    "filter_value": "EWR"
+   },
+   "backend": "SQLite",
+   "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "horizontal",
+   "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "horizontal"
+   },
+   "dataset": "flights",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 608,
+    "output_tokens": 381
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 4535.1
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "flights-05",
+  "dataset": "flights",
+  "difficulty": "Medium",
+  "question": "Compare 2013 delayed arrival counts by aircraft engine type.",
+  "expected": [
+   [
+    "4 Cycle",
+    14
+   ],
+   [
+    "Reciprocating",
+    420
+   ],
+   [
+    "Turbo-fan",
+    59184
+   ],
+   [
+    "Turbo-jet",
+    8819
+   ],
+   [
+    "Turbo-prop",
+    9
+   ],
+   [
+    "Turbo-shaft",
+    107
+   ],
+   [
+    "Unknown",
+    11547
+   ]
+  ],
+  "reference": {
+   "metric": "delayed",
+   "group_by": "aircraft",
+   "start": "2013-01-01",
+   "end_exclusive": "2014-01-01",
+   "filter": null,
+   "operation": "series",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "4 Cycle",
+    14
+   ],
+   [
+    "Reciprocating",
+    420
+   ],
+   [
+    "Turbo-fan",
+    59184
+   ],
+   [
+    "Turbo-jet",
+    8819
+   ],
+   [
+    "Turbo-prop",
+    9
+   ],
+   [
+    "Turbo-shaft",
+    107
+   ],
+   [
+    "Unknown",
+    11547
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "4 Cycle",
+     "delayed": 14
+    },
+    {
+     "bucket": "Reciprocating",
+     "delayed": 420
+    },
+    {
+     "bucket": "Turbo-fan",
+     "delayed": 59184
+    },
+    {
+     "bucket": "Turbo-jet",
+     "delayed": 8819
+    },
+    {
+     "bucket": "Turbo-prop",
+     "delayed": 9
+    },
+    {
+     "bucket": "Turbo-shaft",
+     "delayed": 107
+    },
+    {
+     "bucket": "Unknown",
+     "delayed": 11547
+    }
+   ],
+   "sql": "SELECT COALESCE(p.engine, 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2013-01-01",
+    "2014-01-01"
+   ],
+   "definition": {
+    "op": "event",
+    "description": "Arrivals at least 15 minutes late."
+   },
+   "data_version": "nycflights13",
+   "plan": {
+    "metric": "delayed",
+    "group_by": "aircraft",
+    "start": "2013-01-01",
+    "end_exclusive": "2014-01-01",
+    "filter_value": null
+   },
+   "backend": "SQLite",
+   "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "horizontal",
+   "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "horizontal"
+   },
+   "dataset": "flights",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 599,
+    "output_tokens": 328
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 5309.6
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "flights-06",
+  "dataset": "flights",
+  "difficulty": "Hard",
+  "question": "At LGA in 2013 rank the top three carriers by arrival delay rate, requiring 2,000 or more recorded arrivals per carrier.",
+  "expected": [
+   [
+    "FL",
+    0.3464566929133858
+   ],
+   [
+    "B6",
+    0.3046861783116224
+   ],
+   [
+    "MQ",
+    0.27468637436343313
+   ]
+  ],
+  "reference": {
+   "metric": "delay_rate",
+   "group_by": "carrier",
+   "start": "2013-01-01",
+   "end_exclusive": "2014-01-01",
+   "filter": "LGA",
+   "operation": "highest",
+   "limit": 3,
+   "minimum": 2000
+  },
+  "actual": [
+   [
+    "FL",
+    0.3464566929133858
+   ],
+   [
+    "B6",
+    0.3046861783116224
+   ],
+   [
+    "MQ",
+    0.27468637436343313
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "FL",
+     "delayed": 1100,
+     "arrivals": 3175,
+     "delay_rate": 0.3464566929133858
+    },
+    {
+     "bucket": "B6",
+     "delayed": 1801,
+     "arrivals": 5911,
+     "delay_rate": 0.3046861783116224
+    },
+    {
+     "bucket": "MQ",
+     "delayed": 4423,
+     "arrivals": 16102,
+     "delay_rate": 0.27468637436343313
+    }
+   ],
+   "sql": "SELECT COALESCE(a.carrier, 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed, COUNT(*) AS arrivals, 1.0*SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS delay_rate\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ? AND f.origin = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2013-01-01",
+    "2014-01-01",
+    "LGA"
+   ],
+   "definition": {
+    "op": "ratio",
+    "numerator": "delayed",
+    "denominator": "arrivals",
+    "description": "Share of recorded arrivals at least 15 minutes late."
+   },
+   "data_version": "nycflights13",
+   "plan": {
+    "metric": "delay_rate",
+    "group_by": "carrier",
+    "start": "2013-01-01",
+    "end_exclusive": "2014-01-01",
+    "filter_value": "LGA"
+   },
+   "backend": "SQLite",
+   "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "horizontal",
+   "analysis": {
+    "operation": "highest",
+    "limit": 3,
+    "minimum": 2000,
+    "chart": "horizontal"
+   },
+   "dataset": "flights",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 616,
+    "output_tokens": 246
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 3453.5
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": false,
+  "first_error": "Invalid or unavailable Tok response.",
+  "key": "flights-07",
+  "dataset": "flights",
+  "difficulty": "Hard",
+  "question": "Which two months had the lowest arrival delay rates for JFK departures from Memorial Day (May 27) through Labor Day (September 2) 2013 inclusive?",
+  "expected": [
+   [
+    "2013-05-01",
+    0.15881213686249193
+   ],
+   [
+    "2013-08-01",
+    0.25876393110435664
+   ]
+  ],
+  "reference": {
+   "metric": "delay_rate",
+   "group_by": "month",
+   "start": "2013-05-27",
+   "end_exclusive": "2013-09-03",
+   "filter": "JFK",
+   "operation": "lowest",
+   "limit": 2,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "2013-05-01",
+    0.15881213686249193
+   ],
+   [
+    "2013-08-01",
+    0.25876393110435664
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "2013-05-01",
+     "delayed": 246,
+     "arrivals": 1549,
+     "delay_rate": 0.15881213686249193
+    },
+    {
+     "bucket": "2013-08-01",
+     "delayed": 2554,
+     "arrivals": 9870,
+     "delay_rate": 0.25876393110435664
+    }
+   ],
+   "sql": "SELECT COALESCE(printf('%04d-%02d-01',f.year,f.month), 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed, COUNT(*) AS arrivals, 1.0*SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS delay_rate\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ? AND f.origin = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2013-05-27",
+    "2013-09-03",
+    "JFK"
+   ],
+   "definition": {
+    "op": "ratio",
+    "numerator": "delayed",
+    "denominator": "arrivals",
+    "description": "Share of recorded arrivals at least 15 minutes late."
+   },
+   "data_version": "nycflights13",
+   "plan": {
+    "metric": "delay_rate",
+    "group_by": "month",
+    "start": "2013-05-27",
+    "end_exclusive": "2013-09-03",
+    "filter_value": "JFK"
+   },
+   "backend": "SQLite",
+   "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "horizontal",
+   "analysis": {
+    "operation": "lowest",
+    "limit": 2,
+    "minimum": 0,
+    "chart": "horizontal"
+   },
+   "dataset": "flights",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 622,
+    "output_tokens": 579
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 5792.3
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "flights-08",
+  "dataset": "flights",
+  "difficulty": "Hard",
+  "question": "For EWR departures show percentage-point changes in arrival delay rate between successive months within January through June 2013, omitting the first month.",
+  "expected": [
+   [
+    "2013-02-01",
+    -3.703142
+   ],
+   [
+    "2013-03-01",
+    1.612514
+   ],
+   [
+    "2013-04-01",
+    3.058264
+   ],
+   [
+    "2013-05-01",
+    -5.738506
+   ],
+   [
+    "2013-06-01",
+    7.103423
+   ]
+  ],
+  "reference": {
+   "metric": "delay_rate",
+   "group_by": "month",
+   "start": "2013-01-01",
+   "end_exclusive": "2013-07-01",
+   "filter": "EWR",
+   "operation": "change",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "2013-02-01",
+    -3.703142
+   ],
+   [
+    "2013-03-01",
+    1.612514
+   ],
+   [
+    "2013-04-01",
+    3.058264
+   ],
+   [
+    "2013-05-01",
+    -5.738506
+   ],
+   [
+    "2013-06-01",
+    7.103423
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "2013-02-01",
+     "delayed": 2248,
+     "arrivals": 8575,
+     "delay_rate": 0.26215743440233236,
+     "change_pp": -3.703142
+    },
+    {
+     "bucket": "2013-03-01",
+     "delayed": 2787,
+     "arrivals": 10015,
+     "delay_rate": 0.2782825761357963,
+     "change_pp": 1.612514
+    },
+    {
+     "bucket": "2013-04-01",
+     "delayed": 3160,
+     "arrivals": 10231,
+     "delay_rate": 0.3088652135666113,
+     "change_pp": 3.058264
+    },
+    {
+     "bucket": "2013-05-01",
+     "delayed": 2591,
+     "arrivals": 10303,
+     "delay_rate": 0.25148015141221003,
+     "change_pp": -5.738506
+    },
+    {
+     "bucket": "2013-06-01",
+     "delayed": 3140,
+     "arrivals": 9736,
+     "delay_rate": 0.32251437962202134,
+     "change_pp": 7.103423
+    }
+   ],
+   "sql": "SELECT COALESCE(printf('%04d-%02d-01',f.year,f.month), 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed, COUNT(*) AS arrivals, 1.0*SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS delay_rate\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ? AND f.origin = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2013-01-01",
+    "2013-07-01",
+    "EWR"
+   ],
+   "definition": {
+    "op": "ratio",
+    "numerator": "delayed",
+    "denominator": "arrivals",
+    "description": "Share of recorded arrivals at least 15 minutes late."
+   },
+   "data_version": "nycflights13",
+   "plan": {
+    "metric": "delay_rate",
+    "group_by": "month",
+    "start": "2013-01-01",
+    "end_exclusive": "2013-07-01",
+    "filter_value": "EWR"
+   },
+   "backend": "SQLite",
+   "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "diverging",
+   "analysis": {
+    "operation": "change",
+    "limit": null,
+    "minimum": 0,
+    "chart": "diverging"
+   },
+   "dataset": "flights",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 617,
+    "output_tokens": 268
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 4135.1
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "flights-09",
+  "dataset": "flights",
+  "difficulty": "Hard",
+  "question": "For JFK in the second half of 2013, rank the three destination time zones with the most arrivals at least 15 minutes late.",
+  "expected": [
+   [
+    "America/New_York",
+    6679
+   ],
+   [
+    "America/Los_Angeles",
+    3479
+   ],
+   [
+    "America/Chicago",
+    1336
+   ]
+  ],
+  "reference": {
+   "metric": "delayed",
+   "group_by": "destination_zone",
+   "start": "2013-07-01",
+   "end_exclusive": "2014-01-01",
+   "filter": "JFK",
+   "operation": "highest",
+   "limit": 3,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "America/New_York",
+    6679
+   ],
+   [
+    "America/Los_Angeles",
+    3479
+   ],
+   [
+    "America/Chicago",
+    1336
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "America/New_York",
+     "delayed": 6679
+    },
+    {
+     "bucket": "America/Los_Angeles",
+     "delayed": 3479
+    },
+    {
+     "bucket": "America/Chicago",
+     "delayed": 1336
+    }
+   ],
+   "sql": "SELECT COALESCE(t.tzone, 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ? AND f.origin = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2013-07-01",
+    "2014-01-01",
+    "JFK"
+   ],
+   "definition": {
+    "op": "event",
+    "description": "Arrivals at least 15 minutes late."
+   },
+   "data_version": "nycflights13",
+   "plan": {
+    "metric": "delayed",
+    "group_by": "destination_zone",
+    "start": "2013-07-01",
+    "end_exclusive": "2014-01-01",
+    "filter_value": "JFK"
+   },
+   "backend": "SQLite",
+   "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "horizontal",
+   "analysis": {
+    "operation": "highest",
+    "limit": 3,
+    "minimum": 0,
+    "chart": "horizontal"
+   },
+   "dataset": "flights",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 616,
+    "output_tokens": 324
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 3574.9
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "flights-10",
+  "dataset": "flights",
+  "difficulty": "Hard",
+  "question": "Rank the two engine types with the highest arrival delay rates for EWR in 2013 among groups with at least 500 recorded arrivals.",
+  "expected": [
+   [
+    "Turbo-fan",
+    0.27160374105680546
+   ],
+   [
+    "Unknown",
+    0.24452338661930137
+   ]
+  ],
+  "reference": {
+   "metric": "delay_rate",
+   "group_by": "aircraft",
+   "start": "2013-01-01",
+   "end_exclusive": "2014-01-01",
+   "filter": "EWR",
+   "operation": "highest",
+   "limit": 2,
+   "minimum": 500
+  },
+  "actual": [
+   [
+    "Turbo-fan",
+    0.27160374105680546
+   ],
+   [
+    "Unknown",
+    0.24452338661930137
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "Turbo-fan",
+     "delayed": 25207,
+     "arrivals": 92808,
+     "delay_rate": 0.27160374105680546
+    },
+    {
+     "bucket": "Unknown",
+     "delayed": 1239,
+     "arrivals": 5067,
+     "delay_rate": 0.24452338661930137
+    }
+   ],
+   "sql": "SELECT COALESCE(p.engine, 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed, COUNT(*) AS arrivals, 1.0*SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS delay_rate\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ? AND f.origin = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2013-01-01",
+    "2014-01-01",
+    "EWR"
+   ],
+   "definition": {
+    "op": "ratio",
+    "numerator": "delayed",
+    "denominator": "arrivals",
+    "description": "Share of recorded arrivals at least 15 minutes late."
+   },
+   "data_version": "nycflights13",
+   "plan": {
+    "metric": "delay_rate",
+    "group_by": "aircraft",
+    "start": "2013-01-01",
+    "end_exclusive": "2014-01-01",
+    "filter_value": "EWR"
+   },
+   "backend": "SQLite",
+   "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "horizontal",
+   "analysis": {
+    "operation": "highest",
+    "limit": 2,
+    "minimum": 500,
+    "chart": "horizontal"
+   },
+   "dataset": "flights",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 615,
+    "output_tokens": 251
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 4106.6
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "racing-01",
+  "dataset": "racing",
+  "difficulty": "Medium",
+  "question": "Show yearly podium rates for 2015 through 2024.",
+  "expected": [
+   [
+    "2015",
+    0.15
+   ],
+   [
+    "2016",
+    0.13636363636363635
+   ],
+   [
+    "2017",
+    0.15
+   ],
+   [
+    "2018",
+    0.15
+   ],
+   [
+    "2019",
+    0.15
+   ],
+   [
+    "2020",
+    0.15
+   ],
+   [
+    "2021",
+    0.15
+   ],
+   [
+    "2022",
+    0.15
+   ],
+   [
+    "2023",
+    0.15
+   ],
+   [
+    "2024",
+    0.15031315240083507
+   ]
+  ],
+  "reference": {
+   "metric": "podium_rate",
+   "group_by": "season",
+   "start": "2015-01-01",
+   "end_exclusive": "2025-01-01",
+   "filter": null,
+   "operation": "series",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "2015",
+    0.15
+   ],
+   [
+    "2016",
+    0.13636363636363635
+   ],
+   [
+    "2017",
+    0.15
+   ],
+   [
+    "2018",
+    0.15
+   ],
+   [
+    "2019",
+    0.15
+   ],
+   [
+    "2020",
+    0.15
+   ],
+   [
+    "2021",
+    0.15
+   ],
+   [
+    "2022",
+    0.15
+   ],
+   [
+    "2023",
+    0.15
+   ],
+   [
+    "2024",
+    0.15031315240083507
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "2015",
+     "podiums": 57,
+     "entries": 380,
+     "podium_rate": 0.15
+    },
+    {
+     "bucket": "2016",
+     "podiums": 63,
+     "entries": 462,
+     "podium_rate": 0.13636363636363635
+    },
+    {
+     "bucket": "2017",
+     "podiums": 60,
+     "entries": 400,
+     "podium_rate": 0.15
+    },
+    {
+     "bucket": "2018",
+     "podiums": 63,
+     "entries": 420,
+     "podium_rate": 0.15
+    },
+    {
+     "bucket": "2019",
+     "podiums": 63,
+     "entries": 420,
+     "podium_rate": 0.15
+    },
+    {
+     "bucket": "2020",
+     "podiums": 51,
+     "entries": 340,
+     "podium_rate": 0.15
+    },
+    {
+     "bucket": "2021",
+     "podiums": 66,
+     "entries": 440,
+     "podium_rate": 0.15
+    },
+    {
+     "bucket": "2022",
+     "podiums": 66,
+     "entries": 440,
+     "podium_rate": 0.15
+    },
+    {
+     "bucket": "2023",
+     "podiums": 66,
+     "entries": 440,
+     "podium_rate": 0.15
+    },
+    {
+     "bucket": "2024",
+     "podiums": 72,
+     "entries": 479,
+     "podium_rate": 0.15031315240083507
+    }
+   ],
+   "sql": "SELECT COALESCE(r.year, 'Unknown') AS bucket,\n       SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END) AS podiums, COUNT(*) AS entries, 1.0*SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS podium_rate\nFROM races_race_results f\nJOIN races r ON f.raceId=r.id\nJOIN drivers d ON f.driverId=d.id\nJOIN constructors c ON f.constructorId=c.id\nJOIN circuits t ON r.circuitId=t.id\nLEFT JOIN (SELECT raceId, driverId, COUNT(*) AS stops\n           FROM races_pit_stops GROUP BY raceId, driverId) s\n  ON s.raceId=f.raceId AND s.driverId=f.driverId\nWHERE 1=1 AND r.date >= ? AND r.date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2015-01-01",
+    "2025-01-01"
+   ],
+   "definition": {
+    "op": "ratio",
+    "numerator": "podiums",
+    "denominator": "entries",
+    "description": "Podium result rows divided by all race result rows."
+   },
+   "data_version": "F1DB v2026.23.0",
+   "plan": {
+    "metric": "podium_rate",
+    "group_by": "season",
+    "start": "2015-01-01",
+    "end_exclusive": "2025-01-01",
+    "filter_value": null
+   },
+   "backend": "DuckDB",
+   "context_hash": "0a632bc567b6d63d1279a7a9bda907e3738daf0a747ebc9ec66c617171e035bd",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "line",
+   "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "line"
+   },
+   "dataset": "racing",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 638,
+    "output_tokens": 392
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 4578.4
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "racing-02",
+  "dataset": "racing",
+  "difficulty": "Medium",
+  "question": "Compare podium finish counts by constructor in 2022.",
+  "expected": [
+   [
+    "Alfa Romeo",
+    0
+   ],
+   [
+    "AlphaTauri",
+    0
+   ],
+   [
+    "Alpine",
+    0
+   ],
+   [
+    "Aston Martin",
+    0
+   ],
+   [
+    "Ferrari",
+    20
+   ],
+   [
+    "Haas",
+    0
+   ],
+   [
+    "McLaren",
+    1
+   ],
+   [
+    "Mercedes",
+    17
+   ],
+   [
+    "Red Bull",
+    28
+   ],
+   [
+    "Williams",
+    0
+   ]
+  ],
+  "reference": {
+   "metric": "podiums",
+   "group_by": "constructor",
+   "start": "2022-01-01",
+   "end_exclusive": "2023-01-01",
+   "filter": null,
+   "operation": "series",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "Alfa Romeo",
+    0
+   ],
+   [
+    "AlphaTauri",
+    0
+   ],
+   [
+    "Alpine",
+    0
+   ],
+   [
+    "Aston Martin",
+    0
+   ],
+   [
+    "Ferrari",
+    20
+   ],
+   [
+    "Haas",
+    0
+   ],
+   [
+    "McLaren",
+    1
+   ],
+   [
+    "Mercedes",
+    17
+   ],
+   [
+    "Red Bull",
+    28
+   ],
+   [
+    "Williams",
+    0
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "Alfa Romeo",
+     "podiums": 0
+    },
+    {
+     "bucket": "AlphaTauri",
+     "podiums": 0
+    },
+    {
+     "bucket": "Alpine",
+     "podiums": 0
+    },
+    {
+     "bucket": "Aston Martin",
+     "podiums": 0
+    },
+    {
+     "bucket": "Ferrari",
+     "podiums": 20
+    },
+    {
+     "bucket": "Haas",
+     "podiums": 0
+    },
+    {
+     "bucket": "McLaren",
+     "podiums": 1
+    },
+    {
+     "bucket": "Mercedes",
+     "podiums": 17
+    },
+    {
+     "bucket": "Red Bull",
+     "podiums": 28
+    },
+    {
+     "bucket": "Williams",
+     "podiums": 0
+    }
+   ],
+   "sql": "SELECT COALESCE(c.name, 'Unknown') AS bucket,\n       SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END) AS podiums\nFROM races_race_results f\nJOIN races r ON f.raceId=r.id\nJOIN drivers d ON f.driverId=d.id\nJOIN constructors c ON f.constructorId=c.id\nJOIN circuits t ON r.circuitId=t.id\nLEFT JOIN (SELECT raceId, driverId, COUNT(*) AS stops\n           FROM races_pit_stops GROUP BY raceId, driverId) s\n  ON s.raceId=f.raceId AND s.driverId=f.driverId\nWHERE 1=1 AND r.date >= ? AND r.date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2022-01-01",
+    "2023-01-01"
+   ],
+   "definition": {
+    "op": "event",
+    "description": "Result rows with a finishing position of 1 through 3."
+   },
+   "data_version": "F1DB v2026.23.0",
+   "plan": {
+    "metric": "podiums",
+    "group_by": "constructor",
+    "start": "2022-01-01",
+    "end_exclusive": "2023-01-01",
+    "filter_value": null
+   },
+   "backend": "DuckDB",
+   "context_hash": "0a632bc567b6d63d1279a7a9bda907e3738daf0a747ebc9ec66c617171e035bd",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "bar",
+   "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "bar"
+   },
+   "dataset": "racing",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 636,
+    "output_tokens": 340
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 3474.8
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "racing-03",
+  "dataset": "racing",
+  "difficulty": "Medium",
+  "question": "Show all race entry counts by circuit type from 2000 through 2009.",
+  "expected": [
+   [
+    "RACE",
+    2956
+   ],
+   [
+    "STREET",
+    690
+   ]
+  ],
+  "reference": {
+   "metric": "entries",
+   "group_by": "circuit_type",
+   "start": "2000-01-01",
+   "end_exclusive": "2010-01-01",
+   "filter": null,
+   "operation": "series",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "RACE",
+    2956
+   ],
+   [
+    "STREET",
+    690
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "RACE",
+     "entries": 2956
+    },
+    {
+     "bucket": "STREET",
+     "entries": 690
+    }
+   ],
+   "sql": "SELECT COALESCE(r.circuitType, 'Unknown') AS bucket,\n       COUNT(*) AS entries\nFROM races_race_results f\nJOIN races r ON f.raceId=r.id\nJOIN drivers d ON f.driverId=d.id\nJOIN constructors c ON f.constructorId=c.id\nJOIN circuits t ON r.circuitId=t.id\nLEFT JOIN (SELECT raceId, driverId, COUNT(*) AS stops\n           FROM races_pit_stops GROUP BY raceId, driverId) s\n  ON s.raceId=f.raceId AND s.driverId=f.driverId\nWHERE 1=1 AND r.date >= ? AND r.date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2000-01-01",
+    "2010-01-01"
+   ],
+   "definition": {
+    "op": "count",
+    "description": "Grand Prix result rows including nonfinishers and shared drives. Sprints excluded."
+   },
+   "data_version": "F1DB v2026.23.0",
+   "plan": {
+    "metric": "entries",
+    "group_by": "circuit_type",
+    "start": "2000-01-01",
+    "end_exclusive": "2010-01-01",
+    "filter_value": null
+   },
+   "backend": "DuckDB",
+   "context_hash": "0a632bc567b6d63d1279a7a9bda907e3738daf0a747ebc9ec66c617171e035bd",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "bar",
+   "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "bar"
+   },
+   "dataset": "racing",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 642,
+    "output_tokens": 433
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 4309.6
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "racing-04",
+  "dataset": "racing",
+  "difficulty": "Medium",
+  "question": "Compare podium rates by recorded pit stop band in the 2023 season.",
+  "expected": [
+   [
+    "1 stop",
+    0.1557377049180328
+   ],
+   [
+    "2 stops",
+    0.1712707182320442
+   ],
+   [
+    "3+ stops",
+    0.14035087719298245
+   ],
+   [
+    "No record",
+    0.0
+   ]
+  ],
+  "reference": {
+   "metric": "podium_rate",
+   "group_by": "pit_band",
+   "start": "2023-01-01",
+   "end_exclusive": "2024-01-01",
+   "filter": null,
+   "operation": "series",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "1 stop",
+    0.1557377049180328
+   ],
+   [
+    "2 stops",
+    0.1712707182320442
+   ],
+   [
+    "3+ stops",
+    0.14035087719298245
+   ],
+   [
+    "No record",
+    0.0
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "1 stop",
+     "podiums": 19,
+     "entries": 122,
+     "podium_rate": 0.1557377049180328
+    },
+    {
+     "bucket": "2 stops",
+     "podiums": 31,
+     "entries": 181,
+     "podium_rate": 0.1712707182320442
+    },
+    {
+     "bucket": "3+ stops",
+     "podiums": 16,
+     "entries": 114,
+     "podium_rate": 0.14035087719298245
+    },
+    {
+     "bucket": "No record",
+     "podiums": 0,
+     "entries": 23,
+     "podium_rate": 0.0
+    }
+   ],
+   "sql": "SELECT COALESCE(CASE WHEN s.stops IS NULL THEN 'No record'\n                 WHEN s.stops=1 THEN '1 stop' WHEN s.stops=2 THEN '2 stops' ELSE '3+ stops' END, 'Unknown') AS bucket,\n       SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END) AS podiums, COUNT(*) AS entries, 1.0*SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS podium_rate\nFROM races_race_results f\nJOIN races r ON f.raceId=r.id\nJOIN drivers d ON f.driverId=d.id\nJOIN constructors c ON f.constructorId=c.id\nJOIN circuits t ON r.circuitId=t.id\nLEFT JOIN (SELECT raceId, driverId, COUNT(*) AS stops\n           FROM races_pit_stops GROUP BY raceId, driverId) s\n  ON s.raceId=f.raceId AND s.driverId=f.driverId\nWHERE 1=1 AND r.date >= ? AND r.date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2023-01-01",
+    "2024-01-01"
+   ],
+   "definition": {
+    "op": "ratio",
+    "numerator": "podiums",
+    "denominator": "entries",
+    "description": "Podium result rows divided by all race result rows."
+   },
+   "data_version": "F1DB v2026.23.0",
+   "plan": {
+    "metric": "podium_rate",
+    "group_by": "pit_band",
+    "start": "2023-01-01",
+    "end_exclusive": "2024-01-01",
+    "filter_value": null
+   },
+   "backend": "DuckDB",
+   "context_hash": "0a632bc567b6d63d1279a7a9bda907e3738daf0a747ebc9ec66c617171e035bd",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "bar",
+   "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "bar"
+   },
+   "dataset": "racing",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 640,
+    "output_tokens": 436
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 4661.2
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "racing-05",
+  "dataset": "racing",
+  "difficulty": "Medium",
+  "question": "How many entries were there per season on street circuits from 2019 to 2025 inclusive?",
+  "expected": [
+   [
+    "2019",
+    100
+   ],
+   [
+    "2021",
+    60
+   ],
+   [
+    "2022",
+    140
+   ],
+   [
+    "2023",
+    160
+   ],
+   [
+    "2024",
+    159
+   ],
+   [
+    "2025",
+    160
+   ]
+  ],
+  "reference": {
+   "metric": "entries",
+   "group_by": "season",
+   "start": "2019-01-01",
+   "end_exclusive": "2026-01-01",
+   "filter": "STREET",
+   "operation": "series",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "2019",
+    100
+   ],
+   [
+    "2021",
+    60
+   ],
+   [
+    "2022",
+    140
+   ],
+   [
+    "2023",
+    160
+   ],
+   [
+    "2024",
+    159
+   ],
+   [
+    "2025",
+    160
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "2019",
+     "entries": 100
+    },
+    {
+     "bucket": "2021",
+     "entries": 60
+    },
+    {
+     "bucket": "2022",
+     "entries": 140
+    },
+    {
+     "bucket": "2023",
+     "entries": 160
+    },
+    {
+     "bucket": "2024",
+     "entries": 159
+    },
+    {
+     "bucket": "2025",
+     "entries": 160
+    }
+   ],
+   "sql": "SELECT COALESCE(r.year, 'Unknown') AS bucket,\n       COUNT(*) AS entries\nFROM races_race_results f\nJOIN races r ON f.raceId=r.id\nJOIN drivers d ON f.driverId=d.id\nJOIN constructors c ON f.constructorId=c.id\nJOIN circuits t ON r.circuitId=t.id\nLEFT JOIN (SELECT raceId, driverId, COUNT(*) AS stops\n           FROM races_pit_stops GROUP BY raceId, driverId) s\n  ON s.raceId=f.raceId AND s.driverId=f.driverId\nWHERE 1=1 AND r.date >= ? AND r.date < ? AND r.circuitType = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2019-01-01",
+    "2026-01-01",
+    "STREET"
+   ],
+   "definition": {
+    "op": "count",
+    "description": "Grand Prix result rows including nonfinishers and shared drives. Sprints excluded."
+   },
+   "data_version": "F1DB v2026.23.0",
+   "plan": {
+    "metric": "entries",
+    "group_by": "season",
+    "start": "2019-01-01",
+    "end_exclusive": "2026-01-01",
+    "filter_value": "STREET"
+   },
+   "backend": "DuckDB",
+   "context_hash": "0a632bc567b6d63d1279a7a9bda907e3738daf0a747ebc9ec66c617171e035bd",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "line",
+   "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "line"
+   },
+   "dataset": "racing",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 645,
+    "output_tokens": 155
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 2499.6
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "racing-06",
+  "dataset": "racing",
+  "difficulty": "Hard",
+  "question": "Rank the top four constructors by podium rate on street circuits over 2015–2025 inclusive, requiring at least 40 entries each.",
+  "expected": [
+   [
+    "Mercedes",
+    0.4482758620689655
+   ],
+   [
+    "Red Bull",
+    0.39655172413793105
+   ],
+   [
+    "Ferrari",
+    0.3879310344827586
+   ],
+   [
+    "McLaren",
+    0.13793103448275862
+   ]
+  ],
+  "reference": {
+   "metric": "podium_rate",
+   "group_by": "constructor",
+   "start": "2015-01-01",
+   "end_exclusive": "2026-01-01",
+   "filter": "STREET",
+   "operation": "highest",
+   "limit": 4,
+   "minimum": 40
+  },
+  "actual": [
+   [
+    "Mercedes",
+    0.4482758620689655
+   ],
+   [
+    "Red Bull",
+    0.39655172413793105
+   ],
+   [
+    "Ferrari",
+    0.3879310344827586
+   ],
+   [
+    "McLaren",
+    0.13793103448275862
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "Mercedes",
+     "podiums": 52,
+     "entries": 116,
+     "podium_rate": 0.4482758620689655
+    },
+    {
+     "bucket": "Red Bull",
+     "podiums": 46,
+     "entries": 116,
+     "podium_rate": 0.39655172413793105
+    },
+    {
+     "bucket": "Ferrari",
+     "podiums": 45,
+     "entries": 116,
+     "podium_rate": 0.3879310344827586
+    },
+    {
+     "bucket": "McLaren",
+     "podiums": 16,
+     "entries": 116,
+     "podium_rate": 0.13793103448275862
+    }
+   ],
+   "sql": "SELECT COALESCE(c.name, 'Unknown') AS bucket,\n       SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END) AS podiums, COUNT(*) AS entries, 1.0*SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS podium_rate\nFROM races_race_results f\nJOIN races r ON f.raceId=r.id\nJOIN drivers d ON f.driverId=d.id\nJOIN constructors c ON f.constructorId=c.id\nJOIN circuits t ON r.circuitId=t.id\nLEFT JOIN (SELECT raceId, driverId, COUNT(*) AS stops\n           FROM races_pit_stops GROUP BY raceId, driverId) s\n  ON s.raceId=f.raceId AND s.driverId=f.driverId\nWHERE 1=1 AND r.date >= ? AND r.date < ? AND r.circuitType = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2015-01-01",
+    "2026-01-01",
+    "STREET"
+   ],
+   "definition": {
+    "op": "ratio",
+    "numerator": "podiums",
+    "denominator": "entries",
+    "description": "Podium result rows divided by all race result rows."
+   },
+   "data_version": "F1DB v2026.23.0",
+   "plan": {
+    "metric": "podium_rate",
+    "group_by": "constructor",
+    "start": "2015-01-01",
+    "end_exclusive": "2026-01-01",
+    "filter_value": "STREET"
+   },
+   "backend": "DuckDB",
+   "context_hash": "0a632bc567b6d63d1279a7a9bda907e3738daf0a747ebc9ec66c617171e035bd",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "horizontal",
+   "analysis": {
+    "operation": "highest",
+    "limit": 4,
+    "minimum": 40,
+    "chart": "horizontal"
+   },
+   "dataset": "racing",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 655,
+    "output_tokens": 325
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 3923.9
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "racing-07",
+  "dataset": "racing",
+  "difficulty": "Hard",
+  "question": "Show successive season-to-season changes in podium rate in percentage points within 2016–2025, excluding the first season from the output.",
+  "expected": [
+   [
+    "2017",
+    1.363636
+   ],
+   [
+    "2018",
+    0.0
+   ],
+   [
+    "2019",
+    0.0
+   ],
+   [
+    "2020",
+    0.0
+   ],
+   [
+    "2021",
+    0.0
+   ],
+   [
+    "2022",
+    0.0
+   ],
+   [
+    "2023",
+    0.0
+   ],
+   [
+    "2024",
+    0.031315
+   ],
+   [
+    "2025",
+    -0.031315
+   ]
+  ],
+  "reference": {
+   "metric": "podium_rate",
+   "group_by": "season",
+   "start": "2016-01-01",
+   "end_exclusive": "2026-01-01",
+   "filter": null,
+   "operation": "change",
+   "limit": null,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "2017",
+    1.363636
+   ],
+   [
+    "2018",
+    0.0
+   ],
+   [
+    "2019",
+    0.0
+   ],
+   [
+    "2020",
+    0.0
+   ],
+   [
+    "2021",
+    0.0
+   ],
+   [
+    "2022",
+    0.0
+   ],
+   [
+    "2023",
+    0.0
+   ],
+   [
+    "2024",
+    0.031315
+   ],
+   [
+    "2025",
+    -0.031315
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "2017",
+     "podiums": 60,
+     "entries": 400,
+     "podium_rate": 0.15,
+     "change_pp": 1.363636
+    },
+    {
+     "bucket": "2018",
+     "podiums": 63,
+     "entries": 420,
+     "podium_rate": 0.15,
+     "change_pp": 0.0
+    },
+    {
+     "bucket": "2019",
+     "podiums": 63,
+     "entries": 420,
+     "podium_rate": 0.15,
+     "change_pp": 0.0
+    },
+    {
+     "bucket": "2020",
+     "podiums": 51,
+     "entries": 340,
+     "podium_rate": 0.15,
+     "change_pp": 0.0
+    },
+    {
+     "bucket": "2021",
+     "podiums": 66,
+     "entries": 440,
+     "podium_rate": 0.15,
+     "change_pp": 0.0
+    },
+    {
+     "bucket": "2022",
+     "podiums": 66,
+     "entries": 440,
+     "podium_rate": 0.15,
+     "change_pp": 0.0
+    },
+    {
+     "bucket": "2023",
+     "podiums": 66,
+     "entries": 440,
+     "podium_rate": 0.15,
+     "change_pp": 0.0
+    },
+    {
+     "bucket": "2024",
+     "podiums": 72,
+     "entries": 479,
+     "podium_rate": 0.15031315240083507,
+     "change_pp": 0.031315
+    },
+    {
+     "bucket": "2025",
+     "podiums": 72,
+     "entries": 480,
+     "podium_rate": 0.15,
+     "change_pp": -0.031315
+    }
+   ],
+   "sql": "SELECT COALESCE(r.year, 'Unknown') AS bucket,\n       SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END) AS podiums, COUNT(*) AS entries, 1.0*SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS podium_rate\nFROM races_race_results f\nJOIN races r ON f.raceId=r.id\nJOIN drivers d ON f.driverId=d.id\nJOIN constructors c ON f.constructorId=c.id\nJOIN circuits t ON r.circuitId=t.id\nLEFT JOIN (SELECT raceId, driverId, COUNT(*) AS stops\n           FROM races_pit_stops GROUP BY raceId, driverId) s\n  ON s.raceId=f.raceId AND s.driverId=f.driverId\nWHERE 1=1 AND r.date >= ? AND r.date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2016-01-01",
+    "2026-01-01"
+   ],
+   "definition": {
+    "op": "ratio",
+    "numerator": "podiums",
+    "denominator": "entries",
+    "description": "Podium result rows divided by all race result rows."
+   },
+   "data_version": "F1DB v2026.23.0",
+   "plan": {
+    "metric": "podium_rate",
+    "group_by": "season",
+    "start": "2016-01-01",
+    "end_exclusive": "2026-01-01",
+    "filter_value": null
+   },
+   "backend": "DuckDB",
+   "context_hash": "0a632bc567b6d63d1279a7a9bda907e3738daf0a747ebc9ec66c617171e035bd",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "diverging",
+   "analysis": {
+    "operation": "change",
+    "limit": null,
+    "minimum": 0,
+    "chart": "diverging"
+   },
+   "dataset": "racing",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 654,
+    "output_tokens": 327
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 3579.8
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "racing-08",
+  "dataset": "racing",
+  "difficulty": "Hard",
+  "question": "Rank the five driver nationalities with the most podium finishes on STREET circuits in the 2010s.",
+  "expected": [
+   [
+    "germany",
+    44
+   ],
+   [
+    "united-kingdom",
+    35
+   ],
+   [
+    "australia",
+    18
+   ],
+   [
+    "finland",
+    17
+   ],
+   [
+    "spain",
+    10
+   ]
+  ],
+  "reference": {
+   "metric": "podiums",
+   "group_by": "driver_origin",
+   "start": "2010-01-01",
+   "end_exclusive": "2020-01-01",
+   "filter": "STREET",
+   "operation": "highest",
+   "limit": 5,
+   "minimum": 0
+  },
+  "actual": [
+   [
+    "germany",
+    44
+   ],
+   [
+    "united-kingdom",
+    35
+   ],
+   [
+    "australia",
+    18
+   ],
+   [
+    "finland",
+    17
+   ],
+   [
+    "spain",
+    10
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "germany",
+     "podiums": 44
+    },
+    {
+     "bucket": "united-kingdom",
+     "podiums": 35
+    },
+    {
+     "bucket": "australia",
+     "podiums": 18
+    },
+    {
+     "bucket": "finland",
+     "podiums": 17
+    },
+    {
+     "bucket": "spain",
+     "podiums": 10
+    }
+   ],
+   "sql": "SELECT COALESCE(d.nationalityCountryId, 'Unknown') AS bucket,\n       SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END) AS podiums\nFROM races_race_results f\nJOIN races r ON f.raceId=r.id\nJOIN drivers d ON f.driverId=d.id\nJOIN constructors c ON f.constructorId=c.id\nJOIN circuits t ON r.circuitId=t.id\nLEFT JOIN (SELECT raceId, driverId, COUNT(*) AS stops\n           FROM races_pit_stops GROUP BY raceId, driverId) s\n  ON s.raceId=f.raceId AND s.driverId=f.driverId\nWHERE 1=1 AND r.date >= ? AND r.date < ? AND r.circuitType = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2010-01-01",
+    "2020-01-01",
+    "STREET"
+   ],
+   "definition": {
+    "op": "event",
+    "description": "Result rows with a finishing position of 1 through 3."
+   },
+   "data_version": "F1DB v2026.23.0",
+   "plan": {
+    "metric": "podiums",
+    "group_by": "driver_origin",
+    "start": "2010-01-01",
+    "end_exclusive": "2020-01-01",
+    "filter_value": "STREET"
+   },
+   "backend": "DuckDB",
+   "context_hash": "0a632bc567b6d63d1279a7a9bda907e3738daf0a747ebc9ec66c617171e035bd",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "horizontal",
+   "analysis": {
+    "operation": "highest",
+    "limit": 5,
+    "minimum": 0,
+    "chart": "horizontal"
+   },
+   "dataset": "racing",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 648,
+    "output_tokens": 264
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 3202.5
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "racing-09",
+  "dataset": "racing",
+  "difficulty": "Hard",
+  "question": "Which two recorded pit stop bands had the lowest podium rate in 2018–2025 inclusive among bands with at least 100 entries?",
+  "expected": [
+   [
+    "No record",
+    0.013953488372093023
+   ],
+   [
+    "3+ stops",
+    0.1453900709219858
+   ]
+  ],
+  "reference": {
+   "metric": "podium_rate",
+   "group_by": "pit_band",
+   "start": "2018-01-01",
+   "end_exclusive": "2026-01-01",
+   "filter": null,
+   "operation": "lowest",
+   "limit": 2,
+   "minimum": 100
+  },
+  "actual": [
+   [
+    "No record",
+    0.013953488372093023
+   ],
+   [
+    "3+ stops",
+    0.1453900709219858
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "No record",
+     "podiums": 3,
+     "entries": 215,
+     "podium_rate": 0.013953488372093023
+    },
+    {
+     "bucket": "3+ stops",
+     "podiums": 82,
+     "entries": 564,
+     "podium_rate": 0.1453900709219858
+    }
+   ],
+   "sql": "SELECT COALESCE(CASE WHEN s.stops IS NULL THEN 'No record'\n                 WHEN s.stops=1 THEN '1 stop' WHEN s.stops=2 THEN '2 stops' ELSE '3+ stops' END, 'Unknown') AS bucket,\n       SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END) AS podiums, COUNT(*) AS entries, 1.0*SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS podium_rate\nFROM races_race_results f\nJOIN races r ON f.raceId=r.id\nJOIN drivers d ON f.driverId=d.id\nJOIN constructors c ON f.constructorId=c.id\nJOIN circuits t ON r.circuitId=t.id\nLEFT JOIN (SELECT raceId, driverId, COUNT(*) AS stops\n           FROM races_pit_stops GROUP BY raceId, driverId) s\n  ON s.raceId=f.raceId AND s.driverId=f.driverId\nWHERE 1=1 AND r.date >= ? AND r.date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2018-01-01",
+    "2026-01-01"
+   ],
+   "definition": {
+    "op": "ratio",
+    "numerator": "podiums",
+    "denominator": "entries",
+    "description": "Podium result rows divided by all race result rows."
+   },
+   "data_version": "F1DB v2026.23.0",
+   "plan": {
+    "metric": "podium_rate",
+    "group_by": "pit_band",
+    "start": "2018-01-01",
+    "end_exclusive": "2026-01-01",
+    "filter_value": null
+   },
+   "backend": "DuckDB",
+   "context_hash": "0a632bc567b6d63d1279a7a9bda907e3738daf0a747ebc9ec66c617171e035bd",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "horizontal",
+   "analysis": {
+    "operation": "lowest",
+    "limit": 2,
+    "minimum": 100,
+    "chart": "horizontal"
+   },
+   "dataset": "racing",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 654,
+    "output_tokens": 329
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 3985.2
+  },
+  "correct": true,
+  "chart_ok": true
+ },
+ {
+  "first_pass": true,
+  "first_error": null,
+  "key": "racing-10",
+  "dataset": "racing",
+  "difficulty": "Hard",
+  "question": "From 1 July 2021 through 30 June 2024 inclusive, rank the top three teams by podium share among constructors with 60 or more race entries.",
+  "expected": [
+   [
+    "Red Bull",
+    0.6086956521739131
+   ],
+   [
+    "Mercedes",
+    0.3333333333333333
+   ],
+   [
+    "Ferrari",
+    0.3115942028985507
+   ]
+  ],
+  "reference": {
+   "metric": "podium_rate",
+   "group_by": "constructor",
+   "start": "2021-07-01",
+   "end_exclusive": "2024-07-01",
+   "filter": null,
+   "operation": "highest",
+   "limit": 3,
+   "minimum": 60
+  },
+  "actual": [
+   [
+    "Red Bull",
+    0.6086956521739131
+   ],
+   [
+    "Mercedes",
+    0.3333333333333333
+   ],
+   [
+    "Ferrari",
+    0.3115942028985507
+   ]
+  ],
+  "answer": {
+   "rows": [
+    {
+     "bucket": "Red Bull",
+     "podiums": 84,
+     "entries": 138,
+     "podium_rate": 0.6086956521739131
+    },
+    {
+     "bucket": "Mercedes",
+     "podiums": 46,
+     "entries": 138,
+     "podium_rate": 0.3333333333333333
+    },
+    {
+     "bucket": "Ferrari",
+     "podiums": 43,
+     "entries": 138,
+     "podium_rate": 0.3115942028985507
+    }
+   ],
+   "sql": "SELECT COALESCE(c.name, 'Unknown') AS bucket,\n       SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END) AS podiums, COUNT(*) AS entries, 1.0*SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS podium_rate\nFROM races_race_results f\nJOIN races r ON f.raceId=r.id\nJOIN drivers d ON f.driverId=d.id\nJOIN constructors c ON f.constructorId=c.id\nJOIN circuits t ON r.circuitId=t.id\nLEFT JOIN (SELECT raceId, driverId, COUNT(*) AS stops\n           FROM races_pit_stops GROUP BY raceId, driverId) s\n  ON s.raceId=f.raceId AND s.driverId=f.driverId\nWHERE 1=1 AND r.date >= ? AND r.date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+   "parameters": [
+    "2021-07-01",
+    "2024-07-01"
+   ],
+   "definition": {
+    "op": "ratio",
+    "numerator": "podiums",
+    "denominator": "entries",
+    "description": "Podium result rows divided by all race result rows."
+   },
+   "data_version": "F1DB v2026.23.0",
+   "plan": {
+    "metric": "podium_rate",
+    "group_by": "constructor",
+    "start": "2021-07-01",
+    "end_exclusive": "2024-07-01",
+    "filter_value": null
+   },
+   "backend": "DuckDB",
+   "context_hash": "0a632bc567b6d63d1279a7a9bda907e3738daf0a747ebc9ec66c617171e035bd",
+   "change_pp": null,
+   "warnings": [],
+   "chart": "horizontal",
+   "analysis": {
+    "operation": "highest",
+    "limit": 3,
+    "minimum": 60,
+    "chart": "horizontal"
+   },
+   "dataset": "racing",
+   "action": "query",
+   "mode": "live",
+   "usage": {
+    "input_tokens": 660,
+    "output_tokens": 382
+   },
+   "model": "deepseek-v4.1-flash-1214",
+   "total_ms": 3730.3
+  },
+  "correct": true,
+  "chart_ok": true
+ }
+]

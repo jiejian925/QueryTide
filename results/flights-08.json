@@ -1,0 +1,79 @@
+{
+  "rows": [
+    {
+      "bucket": "2013-02-01",
+      "delayed": 2248,
+      "arrivals": 8575,
+      "delay_rate": 0.26215743440233236,
+      "change_pp": -3.703142
+    },
+    {
+      "bucket": "2013-03-01",
+      "delayed": 2787,
+      "arrivals": 10015,
+      "delay_rate": 0.2782825761357963,
+      "change_pp": 1.612514
+    },
+    {
+      "bucket": "2013-04-01",
+      "delayed": 3160,
+      "arrivals": 10231,
+      "delay_rate": 0.3088652135666113,
+      "change_pp": 3.058264
+    },
+    {
+      "bucket": "2013-05-01",
+      "delayed": 2591,
+      "arrivals": 10303,
+      "delay_rate": 0.25148015141221003,
+      "change_pp": -5.738506
+    },
+    {
+      "bucket": "2013-06-01",
+      "delayed": 3140,
+      "arrivals": 9736,
+      "delay_rate": 0.32251437962202134,
+      "change_pp": 7.103423
+    }
+  ],
+  "sql": "SELECT COALESCE(printf('%04d-%02d-01',f.year,f.month), 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed, COUNT(*) AS arrivals, 1.0*SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS delay_rate\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ? AND f.origin = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+  "parameters": [
+    "2013-01-01",
+    "2013-07-01",
+    "EWR"
+  ],
+  "definition": {
+    "op": "ratio",
+    "numerator": "delayed",
+    "denominator": "arrivals",
+    "description": "Share of recorded arrivals at least 15 minutes late."
+  },
+  "data_version": "nycflights13",
+  "plan": {
+    "metric": "delay_rate",
+    "group_by": "month",
+    "start": "2013-01-01",
+    "end_exclusive": "2013-07-01",
+    "filter_value": "EWR"
+  },
+  "backend": "SQLite",
+  "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+  "change_pp": null,
+  "warnings": [],
+  "chart": "diverging",
+  "analysis": {
+    "operation": "change",
+    "limit": null,
+    "minimum": 0,
+    "chart": "diverging"
+  },
+  "dataset": "flights",
+  "action": "query",
+  "mode": "live",
+  "usage": {
+    "input_tokens": 617,
+    "output_tokens": 268
+  },
+  "model": "deepseek-v4.1-flash-1214",
+  "total_ms": 4135.1
+}

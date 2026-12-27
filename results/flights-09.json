@@ -1,0 +1,54 @@
+{
+  "rows": [
+    {
+      "bucket": "America/New_York",
+      "delayed": 6679
+    },
+    {
+      "bucket": "America/Los_Angeles",
+      "delayed": 3479
+    },
+    {
+      "bucket": "America/Chicago",
+      "delayed": 1336
+    }
+  ],
+  "sql": "SELECT COALESCE(t.tzone, 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ? AND f.origin = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+  "parameters": [
+    "2013-07-01",
+    "2014-01-01",
+    "JFK"
+  ],
+  "definition": {
+    "op": "event",
+    "description": "Arrivals at least 15 minutes late."
+  },
+  "data_version": "nycflights13",
+  "plan": {
+    "metric": "delayed",
+    "group_by": "destination_zone",
+    "start": "2013-07-01",
+    "end_exclusive": "2014-01-01",
+    "filter_value": "JFK"
+  },
+  "backend": "SQLite",
+  "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+  "change_pp": null,
+  "warnings": [],
+  "chart": "horizontal",
+  "analysis": {
+    "operation": "highest",
+    "limit": 3,
+    "minimum": 0,
+    "chart": "horizontal"
+  },
+  "dataset": "flights",
+  "action": "query",
+  "mode": "live",
+  "usage": {
+    "input_tokens": 616,
+    "output_tokens": 324
+  },
+  "model": "deepseek-v4.1-flash-1214",
+  "total_ms": 3574.9
+}

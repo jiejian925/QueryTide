@@ -1,0 +1,66 @@
+{
+  "rows": [
+    {
+      "bucket": "2019",
+      "entries": 100
+    },
+    {
+      "bucket": "2021",
+      "entries": 60
+    },
+    {
+      "bucket": "2022",
+      "entries": 140
+    },
+    {
+      "bucket": "2023",
+      "entries": 160
+    },
+    {
+      "bucket": "2024",
+      "entries": 159
+    },
+    {
+      "bucket": "2025",
+      "entries": 160
+    }
+  ],
+  "sql": "SELECT COALESCE(r.year, 'Unknown') AS bucket,\n       COUNT(*) AS entries\nFROM races_race_results f\nJOIN races r ON f.raceId=r.id\nJOIN drivers d ON f.driverId=d.id\nJOIN constructors c ON f.constructorId=c.id\nJOIN circuits t ON r.circuitId=t.id\nLEFT JOIN (SELECT raceId, driverId, COUNT(*) AS stops\n           FROM races_pit_stops GROUP BY raceId, driverId) s\n  ON s.raceId=f.raceId AND s.driverId=f.driverId\nWHERE 1=1 AND r.date >= ? AND r.date < ? AND r.circuitType = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+  "parameters": [
+    "2019-01-01",
+    "2026-01-01",
+    "STREET"
+  ],
+  "definition": {
+    "op": "count",
+    "description": "Grand Prix result rows including nonfinishers and shared drives. Sprints excluded."
+  },
+  "data_version": "F1DB v2026.23.0",
+  "plan": {
+    "metric": "entries",
+    "group_by": "season",
+    "start": "2019-01-01",
+    "end_exclusive": "2026-01-01",
+    "filter_value": "STREET"
+  },
+  "backend": "DuckDB",
+  "context_hash": "0a632bc567b6d63d1279a7a9bda907e3738daf0a747ebc9ec66c617171e035bd",
+  "change_pp": null,
+  "warnings": [],
+  "chart": "line",
+  "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "line"
+  },
+  "dataset": "racing",
+  "action": "query",
+  "mode": "live",
+  "usage": {
+    "input_tokens": 645,
+    "output_tokens": 155
+  },
+  "model": "deepseek-v4.1-flash-1214",
+  "total_ms": 2499.6
+}

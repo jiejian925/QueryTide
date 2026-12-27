@@ -1,0 +1,68 @@
+{
+  "plan": {
+    "metric": "late_rate",
+    "group_by": "purchase_month",
+    "start": "2018-01-01",
+    "end_exclusive": "2019-01-01",
+    "state": "SP"
+  },
+  "data_version": "synthetic-v1-42",
+  "context_hash": "d376b3f6b76103fbc163a0efbe8315ff2e24f59d0f48135e32b613709fd333c3",
+  "definition": {
+    "op": "ratio",
+    "description": "Share of eligible orders delivered after the promised calendar day.",
+    "synonyms": [
+      "late share",
+      "percent late",
+      "late delivery rate"
+    ],
+    "numerator": "late_orders",
+    "denominator": "eligible_orders",
+    "format": "percent"
+  },
+  "sql": "SELECT date_trunc('month', purchase_date)::DATE AS bucket, count(*) FILTER (WHERE late) AS \"late_orders\", count(*) AS \"eligible_orders\", count(*) FILTER (WHERE late) * 1.0 / nullif(count(*), 0) AS \"late_rate\"\nFROM delivery WHERE purchase_date >= ? AND purchase_date < ? AND state = ?\nGROUP BY 1 ORDER BY 1 LIMIT 100",
+  "parameters": [
+    "2018-01-01",
+    "2019-01-01",
+    "SP"
+  ],
+  "rows": [
+    {
+      "bucket": "2018-06-01",
+      "late_orders": 79,
+      "eligible_orders": 365,
+      "late_rate": 0.21643835616438356
+    },
+    {
+      "bucket": "2018-07-01",
+      "late_orders": 38,
+      "eligible_orders": 409,
+      "late_rate": 0.09290953545232274
+    },
+    {
+      "bucket": "2018-01-01",
+      "late_orders": 35,
+      "eligible_orders": 401,
+      "late_rate": 0.08728179551122195
+    }
+  ],
+  "change_pp": null,
+  "warnings": [],
+  "chart": "horizontal",
+  "elapsed_ms": 7.31,
+  "analysis": {
+    "operation": "highest",
+    "limit": 3,
+    "minimum": 0,
+    "chart": "horizontal"
+  },
+  "dataset": "delivery",
+  "action": "query",
+  "mode": "live",
+  "usage": {
+    "input_tokens": 756,
+    "output_tokens": 1529
+  },
+  "model": "deepseek-v4.1-flash-1214",
+  "total_ms": 11384.5
+}

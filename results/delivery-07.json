@@ -1,0 +1,61 @@
+{
+  "plan": {
+    "metric": "late_rate",
+    "group_by": "state",
+    "start": "2018-04-01",
+    "end_exclusive": "2018-10-01",
+    "state": null
+  },
+  "data_version": "synthetic-v1-42",
+  "context_hash": "d376b3f6b76103fbc163a0efbe8315ff2e24f59d0f48135e32b613709fd333c3",
+  "definition": {
+    "op": "ratio",
+    "description": "Share of eligible orders delivered after the promised calendar day.",
+    "synonyms": [
+      "late share",
+      "percent late",
+      "late delivery rate"
+    ],
+    "numerator": "late_orders",
+    "denominator": "eligible_orders",
+    "format": "percent"
+  },
+  "sql": "SELECT state AS bucket, count(*) FILTER (WHERE late) AS \"late_orders\", count(*) AS \"eligible_orders\", count(*) FILTER (WHERE late) * 1.0 / nullif(count(*), 0) AS \"late_rate\"\nFROM delivery WHERE purchase_date >= ? AND purchase_date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 100",
+  "parameters": [
+    "2018-04-01",
+    "2018-10-01"
+  ],
+  "rows": [
+    {
+      "bucket": "RJ",
+      "late_orders": 83,
+      "eligible_orders": 1247,
+      "late_rate": 0.06655974338412189
+    },
+    {
+      "bucket": "BA",
+      "late_orders": 94,
+      "eligible_orders": 1163,
+      "late_rate": 0.08082545141874463
+    }
+  ],
+  "change_pp": null,
+  "warnings": [],
+  "chart": "horizontal",
+  "elapsed_ms": 3.94,
+  "analysis": {
+    "operation": "lowest",
+    "limit": 2,
+    "minimum": 1000,
+    "chart": "horizontal"
+  },
+  "dataset": "delivery",
+  "action": "query",
+  "mode": "live",
+  "usage": {
+    "input_tokens": 767,
+    "output_tokens": 243
+  },
+  "model": "deepseek-v4.1-flash-1214",
+  "total_ms": 3109.3
+}

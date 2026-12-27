@@ -1,0 +1,67 @@
+{
+  "rows": [
+    {
+      "bucket": "1 stop",
+      "podiums": 19,
+      "entries": 122,
+      "podium_rate": 0.1557377049180328
+    },
+    {
+      "bucket": "2 stops",
+      "podiums": 31,
+      "entries": 181,
+      "podium_rate": 0.1712707182320442
+    },
+    {
+      "bucket": "3+ stops",
+      "podiums": 16,
+      "entries": 114,
+      "podium_rate": 0.14035087719298245
+    },
+    {
+      "bucket": "No record",
+      "podiums": 0,
+      "entries": 23,
+      "podium_rate": 0.0
+    }
+  ],
+  "sql": "SELECT COALESCE(CASE WHEN s.stops IS NULL THEN 'No record'\n                 WHEN s.stops=1 THEN '1 stop' WHEN s.stops=2 THEN '2 stops' ELSE '3+ stops' END, 'Unknown') AS bucket,\n       SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END) AS podiums, COUNT(*) AS entries, 1.0*SUM(CASE WHEN CAST(f.positionNumber AS INTEGER) BETWEEN 1 AND 3 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS podium_rate\nFROM races_race_results f\nJOIN races r ON f.raceId=r.id\nJOIN drivers d ON f.driverId=d.id\nJOIN constructors c ON f.constructorId=c.id\nJOIN circuits t ON r.circuitId=t.id\nLEFT JOIN (SELECT raceId, driverId, COUNT(*) AS stops\n           FROM races_pit_stops GROUP BY raceId, driverId) s\n  ON s.raceId=f.raceId AND s.driverId=f.driverId\nWHERE 1=1 AND r.date >= ? AND r.date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+  "parameters": [
+    "2023-01-01",
+    "2024-01-01"
+  ],
+  "definition": {
+    "op": "ratio",
+    "numerator": "podiums",
+    "denominator": "entries",
+    "description": "Podium result rows divided by all race result rows."
+  },
+  "data_version": "F1DB v2026.23.0",
+  "plan": {
+    "metric": "podium_rate",
+    "group_by": "pit_band",
+    "start": "2023-01-01",
+    "end_exclusive": "2024-01-01",
+    "filter_value": null
+  },
+  "backend": "DuckDB",
+  "context_hash": "0a632bc567b6d63d1279a7a9bda907e3738daf0a747ebc9ec66c617171e035bd",
+  "change_pp": null,
+  "warnings": [],
+  "chart": "bar",
+  "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "bar"
+  },
+  "dataset": "racing",
+  "action": "query",
+  "mode": "live",
+  "usage": {
+    "input_tokens": 640,
+    "output_tokens": 436
+  },
+  "model": "deepseek-v4.1-flash-1214",
+  "total_ms": 4661.2
+}

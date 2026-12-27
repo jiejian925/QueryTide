@@ -1,0 +1,6 @@
+static/app.js linguist-generated=true
+Delivery-Lens.html linguist-generated=true
+static/benchmark.json linguist-generated=true
+results/** linguist-generated=true
+*.duckdb binary
+*.sqlite binary

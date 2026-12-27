@@ -1,0 +1,85 @@
+{
+  "plan": {
+    "metric": "late_rate",
+    "group_by": "purchase_month",
+    "start": "2018-01-01",
+    "end_exclusive": "2018-07-01",
+    "state": null
+  },
+  "data_version": "synthetic-v1-42",
+  "context_hash": "d376b3f6b76103fbc163a0efbe8315ff2e24f59d0f48135e32b613709fd333c3",
+  "definition": {
+    "op": "ratio",
+    "description": "Share of eligible orders delivered after the promised calendar day.",
+    "synonyms": [
+      "late share",
+      "percent late",
+      "late delivery rate"
+    ],
+    "numerator": "late_orders",
+    "denominator": "eligible_orders",
+    "format": "percent"
+  },
+  "sql": "SELECT date_trunc('month', purchase_date)::DATE AS bucket, count(*) FILTER (WHERE late) AS \"late_orders\", count(*) AS \"eligible_orders\", count(*) FILTER (WHERE late) * 1.0 / nullif(count(*), 0) AS \"late_rate\"\nFROM delivery WHERE purchase_date >= ? AND purchase_date < ?\nGROUP BY 1 ORDER BY 1 LIMIT 100",
+  "parameters": [
+    "2018-01-01",
+    "2018-07-01"
+  ],
+  "rows": [
+    {
+      "bucket": "2018-01-01",
+      "late_orders": 79,
+      "eligible_orders": 1023,
+      "late_rate": 0.0772238514173998
+    },
+    {
+      "bucket": "2018-02-01",
+      "late_orders": 82,
+      "eligible_orders": 924,
+      "late_rate": 0.08874458874458875
+    },
+    {
+      "bucket": "2018-03-01",
+      "late_orders": 77,
+      "eligible_orders": 1023,
+      "late_rate": 0.07526881720430108
+    },
+    {
+      "bucket": "2018-04-01",
+      "late_orders": 77,
+      "eligible_orders": 990,
+      "late_rate": 0.07777777777777778
+    },
+    {
+      "bucket": "2018-05-01",
+      "late_orders": 77,
+      "eligible_orders": 1023,
+      "late_rate": 0.07526881720430108
+    },
+    {
+      "bucket": "2018-06-01",
+      "late_orders": 131,
+      "eligible_orders": 990,
+      "late_rate": 0.13232323232323231
+    }
+  ],
+  "change_pp": null,
+  "warnings": [],
+  "chart": "line",
+  "elapsed_ms": 13.11,
+  "analysis": {
+    "operation": "series",
+    "limit": null,
+    "minimum": 0,
+    "chart": "line"
+  },
+  "dataset": "delivery",
+  "action": "query",
+  "mode": "live",
+  "usage": {
+    "input_tokens": 753,
+    "output_tokens": 517
+  },
+  "model": "deepseek-v4.1-flash-1214",
+  "total_ms": 5865.5
+}

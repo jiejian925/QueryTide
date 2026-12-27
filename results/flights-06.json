@@ -1,0 +1,62 @@
+{
+  "rows": [
+    {
+      "bucket": "FL",
+      "delayed": 1100,
+      "arrivals": 3175,
+      "delay_rate": 0.3464566929133858
+    },
+    {
+      "bucket": "B6",
+      "delayed": 1801,
+      "arrivals": 5911,
+      "delay_rate": 0.3046861783116224
+    },
+    {
+      "bucket": "MQ",
+      "delayed": 4423,
+      "arrivals": 16102,
+      "delay_rate": 0.27468637436343313
+    }
+  ],
+  "sql": "SELECT COALESCE(a.carrier, 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed, COUNT(*) AS arrivals, 1.0*SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS delay_rate\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ? AND f.origin = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+  "parameters": [
+    "2013-01-01",
+    "2014-01-01",
+    "LGA"
+  ],
+  "definition": {
+    "op": "ratio",
+    "numerator": "delayed",
+    "denominator": "arrivals",
+    "description": "Share of recorded arrivals at least 15 minutes late."
+  },
+  "data_version": "nycflights13",
+  "plan": {
+    "metric": "delay_rate",
+    "group_by": "carrier",
+    "start": "2013-01-01",
+    "end_exclusive": "2014-01-01",
+    "filter_value": "LGA"
+  },
+  "backend": "SQLite",
+  "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+  "change_pp": null,
+  "warnings": [],
+  "chart": "horizontal",
+  "analysis": {
+    "operation": "highest",
+    "limit": 3,
+    "minimum": 2000,
+    "chart": "horizontal"
+  },
+  "dataset": "flights",
+  "action": "query",
+  "mode": "live",
+  "usage": {
+    "input_tokens": 616,
+    "output_tokens": 246
+  },
+  "model": "deepseek-v4.1-flash-1214",
+  "total_ms": 3453.5
+}

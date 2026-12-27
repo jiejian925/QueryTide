@@ -1,0 +1,56 @@
+{
+  "rows": [
+    {
+      "bucket": "Turbo-fan",
+      "delayed": 25207,
+      "arrivals": 92808,
+      "delay_rate": 0.27160374105680546
+    },
+    {
+      "bucket": "Unknown",
+      "delayed": 1239,
+      "arrivals": 5067,
+      "delay_rate": 0.24452338661930137
+    }
+  ],
+  "sql": "SELECT COALESCE(p.engine, 'Unknown') AS bucket,\n       SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END) AS delayed, COUNT(*) AS arrivals, 1.0*SUM(CASE WHEN f.arr_delay >= 15 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0) AS delay_rate\nFROM flights f\nLEFT JOIN airlines a ON f.carrier=a.carrier\nLEFT JOIN airports o ON f.origin=o.faa\nLEFT JOIN airports t ON f.dest=t.faa\nLEFT JOIN planes p ON f.tailnum=p.tailnum\nLEFT JOIN weather w ON f.origin=w.origin AND f.time_hour=w.time_hour\nWHERE f.arr_delay IS NOT NULL AND printf('%04d-%02d-%02d', f.year, f.month, f.day) >= ? AND printf('%04d-%02d-%02d', f.year, f.month, f.day) < ? AND f.origin = ?\nGROUP BY 1 ORDER BY 1 LIMIT 101",
+  "parameters": [
+    "2013-01-01",
+    "2014-01-01",
+    "EWR"
+  ],
+  "definition": {
+    "op": "ratio",
+    "numerator": "delayed",
+    "denominator": "arrivals",
+    "description": "Share of recorded arrivals at least 15 minutes late."
+  },
+  "data_version": "nycflights13",
+  "plan": {
+    "metric": "delay_rate",
+    "group_by": "aircraft",
+    "start": "2013-01-01",
+    "end_exclusive": "2014-01-01",
+    "filter_value": "EWR"
+  },
+  "backend": "SQLite",
+  "context_hash": "6c70f2fe43f3a5dbc30ecf84664a7a552888270cfee0f5db8a394666d65fd348",
+  "change_pp": null,
+  "warnings": [],
+  "chart": "horizontal",
+  "analysis": {
+    "operation": "highest",
+    "limit": 2,
+    "minimum": 500,
+    "chart": "horizontal"
+  },
+  "dataset": "flights",
+  "action": "query",
+  "mode": "live",
+  "usage": {
+    "input_tokens": 615,
+    "output_tokens": 251
+  },
+  "model": "deepseek-v4.1-flash-1214",
+  "total_ms": 4106.6
+}

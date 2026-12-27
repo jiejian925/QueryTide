@@ -1,0 +1,7 @@
+{
+  "metric": "late_rate",
+  "group_by": "purchase_month",
+  "start": "2018-05-01",
+  "end_exclusive": "2018-07-01",
+  "state": null
+}
