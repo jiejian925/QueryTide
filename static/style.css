@@ -880,3 +880,56 @@ progress {
     display: none;
   }
 }
+.cloudQuota {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 14px;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: #405e5b;
+}
+.cloudQuota button {
+  padding: 8px 10px;
+  border: 1px solid #b3dcd3;
+  color: #006a60;
+  background: #effaf6;
+  font-size: 0.875rem;
+}
+form.builder {
+  display: grid;
+  gap: 15px;
+  padding: 16px 0;
+  margin: 0;
+  border: 0;
+  background: white;
+  box-shadow: none;
+}
+.builder label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.94rem;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.builder input,
+.builder select {
+  border: 1px solid #bad1cb;
+  padding: 12px;
+  border-radius: 9px;
+  background: #f7fbfa;
+  color: #143b35;
+  width: 100%;
+  font: inherit;
+  font-weight: 450;
+}
+.builder button.primary {
+  color: white;
+  background: #007968;
+  padding: 14px;
+  font-size: 1rem;
+}
+.builder small {
+  font-size: 0.86rem;
+  color: #486664;
+}

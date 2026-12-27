@@ -3,17 +3,17 @@
 </p>
 
 <p align="center">
-  <strong><a href="Delivery-Lens.html">Download the interactive demo</a></strong> &nbsp; · &nbsp;
-  <a href="#run-it-locally">Quick start</a> &nbsp; · &nbsp;
+  <strong><a href="https://querytide.vibrantgoldfish3.chatgpt.site">Open QueryTide</a></strong> &nbsp; · &nbsp;
+  <a href="CLOUD.md">Web edition</a> &nbsp; · &nbsp;
   <a href="STUDIO.md">Developer Studio</a> &nbsp; · &nbsp;
   <a href="BENCHMARK.md">Benchmark report</a> &nbsp; · &nbsp;
   <a href="datasets/README.md">Data sources</a>
 </p>
 
-**QueryTide** is an AI business intelligence project. Its dashboard, **Delivery Lens**, turns a business question into an interactive chart you can audit. The model picks a metric and a time window. Python checks the plan, builds parameterized SQL and runs it locally. Open **Inspect SQL** to see exactly what the chart counted.
+**QueryTide** turns questions into charts you can audit. Choose a dataset, ask DeepSeek a question or build your own query. The browser checks the plan against a semantic model and runs parameterized SQL over compact SQLite snapshots. Open **Query details** to see the calculation behind a chart.
 
-> **Try it in 30 seconds**<br>
-> Open [Delivery-Lens.html](Delivery-Lens.html) in a browser. On GitHub, choose **Download raw file** first. Select **Benchmarks → Hard** and pick a question. You can inspect the model's answer, reference values and SQL offline, without an account or API key.
+> **Try it in your browser**<br>
+> [Open the web app](https://querytide.vibrantgoldfish3.chatgpt.site) with an authorized account. Choose **Build query** to compare metrics and dates without an API key. Select **Benchmarks → Hard** to compare recorded answers with independent calculations. The [standalone demo](Delivery-Lens.html) is also available for offline viewing.
 
 ![Dashboard tour cycling through synthetic delivery orders, NYC flights and Formula 1 race results](media/tour.gif)
 
@@ -70,11 +70,11 @@ Each database has its own Git history. In **Developer → Model Studio**, change
 ```mermaid
 flowchart LR
     Q[Question] --> P[Hosted planner]
-    Y[YAML metrics + skills] --> P
+    Y[Released YAML metrics + skills] --> P
     P --> V{Valid plan?}
-    V -->|Yes| C[Python SQL compiler]
+    V -->|Yes| C[Validated SQL compiler]
     V -->|No| A[Clarify or decline]
-    C --> D[(DuckDB or SQLite)]
+    C --> D[(Browser SQLite or reference engine)]
     D --> UI[Chart + table + SQL]
     R[Saved plan] --> V
     classDef mint fill:#dcf8ec,stroke:#059981,color:#093f3a
@@ -83,7 +83,7 @@ flowchart LR
     class Y,R,D mint
 ```
 
-Live mode sends the question, approved context and prior plan to the selected provider. Database rows stay local. Replay mode runs saved plans against the bundled databases. The standalone HTML contains precomputed answers and makes no model calls.
+The hosted planner receives the question, released context and prior plan. Database rows stay out of the prompt. Visitors share an allowance of ten live requests per IP every six hours across all three datasets. Query builder and saved examples use no AI quota. The standalone HTML contains precomputed answers and makes no model calls.
 
 ## How well did the model do?
 
@@ -100,7 +100,7 @@ Two flight requests failed before execution. Both passed on a second attempt wit
 
 ## Run it locally
 
-The React frontend is prebuilt. Use Python 3.12 for the local server and Git 2.28 or newer for Model Studio. If you downloaded a source archive, start in the extracted folder.
+This optional development setup runs the original Python reference engine. Visitors only need the hosted website. The React frontend is prebuilt. Use Python 3.12 for the local server and Git 2.28 or newer for Model Studio. If you downloaded a source archive, start in the extracted folder.
 
 ```bash
 # From the root of the extracted QueryTide project

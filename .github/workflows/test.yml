@@ -13,3 +13,9 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pytest -q
       - run: python example/check.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --prefix web
+      - run: python build_browser.py
+      - run: bash cloud/test.sh

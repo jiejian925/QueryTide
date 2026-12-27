@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 export const labels: Record<string, string> = {
   bucket: "Group",
+  constructor: "constructor",
   late_rate: "Late delivery rate",
   eligible_orders: "Eligible orders",
   late_orders: "Late orders",

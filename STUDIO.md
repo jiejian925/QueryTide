@@ -6,7 +6,11 @@ A metric change should be as easy to review as a code change. Each database in t
 
 *The screenshot uses a simulated GitLab project named team/models. The app starts with local Git.*
 
-## Try a change in five minutes
+## Use the hosted Studio
+
+Open [Developer](https://querytide.vibrantgoldfish3.chatgpt.site/#studio) with the configured administrator account. Start with step 1 below and choose **Publish to workspace** for an unlinked project. Hosted branch history lives in cloud storage. GitLab is the remote Git repository. Enter a project token through the connection panel in your browser. The token stays in tab memory and goes directly to GitLab.com. Reconnect after refreshing. See [web edition](CLOUD.md) for access and privacy details.
+
+## Optional reference server
 
 Use Python 3.12 and Git 2.28 or newer on your PATH. Run these commands in the extracted project. The UI is prebuilt.
 

@@ -1,0 +1,37 @@
+# QueryTide web edition
+
+[Open the hosted dashboard](https://querytide.vibrantgoldfish3.chatgpt.site). Site access is managed separately from the public GitHub repository. Visitors need a modern browser with WebAssembly and gzip decompression support. No installation, database credentials or personal AI key is needed.
+
+## Explore
+
+1. Choose Delivery orders, NYC flights or Formula 1.
+2. Choose **Build query** to select a metric, grouping, filter and date range. The end date in the form includes that day. The compiled SQL uses the next day as its exclusive bound.
+3. In **Live** mode, submit a question to DeepSeek through Tok. The browser accepts only supported model operations, validates the dates and filter and builds SQL from allowed identifiers. Saved examples, manual queries and recorded benchmark results do not call the AI service.
+4. Inspect the SQL, parameters, definitions and data version or export the result as CSV. Benchmarks are historical results and do not measure current provider availability.
+
+## What runs where
+
+The build joins the reference tables using the same data definitions as the original engine. It groups event and eligible counts by date, filter and dimension and ships compressed SQLite snapshots. The browser loads the selected snapshot and computes rates from summed counts. This supports new combinations of filters and date ranges without transferring the raw databases. The browser can inspect all snapshot data. Use only shareable facts and definitions.
+
+The Worker exposes a fixed planner endpoint. Only the server sends the provider credential to Tok. The site administrator can check the masked ending in the connection panel. Changing the credential requires access to the hosting provider's secret settings. No full key is returned by the API. Live prompts include the question, schema, skill, dates and prior plan. Keep private information out of questions and published metadata.
+
+A visitor IP has **10 live requests per six hours**, shared across all datasets, sessions and devices using that address. A window begins on the first accepted live request. An accepted request counts even if the provider fails. The next request after the window expires starts a fresh allowance. The eleventh request gets HTTP 429 with Retry-After. Without a trusted edge address the service refuses live requests. Quota records use a salted digest of the edge IP and conditional cloud writes. Expired records are reused when the same IP returns. An IP quota is not a global spending limit. Configure a separate provider budget for public deployments.
+
+## Administrator
+
+The owner identity is checked server-side using Sites authentication. Only the configured administrator can save changes or see unreleased branches. Published definitions and previews are available to viewers. Workspace revisions are stored as conditional snapshots in R2. The GitLab connection uses a separate project token in browser memory and creates real Git commits on feature branches. It never uses the AI key. See [Model Studio](STUDIO.md) for review and release steps.
+
+## Maintainer build
+
+The following is for rebuilding the deployment. Use Python 3.12 and Node 24 in CI.
+
+```sh
+python -m pip install -r requirements-dev.txt
+npm ci --prefix web
+python build_browser.py
+bash cloud/test.sh
+```
+
+The build generates the site assets under `hosted/` and a deployable Worker in `dist/server/index.js`. Configure an R2 binding named `BUCKET` and secret values named `ADMIN_EMAIL`, `IP_SALT` and `TOK_API_KEY`. Keep the salt stable. Only deploy behind a gateway that authenticates and overwrites the Sites user headers and trusted Cloudflare IP header. The hosted source and GitHub are separate deployments. A GitHub push alone does not publish a new website.
+
+The Node suite runs the browser SQL implementation with all 30 benchmark reference results, model previews and releases. A mock provider and conditional object store exercise administrator checks, anonymous access, races, quotas and resets without incurring AI charges.

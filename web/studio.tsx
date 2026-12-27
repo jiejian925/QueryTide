@@ -220,7 +220,7 @@ export default function Studio({ db }: { db: string }) {
     E("");
     N("");
     try {
-      const r = await fetch("/studio/" + db, {
+      const options = {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -233,9 +233,15 @@ export default function Studio({ db }: { db: string }) {
           main: s?.main || "",
           ...body,
         }),
-      });
-      const d = await r.json();
-      if (!r.ok) throw Error(d.detail || "Request failed");
+      };
+      const cloud = (window as any).querytide;
+      let d: any;
+      if (cloud) d = await cloud.studio(db, JSON.parse(options.body));
+      else {
+        const r = await fetch("/studio/" + db, options);
+        d = await r.json();
+        if (!r.ok) throw Error(d.detail || "Request failed");
+      }
       if (action === "diff") {
         V(d);
         T("Diff");
@@ -327,7 +333,7 @@ export default function Studio({ db }: { db: string }) {
   const create = () => dialog("Create branch");
   const live = linked
     ? () => call("inspect_release")
-    : () => dialog("Publish locally");
+    : () => dialog("Publish to workspace");
   const validate = () =>
     call("preview", { files }, "Checks passed · preview ran on read-only data");
   return (
@@ -515,7 +521,7 @@ export default function Studio({ db }: { db: string }) {
           <div className="gitstate">
             <div className="row">
               <Fox />
-              {linked ? s.remote.path : "Local Git"}
+              {linked ? s.remote.path : "Workspace history"}
             </div>
             <small>
               {linked
@@ -558,11 +564,7 @@ export default function Studio({ db }: { db: string }) {
                 className="primary"
                 disabled={!dirty || !message.trim() || !!busy}
                 onClick={() =>
-                  call(
-                    "commit",
-                    { files, message },
-                    "Validated and committed locally",
-                  )
+                  call("commit", { files, message }, "Validated and committed")
                 }
               >
                 <GitCommitHorizontal />
@@ -649,12 +651,12 @@ export default function Studio({ db }: { db: string }) {
             onClick={live}
           >
             <ShieldCheck />
-            {linked ? "Check default branch" : "Publish locally"}
+            {linked ? "Check default branch" : "Publish to workspace"}
           </button>
           <small>
             {linked
               ? "Requires a passing querytide_model job on the default branch."
-              : "Local releases require a validated fast-forward."}
+              : "Workspace releases require a validated fast-forward."}
           </small>
         </div>
       </div>
@@ -764,14 +766,17 @@ export default function Studio({ db }: { db: string }) {
                     ref={token}
                     autoComplete="off"
                     placeholder={
-                      "Or set QUERYTIDE_" + db.toUpperCase() + "_TOKEN"
+                      (window as any).querytide
+                        ? "Paste a GitLab token"
+                        : "Or set QUERYTIDE_" + db.toUpperCase() + "_TOKEN"
                     }
                   />
                 </label>
                 <small>
                   Use a project token with Developer access and api scope.
-                  Tokens entered here stay in server memory until disconnected
-                  or restarted.
+                  {(window as any).querytide
+                    ? "The token stays in this tab’s memory and goes directly to GitLab. Reconnect after reload."
+                    : "Tokens stay in server memory until disconnected or restarted."}
                 </small>
                 <button
                   className="primary"
@@ -802,8 +807,8 @@ export default function Studio({ db }: { db: string }) {
               <>
                 <p>
                   Remove the local project link and tracking information. Remote
-                  branches remain unchanged. Local publishing will be enabled
-                  again.
+                  branches remain unchanged. Workspace publishing will be
+                  enabled again.
                 </p>
                 <button className="primary" onClick={() => call("disconnect")}>
                   Disconnect
@@ -899,7 +904,8 @@ export default function Studio({ db }: { db: string }) {
                 </button>
               </>
             )}
-            {(modal === "Publish locally" || modal === "Review release") && (
+            {(modal === "Publish to workspace" ||
+              modal === "Review release") && (
               <>
                 <p>
                   {release
@@ -909,7 +915,8 @@ export default function Studio({ db }: { db: string }) {
                 </p>
                 <Patch text={release?.diff ?? s.diff} />
                 <p>
-                  Apply these definitions to the live dashboard on this machine?
+                  Apply these definitions to the live dashboard in this
+                  workspace?
                 </p>
                 <button
                   className="primary"
