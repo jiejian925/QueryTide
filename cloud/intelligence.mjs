@@ -8,6 +8,27 @@ const replicas=()=>JSON.parse(decode("/_replicas.json"));
 async function activeModels(env){
   return (await read(env.BUCKET,"models/active")).value || baseModels();
 }
+// Totals are ready only after the migration has checked them against the order lines.
+let totalsReady=false;
+async function useTotals(env){
+  if(totalsReady)return true;
+  try{totalsReady=!!(await env.DB.prepare("SELECT ready FROM qt_rollup WHERE id=1 AND ready=1").bind().all()).results.length}catch{}
+  return totalsReady;
+}
+const saved=24*60*60*1000;
+/** The same question, context and model give the same key. The question itself is not stored in it. */
+async function answerKey(db,pack,context,data){
+  const question=data.question.toLowerCase().replace(/\s+/g," ").replace(/[\s?.!]+$/,"");
+  const text=JSON.stringify([1,system,db,pack.revision,context,question,data.previous||null]);
+  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
+  return "answers/"+Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
+}
+async function savedAnswer(env,key){
+  try{
+    const {value}=await read(env.BUCKET,key);
+    return value?.at>Date.now()-saved?value:null;
+  }catch{return null}
+}
 async function plan(r, env) {
   if(!env.TOK_API_KEY)return fail("The AI provider is unavailable.",503);
   const input=await r.json(), db=input?.dataset;
@@ -20,12 +41,15 @@ async function plan(r, env) {
   if(years.length && years.every(y=>y<start.slice(0,4)) || years.length && years.every(y=>y>end.slice(0,4))){
     return json({decision:{action:"clarify",message:"This dataset covers "+start+" through "+end+". "+(db==="commerce"?"Orders end on 1998-08-02. Receipts continue through 1998-12-31. Try 1997 for a complete year. ":"")+"No data exists for the requested year. No AI credit was used."}});
   }
-  const q=await quota(r,env,true);
-  if(q.unavailable)return fail("Cannot verify the AI quota.",503);
-  if(q.blocked)return json({detail:"10 questions used. Your allowance resets at "+new Date(q.reset).toISOString(),quota:q},429,{"Retry-After":String(Math.ceil((q.reset-Date.now())/1000))});
   const context={"schema.yml":model.yaml,"skills.md":model.skills};
   const data={question};
   if(input.previous && JSON.stringify(input.previous).length<6000)data.previous=input.previous;
+  const key=await answerKey(db,pack,context,data);
+  const hit=input.fresh===true?null:await savedAnswer(env,key);
+  if(hit)return json({...hit.body,cached:hit.at,quota:await quota(r,env)});
+  const q=await quota(r,env,true);
+  if(q.unavailable)return fail("Cannot verify the AI quota.",503);
+  if(q.blocked)return json({detail:"10 questions used. Your allowance resets at "+new Date(q.reset).toISOString(),quota:q},429,{"Retry-After":String(Math.ceil((q.reset-Date.now())/1000))});
   let usage,decision,issue="";
   for(let attempt=0;attempt<2;attempt++){
     try{
@@ -46,12 +70,17 @@ async function plan(r, env) {
       if(db==="commerce"){
         for(const [i,query] of compiled.entries()){
           const now=performance.now();
+          const faster=route(model,query.sql);
+          if(faster&&await useTotals(env)){query.sql=faster;decision.queries[i].rollup=true}
           const {results:rows}=await env.DB.prepare(query.sql).bind(...query.args).all();
           resultShape(query,rows);
           results.push(finish(query,decision.queries[i],rows,now));
         }
       }
-      return json({decision:{action:"query",queries:decision.queries,assumptions:String(decision.assumptions||"").slice(0,480)},results,revision:pack.revision,usage,quota:q});
+      const answer={decision:{action:"query",queries:decision.queries,assumptions:String(decision.assumptions||"").slice(0,480)},results,revision:pack.revision,usage};
+      // A failed save must not lose the answer.
+      try{await env.BUCKET.put(key,JSON.stringify({at:Date.now(),body:answer}))}catch{}
+      return json({...answer,quota:q});
     }catch(e){
       const message=String(e.message||"");
       issue=/^(Use |Check |Only |Missing |The query)/.test(message)?message:

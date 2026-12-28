@@ -13,9 +13,9 @@ const env = {
       const x = records.get(k);
       return x ? { etag: x.etag, json: async () => JSON.parse(x.body) } : null;
     },
-    async put(k, body, { onlyIf: c }) {
+    async put(k, body, { onlyIf: c } = {}) {
       const old = records.get(k);
-      if (c.etagMatches ? c.etagMatches !== old?.etag : old) return null;
+      if (c && (c.etagMatches ? c.etagMatches !== old?.etag : old)) return null;
       const item = { body, etag: crypto.randomUUID() };
       records.set(k, item);
       return item;
@@ -95,12 +95,23 @@ for (let i = 0; i < 11; i++) {
     method: "POST",
     body: JSON.stringify({
       dataset: ["delivery", "flights", "racing"][i % 3],
-      question: "Show data",
+      question: "Show data " + i,
     }),
   });
   assert.equal(res.status, i < 10 ? 200 : 429);
 }
 assert.equal(calls, 10);
+// A saved answer needs no AI call and no quota, even when the allowance is used up.
+const plan = async (body) => (await fetch("/plan", { method: "POST", body: JSON.stringify({ dataset: "delivery", ...body }) }));
+const again = await (await plan({ question: "  show   DATA 0? " })).json();
+assert.ok(again.cached && again.decision.queries.length);
+assert.equal(calls, 10);
+assert.equal((await plan({ question: "Show data 0", previous: { question: "Other" } })).status, 429);
+assert.equal((await plan({ question: "Show data 0", fresh: true })).status, 429);
+assert.equal((await plan({ question: "Show data 77" })).status, 429);
+for (const [k, item] of records)
+  if (k.startsWith("answers/")) item.body = item.body.replace(/"at":\d+/, '"at":1');
+assert.equal((await plan({ question: "Show data 0" })).status, 429);
 owner = true;
 assert.equal((await (await fetch("/account")).json()).ending, "ding");
 assert.equal(

@@ -11,12 +11,13 @@ function tokenize(sql) {
   while (lexer.lastIndex < sql.length) {
     const at = lexer.lastIndex, m = lexer.exec(sql);
     if (!m) fail(sql.slice(at));
-    if (m[1]) out.push({ t: "str", v: m[1] });
-    else if (m[2]) out.push({ t: "num", v: m[2] });
+    const pos = { from: at, to: lexer.lastIndex };
+    if (m[1]) out.push({ t: "str", v: m[1], ...pos });
+    else if (m[2]) out.push({ t: "num", v: m[2], ...pos });
     else if (m[3]) {
       const v = m[3].toLowerCase();
-      out.push({ t: words.has(v) ? "word" : "id", v });
-    } else if (m[4]) out.push({ t: "op", v: m[4] });
+      out.push({ t: words.has(v) ? "word" : "id", v, ...pos });
+    } else if (m[4]) out.push({ t: "op", v: m[4], ...pos });
   }
   return out;
 }
@@ -34,6 +35,8 @@ export function parse(sql) {
     if (toks[i]?.t !== "id") fail(toks[i]?.v);
     return toks[i++].v;
   };
+  /** Where a node sits in the source text, so that a caller can replace it. */
+  const spot = (first) => [toks[first].from, toks[i - 1].to];
   const list = (f) => {
     const out = [f()];
     while (take(",")) out.push(f());
@@ -66,8 +69,10 @@ export function parse(sql) {
     return equality();
   }
   function equality() {
+    const first = i;
     let l = compare();
     for (;;) {
+      if (l.k === "bin" && !l.at) l.at = spot(first);
       if (take("=") || take("==")) l = bin("=", l, compare());
       else if (take("!=") || take("<>")) l = bin("!=", l, compare());
       else if (take("isnull")) l = { k: "null", e: l };
@@ -117,7 +122,7 @@ export function parse(sql) {
   const bits = level(["<<", ">>", "&", "|"], add);
   const compare = level(["<=", ">=", "<", ">"], bits);
   function primary() {
-    const tok = toks[i];
+    const tok = toks[i], first = i;
     if (!tok) fail();
     if (tok.t === "num") return i++, { k: "lit", v: String(Number(tok.v)) };
     if (tok.t === "str") return i++, { k: "lit", v: tok.v };
@@ -177,10 +182,11 @@ export function parse(sql) {
         need(")");
       }
       if (take("over")) fn.over = take("(") ? windowed() : { named: id() };
+      fn.at = spot(first);
       return fn;
     }
-    if (take(".")) return { k: "col", t: name, c: id() };
-    return { k: "col", c: name };
+    if (take(".")) return { k: "col", t: name, c: id(), at: spot(first) };
+    return { k: "col", c: name, at: spot(first) };
   }
   function ordering() {
     const e = expr();
@@ -230,9 +236,10 @@ export function parse(sql) {
         i += 2;
         return { star: true, t };
       }
-      const e = expr();
-      return { e, as: alias() ?? (e.k === "col" ? e.c : undefined) };
+      const e = expr(), as = alias();
+      return { e, as: as ?? (e.k === "col" ? e.c : undefined), named: !!as };
     });
+    const first = i;
     if (take("from")) {
       s.from.push(source());
       for (;;) {
@@ -257,6 +264,7 @@ export function parse(sql) {
         }
         s.from.push(src);
       }
+      s.at = spot(first);
     }
     if (take("where")) s.where = expr();
     if (take("group", "by")) s.group = list(expr);

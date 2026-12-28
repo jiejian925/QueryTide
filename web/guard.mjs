@@ -43,7 +43,8 @@ const leaves = (e) => {
   return out;
 };
 const conjuncts = (e) => (!e ? [] : e.k === "bin" && e.op === "and" ? [...conjuncts(e.l), ...conjuncts(e.r)] : [e]);
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const spell = (e) => JSON.stringify(e, (k, v) => (k === "at" ? undefined : v));
+const same = (a, b) => spell(a) === spell(b);
 
 /** Split a value into added terms, each a list of the columns it multiplies. Conditions only choose rows. */
 function terms(e) {
@@ -483,20 +484,25 @@ function canonical(e, scope, total = false) {
     default: return "?" + (e?.k || "");
   }
 }
-/** The reviewed formulas of a model, by canonical spelling. Throws when one names an unknown column. */
-export function formulas(model) {
-  const checker = new Checker(model), found = new Map();
-  const byId = new Map(), alias = new Map();
-  for (const [table, t] of checker.tables) {
-    const id = byId.size + 1;
+/** Spell a formula the same way whatever aliases the query uses. `aliases` maps each alias to its table. */
+export function spelling(model, aliases) {
+  const checker = new Checker(model), byId = new Map(), alias = new Map();
+  for (const [name, table] of aliases) {
+    const t = checker.tables.get(table), id = byId.size + 1;
     byId.set(id, { table, keys: t.keys });
-    alias.set(table, new Map([...t.cols].map((c) => [c, { k: "base", r: id, c }])));
+    alias.set(name, new Map([...t.cols].map((c) => [c, { k: "base", r: id, c }])));
   }
   const scope = { alias, rels: [], byId };
+  return (e) => canonical(shown(checker.resolve(e, scope)), scope);
+}
+/** The reviewed formulas of a model, by canonical spelling. Throws when one names an unknown column. */
+export function formulas(model) {
+  const found = new Map(), tables = Object.keys(model.tables).map((t) => t.toLowerCase());
+  const spelled = spelling(model, tables.map((t) => [t, t]));
   for (const [name, m] of Object.entries(model.metrics || {}))
     if (m?.sql)
       for (const sql of [m.sql, ...(m.same_as || [])])
-        found.set(canonical(shown(checker.resolve(expression(sql), scope)), scope), name);
+        found.set(spelled(expression(sql)), name);
   return found;
 }
 function reviewed(model, result, measures) {

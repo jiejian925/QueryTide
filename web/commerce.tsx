@@ -11,20 +11,21 @@ export function Commerce(){
   const refresh=()=>fetch("/account",{cache:"no-store"}).then(r=>r.json()).then(C).catch(()=>M("Could not load account status. Refresh to retry."));
   useEffect(()=>{void refresh()},[]);
   function show(a?:any){clarification.current=null;A(a);S(false);O(false);M("");Q("");T(a?.question||"");area.current?.focus()}
-  async function ask(){
-    const text=question.trim();
+  async function ask(again?:any){
+    const text=again?again.question:question.trim();
     if(!text||busy)return;
     B(true);M("");T(text);S(false);O(false);
+    const previous=again?again.previous:clarification.current||answer?.plan;
     try{
       const response=await fetch("/plan",{method:"POST",headers:{"X-QueryTide":"studio","Content-Type":"application/json"},
-        body:JSON.stringify({dataset:"commerce",question:text,previous:clarification.current||answer?.plan})});
-      const {decision,results,revision,detail}=await response.json();
+        body:JSON.stringify({dataset:"commerce",question:text,previous,fresh:!!again})});
+      const {decision,results,revision,detail,cached}=await response.json();
       if(decision?.action==="clarify"){
         clarification.current={question:text,clarification:decision.message};
         Q("");
       }
       if(!response.ok||!results?.length)throw Error(detail||decision?.message||"The query could not run.");
-      const item={id:crypto.randomUUID(),dataset:"commerce",question:text,results,revision,
+      const item={id:crypto.randomUUID(),dataset:"commerce",question:text,results,revision,cached,previous,
         plan:{question:text,queries:decision.queries},assumptions:decision.assumptions};
       show(item);H(h=>[item,...h].slice(0,15));
     }catch(e:any){M(e.message)}
@@ -83,7 +84,7 @@ export function Commerce(){
         </form>
       </section>
       <div className="meta"><span><CalendarRange/> Orders · Jan 1992 – Aug 1998</span><span>Receipts · Jan 1992 – Dec 1998</span><span><Database/> 2,699,249 line items</span></div>
-      {(answer||busy||message)&&<Answer a={answer} busy={busy} msg={message} question={asked} inspect={()=>S(!sql)} retry={()=>{Q(asked);area.current?.focus()}}/>}
+      {(answer||busy||message)&&<Answer a={answer} busy={busy} msg={message} question={asked} inspect={()=>S(!sql)} retry={()=>{Q(asked);area.current?.focus()}} again={()=>void ask(answer)}/>}
       {answer&&!busy&&!message&&<><Results key={answer.id} a={answer} inspect={()=>S(!sql)}/>
         {sql&&<section className="paper"><div className="between"><h2>Executed SQL</h2><button onClick={()=>S(false)} aria-label="Close SQL"><X/></button></div>
           {answer.results.map((r:any,i:number)=><div key={i}><h3>{r.title}</h3><pre>{r.sql}{"\n"}{JSON.stringify(r.parameters)}</pre></div>)}</section>}</>}

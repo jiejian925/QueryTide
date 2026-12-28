@@ -476,7 +476,7 @@ function App() {
     Q("");
     P("");
   };
-  async function ask(question: string, start = false, custom?: any) {
+  async function ask(question: string, start = false, custom?: any, again?: any) {
     if (busy || !question.trim()) return;
     submit(question);
     B(true);
@@ -488,9 +488,10 @@ function App() {
         ? await cloud.ask(
             db,
             question,
-            start ? null : a?.plan,
-            live && !start && !custom,
+            again ? again.previous : start ? null : a?.plan,
+            !!again || (live && !start && !custom),
             custom,
+            !!again,
           )
         : pack
           ? question === "Just SP, same months." && a
@@ -711,6 +712,7 @@ function App() {
                     busy={busy}
                     msg={msg}
                     question={submitted}
+                    again={() => ask(a.question, false, undefined, a)}
                     inspect={inspect}
                     retry={() => {
                       Q(submitted);
