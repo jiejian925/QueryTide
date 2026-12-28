@@ -4,7 +4,8 @@ import { Plot, labels, fmt } from "./charts";
 const name = (k: string) =>
   Object.hasOwn(labels, k) ? labels[k] : k.replaceAll("_", " ");
 const value = (k: string, v: any) =>
-  v == null ? "—" : typeof v === "number" ? fmt(k, v) : String(v);
+  v == null ? "—" : /(^|_)(year|season|id)$/i.test(k) ? String(v) :
+    typeof v === "number" ? fmt(k, v) : String(v);
 const list = (a: any[]) => new Intl.ListFormat("en").format(a.map(String));
 function describe(r: any) {
   const { fields: f, rows, measures: m, metric: k, truncated } = r;
