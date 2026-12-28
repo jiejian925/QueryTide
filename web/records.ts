@@ -1,15 +1,15 @@
-// The planner chooses identifiers. Only this module emits SQL.
+import {resultShape} from "./analysis.mjs";
 import init from "sql.js";
 const ensure = (ok: any, msg: string) => {
   if (!ok) throw Error(msg);
 };
 import { compile, finish } from "./compiler.mjs";
 const cache: Record<string, Promise<any>> = {};
-async function openRecords(db: string) {
+async function openRecords(db: string, relational=false) {
   ensure(["delivery", "flights", "racing"].includes(db), "Unknown dataset");
   const [SQL, r, s] = await Promise.all([
     init({ locateFile: () => "/sql-wasm.wasm" }),
-    fetch("/" + db + ".records.bin"),
+    fetch(relational ? "/warehouse/"+db : "/"+db+".records.bin"),
     fetch("/" + db + ".schema.json"),
   ]);
   ensure(r.ok && s.ok, "Could not load detailed data. Retry this question.");
@@ -25,8 +25,10 @@ export async function execute(db: string, plans: any[], metrics: any = {}) {
     Array.isArray(plans) && plans.length > 0 && plans.length <= 6,
     "Ask up to six linked questions at once.",
   );
-  const { engine, schema } = await (cache[db] ??= openRecords(db).catch((e) => {
-    delete cache[db];
+  const relational=plans.every(p=>p.generated);
+  const cacheKey=db+(relational?"-warehouse":"");
+  const { engine, schema } = await (cache[cacheKey] ??= openRecords(db,relational).catch((e) => {
+    delete cache[cacheKey];
     throw e;
   }));
   const measures = { ...schema.measures };
@@ -48,7 +50,7 @@ export async function execute(db: string, plans: any[], metrics: any = {}) {
     }
   }
   return plans.map((p) => {
-    const compiled = compile({ ...schema, measures }, p);
+    const compiled = relational ? p.generated : compile({ ...schema, measures }, p);
     const {sql, args} = compiled;
     const start = performance.now(),
       stmt = engine.prepare(sql);
@@ -59,6 +61,7 @@ export async function execute(db: string, plans: any[], metrics: any = {}) {
     } finally {
       stmt.free();
     }
+    if(relational)resultShape(compiled,rows);
     return finish(compiled, p, rows, start);
   });
 }

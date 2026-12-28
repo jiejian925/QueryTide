@@ -1,0 +1,21 @@
+dataset: delivery
+dialect: sqlite
+coverage:
+- '2018-01-01'
+- '2018-12-31'
+grain: One order with one shipment
+tables:
+  orders:
+  - order_id
+  - state
+  - purchase_date
+  shipments:
+  - order_id
+  - status
+  - actual
+  - promised
+relationships:
+- orders.order_id = shipments.order_id
+metrics:
+  late_rate: Fraction of delivered orders with actual later than promised.
+  days_late: julianday(actual) minus julianday(promised)

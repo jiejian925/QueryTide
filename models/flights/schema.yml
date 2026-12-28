@@ -1,0 +1,80 @@
+dataset: flights
+dialect: sqlite
+coverage:
+- '2013-01-01'
+- '2013-12-31'
+grain: One scheduled NYC departure
+tables:
+  airlines:
+  - rownames
+  - carrier
+  - name
+  airports:
+  - rownames
+  - faa
+  - name
+  - lat
+  - lon
+  - alt
+  - tz
+  - dst
+  - tzone
+  flights:
+  - rownames
+  - year
+  - month
+  - day
+  - dep_time
+  - sched_dep_time
+  - dep_delay
+  - arr_time
+  - sched_arr_time
+  - arr_delay
+  - carrier
+  - flight
+  - tailnum
+  - origin
+  - dest
+  - air_time
+  - distance
+  - hour
+  - minute
+  - time_hour
+  planes:
+  - rownames
+  - tailnum
+  - year
+  - type
+  - manufacturer
+  - model
+  - engines
+  - seats
+  - speed
+  - engine
+  weather:
+  - rownames
+  - origin
+  - year
+  - month
+  - day
+  - hour
+  - temp
+  - dewp
+  - humid
+  - wind_dir
+  - wind_speed
+  - wind_gust
+  - precip
+  - pressure
+  - visib
+  - time_hour
+relationships:
+- flights.carrier = airlines.carrier
+- flights.origin = airports.faa
+- flights.dest = airports.faa
+- flights.tailnum = planes.tailnum
+- flights.origin = weather.origin AND flights.time_hour = weather.time_hour
+metrics:
+  delay_rate: Fraction of non-null arr_delay values at least 15 minutes
+  distance: Miles
+  wet: precip greater than zero. Missing is unknown.

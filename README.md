@@ -10,7 +10,7 @@
   <a href="datasets/README.md">Data sources</a>
 </p>
 
-**QueryTide** turns questions into charts you can audit. Choose a dataset, ask DeepSeek a question or build your own query. The semantic compiler translates approved plans into parameterized SQL. Flight and racing detail queries join compact relational tables in the browser. The [Global Commerce edition](CLOUD.md#relational-edition-and-owner-setup) runs eight related tables server-side after provisioning. Open **Query details** to see the calculation behind a chart.
+**QueryTide** turns questions into charts you can audit. Choose a dataset, ask DeepSeek a question or build your own query. The live model writes SQLite queries from versioned YAML and analysis skills. [Global Commerce](https://querytide.vibrantgoldfish3.chatgpt.site/?dataset=commerce) runs on eight cloud tables. [Read about the architecture and cost comparison](ARCHITECTURE.md). Open **Query details** to see the calculation behind a chart.
 
 > **Try it in your browser**<br>
 > [Open the web app](https://querytide.vibrantgoldfish3.chatgpt.site) without an account. Choose **Build query** to compare metrics and dates without an API key. Select **Benchmarks → Hard** to compare recorded answers with independent calculations. The [standalone demo](Delivery-Lens.html) is also available for offline viewing.

@@ -1,153 +1,95 @@
-import {useEffect,useState} from "react";
-import {Answer,Results} from "./answer";
-import {Database, Network, ArrowUpRight, Sparkles} from "lucide-react";
+import { useState,useEffect,useRef } from "react";
+import { Database, History, Plus, Sparkles, CalendarRange, Waves, X } from "lucide-react";
+import { Answer, Results } from "./answer";
 
-const label = (key:string) => key.replaceAll("_"," ");
-export function Schema({db,active=[]}:{db:string,active?:string[]}) {
-  const [schema,set] = useState<any>();
-  const [failed,error] = useState(false);
-  useEffect(()=>{fetch("/"+db+".schema.json").then(r=>r.json()).then(set).catch(()=>error(true))},[db]);
-  if (!schema) return <p>{failed?"Schema unavailable":"Reading schema…"}</p>;
-  const graph = schema.relations;
-  if (!graph) return <p>One order per row · {schema.columns.join(", ")}</p>;
-  function node(alias:string, edge?:any) {
-    const table=graph.tables[alias];
-    const used=active.includes(alias==="f"?table:table+" "+alias);
-    return <div key={alias} style={{borderLeft:"2px solid #aadbd1",paddingLeft:12,marginTop:12}}>
-      <details style={{background:used?"#d1f6ea":"#f2f7f6",padding:10,borderRadius:10,overflowWrap:"anywhere"}}>
-        <summary style={{cursor:"pointer"}}><b>{table}</b> · {alias} {used?"✓":""}
-          {edge && <small style={{display:"block",marginTop:5}}>Many → one · {edge.pairs.map(([l,r]:string[])=>edge.parent+"."+l+" = "+alias+"."+r).join(" and ")}</small>}
-        </summary>
-        <p>{graph.columns[table].join(" · ")}</p>
-        {Object.entries<any>(graph.fields).filter(([,v])=>v.sources.includes(alias)).map(([key,v])=>
-          <div key={key}><strong>{label(key)}</strong><br/><code>{v.sql}</code></div>)}
-      </details>
-      {graph.edges.filter((e:any)=>e.parent===alias).map((e:any)=>node(e.alias,e))}
-    </div>;
-  }
-  return <section><div className="kicker"><Network/> {new Set(Object.values(graph.tables)).size} tables · {graph.edges.length} paths</div>
-    <p>{schema.note}</p>{node("f")}
-    <details style={{marginTop:16}}><summary>Metric definitions</summary>
-      {Object.entries<string>(schema.measures).map(([k,v])=><p key={k}>{label(k)}<br/><code>{v}</code></p>)}
-    </details></section>;
-}
-const examples = [
-  ["Revenue by region","region","revenue"],
-  ["Monthly sales","month","revenue"],
-  ["Top suppliers by gross profit","supplier","gross_profit"],
-  ["Late deliveries by ship mode","ship_mode","late_rate"],
-];
-const post = async(path:string, data:any)=>{
-  const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-QueryTide":"studio"},body:JSON.stringify(data)});
-  const body=await r.json();
-  if(!r.ok) throw Error(body.detail||"Request unavailable");
-  return body;
-};
-function Seed(){
-  const [status,set]=useState(""), [busy,B]=useState(false);
-  async function upload(file:File){
-    B(true);
-    try{
-      const reader=file.stream().pipeThrough(new DecompressionStream("gzip")).pipeThrough(new TextDecoderStream()).getReader();
-      let buffer="",batch:any[]=[],count=0;
-      async function flush(){
-        if(!batch.length)return;
-        await post("/commerce/import",batch);
-        count+=batch.reduce((n,x)=>n+x.rows.length,0);
-        set(count.toLocaleString()+" rows processed");
-        batch=[];
-      }
-      while(true){
-        const {done,value}=await reader.read();
-        if(done)break;
-        const lines=(buffer+value).split("\n");
-        buffer=lines.pop()!;
-        for(const line of lines){
-          const item=JSON.parse(line);
-          if(item.complete){
-            await flush();
-            await post("/commerce/import",[item]);
-            location.reload();
-            return;
-          }
-          batch.push(item);
-          if(batch.length===20)await flush();
-        }
-      }
-      throw Error("Incomplete file. Select the full export to resume.");
-    }catch(e:any){set(e.message)}finally{B(false)}
-  }
-  return <details className="qtPanel"><summary>Owner · Load Global Commerce</summary>
-    <p>Select commerce.ndjson.gz from the verified workflow artifact. Re-select the same file after an interruption.</p>
-    <input aria-label="Commerce seed" type="file" accept=".gz" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void upload(f)}}/>
-    <p role="status">{status}</p></details>
-}
 export function Commerce(){
-  const [a,set]=useState<any>(),[question,Q]=useState(""),[busy,B]=useState(false),
-    [msg,M]=useState(""),[schema,S]=useState<any>(),[account,A]=useState<any>(),
-    [metric,K]=useState("revenue"),[field,F]=useState("region"),[sql,I]=useState(false),
-    [asked,H]=useState("");
-  const refresh=()=>fetch("/account").then(r=>r.json()).then(A).catch(()=>A({live:false}));
-  async function run(title:string, dimension?:string, measure?:string){
-    if(busy) return;
-    B(true); M(""); H(title); I(false);
-    try {
-      const trend=["day","year","month"].includes(dimension||"");
-      const plan=dimension?{queries:[{title,fields:[dimension],measures:[measure],
-        order_by:trend?dimension:measure,direction:trend?"asc":"desc",limit:trend?1000:15}]}:
-        (await post("/plan",{dataset:"commerce",question:title,previous:a?.plan})).decision;
-      if (!plan?.queries) throw Error(plan?.message||"Try a different breakdown.");
-      const {results}=await post("/commerce",plan.queries);
-      set({results,plan,question:title,dataset:"commerce",id:crypto.randomUUID()});
-    } catch(e:any){M(e.message); set(undefined)}
-    finally {B(false); void refresh()}
+  const [history,H]=useState<any[]>([]),[answer,A]=useState<any>(),[account,C]=useState<any>(),
+    [open,O]=useState(false),[sql,S]=useState(false),[busy,B]=useState(false),
+    [question,Q]=useState(""),[asked,T]=useState(""),[message,M]=useState("");
+  const clarification=useRef<any>(null);
+  const area=useRef<HTMLTextAreaElement>(null);
+  const refresh=()=>fetch("/account",{cache:"no-store"}).then(r=>r.json()).then(C).catch(()=>M("Could not load account status. Refresh to retry."));
+  useEffect(()=>{void refresh()},[]);
+  function show(a?:any){clarification.current=null;A(a);S(false);O(false);M("");Q("");T(a?.question||"");area.current?.focus()}
+  async function ask(){
+    const text=question.trim();
+    if(!text||busy)return;
+    B(true);M("");T(text);S(false);O(false);
+    try{
+      const response=await fetch("/plan",{method:"POST",headers:{"X-QueryTide":"studio","Content-Type":"application/json"},
+        body:JSON.stringify({dataset:"commerce",question:text,previous:clarification.current||answer?.plan})});
+      const {decision,results,revision,detail}=await response.json();
+      if(decision?.action==="clarify"){
+        clarification.current={question:text,clarification:decision.message};
+        Q("");
+      }
+      if(!response.ok||!results?.length)throw Error(detail||decision?.message||"The query could not run.");
+      const item={id:crypto.randomUUID(),dataset:"commerce",question:text,results,revision,
+        plan:{question:text,queries:decision.queries},assumptions:decision.assumptions};
+      show(item);H(h=>[item,...h].slice(0,15));
+    }catch(e:any){M(e.message)}
+    finally{B(false);void refresh()}
   }
-  useEffect(()=>{
-    fetch("/commerce.schema.json").then(r=>r.json()).then(S).catch(()=>M("Schema unavailable"));
-    void run(...examples[0] as [string,string,string]);
-  },[]);
-  return <main className="qtCommerce">
+  return <div className="research">
     <style>{`
-    .qtCommerce{max-width:1420px;margin:auto;padding:24px;color:#143b38}
-    .qtCommerce .qtHead,.qtCommerce .qtControls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-    .qtCommerce .qtHead{justify-content:space-between;margin-bottom:24px}
-    .qtCommerce .qtLayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,31%);gap:20px;align-items:start}
-    .qtCommerce .qtPanel{padding:20px;border:1px solid #dae7e4;border-radius:18px;background:white;min-width:0}
-    .qtCommerce .qtHero{background:radial-gradient(ellipse at top right,#17796c,transparent 65%),#103d39;color:white;padding:24px;border-radius:18px;margin-bottom:16px}
-    .qtCommerce .qtControls>*{border-radius:10px;background:#eff7f5;color:#13584f;padding:11px;border:1px solid #cce3df;max-width:100%}
-    .qtCommerce .qtControls input{flex:1;min-width:160px;background:white}
-    .qtCommerce .qtControls button{cursor:pointer}
-    .qtCommerce .qtControls button:disabled{opacity:.65}
-    .qtCommerce .qtControls .qtGo{background:#70f2cc;color:#103c36;font-weight:700}
-    .qtCommerce pre{white-space:pre-wrap;overflow-wrap:anywhere}
-    @media(max-width:940px){.qtCommerce .qtLayout{grid-template-columns:100%}.qtCommerce{padding:12px}}
+    .research{min-height:100vh;background:#f3f7f6;color:#143638;padding-bottom:64px}
+    .research main,.research nav{width:min(1100px,92%);margin:auto}
+    .research nav,.research .between{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+    .research nav{height:auto;padding:16px 0}
+    .research .brandName{font-size:23px;letter-spacing:-.8px;font-weight:800}
+    .research .brandName svg{color:#008577;width:29px;height:29px}
+    .research select,.research button{font-size:15px;border:1px solid #d9e6e3;border-radius:10px;padding:10px 14px;background:white;color:#174c49}
+    .research .hero{display:block;background:linear-gradient(110deg,#073433,#0c6960);margin:34px 0 24px;border-radius:24px;padding:clamp(20px,4vw,46px);position:relative;overflow:hidden;color:white}
+    .research .hero h1{font-size:clamp(32px,5vw,52px);letter-spacing:-1.7px;color:white;margin:8px 0 10px}
+    .research .hero .kicker,.research .hero p{color:#c4eee5}
+    .research .hero p{margin:0 0 22px;font-size:16px}
+    .research .contour{position:absolute;inset:0 0 auto auto;pointer-events:none;width:55%;height:185px;opacity:.45}
+    .research form{background:white;padding:18px;border-radius:17px;position:relative;margin:0;box-shadow:0 8px 25px #001d1d22;display:block}
+    .research textarea{font:inherit;font-size:18px;line-height:1.5;min-height:82px;color:#173c3c}
+    .research .go{background:#007d71;color:white;border:0;min-height:44px;font-weight:700}
+    .research small{font-size:14px;color:#536f6e}
+    .research .meta{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;padding:0 4px 22px}
+    .research .meta span{display:flex;align-items:center;gap:8px;color:#436360;font-size:15px}
+    .research .meta svg{color:#008577}
+    .research .paper{background:#fff;padding:24px;border:1px solid #dce7e4;border-radius:18px;margin-bottom:20px}
+    .research .paper p{line-height:1.55;color:#496563}
+    .research .paper button{display:flex;margin:8px 0;text-align:left}
+    .research pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:#eef6f4}
+    .research .responseCard{margin-bottom:18px}
+    @media(max-width:650px){.research .hero{margin-top:18px}.research nav .row{flex-wrap:wrap}.research .contour{display:none}.research select{width:100%}.research .paper{padding:16px}.research .go{width:100%;justify-content:center}}
     `}</style>
-    <div className="qtHead"><div><div className="kicker"><Database/> Global Commerce · TPC-H derived · Synthetic</div>
-      <h1>Global Commerce</h1></div>
-      <div className="qtControls"><select aria-label="Database" value="commerce" onChange={e=>location.href="?dataset="+e.target.value}>
+    <header><nav><div className="row brandName"><Waves/>QueryTide</div>
+      <div className="row"><select aria-label="Database" value="commerce" onChange={e=>location.href="?dataset="+e.target.value}>
         <option value="commerce">Global Commerce</option><option value="delivery">Delivery orders</option>
-        <option value="racing">Formula 1</option><option value="flights">NYC flights</option>
-      </select></div></div>
-    <div className="qtLayout"><div style={{minWidth:0}}>
-      <section className="qtHero">
-        <div className="row"><Sparkles/> Ask QueryTide · {account?.live?(account.quota?.remaining??10)+" / 10 AI left":"Manual queries available"}</div>
-        <form className="qtControls" style={{margin:"18px 0"}} onSubmit={e=>{e.preventDefault();void run(question)}}>
-          <input aria-label="Commerce question" value={question} maxLength={800} placeholder="Which regions earn the most on international orders?" onChange={e=>Q(e.target.value)}/>
-          <button className="qtGo" disabled={busy||!account?.live||account.quota?.blocked||!question.trim()}>Ask <ArrowUpRight/></button>
+        <option value="flights">NYC flights</option><option value="racing">Formula 1</option></select>
+        <button onClick={()=>O(!open)}><History/> History</button>
+        <button disabled={busy} onClick={()=>show()}><Plus/> New analysis</button></div>
+    </nav></header>
+    <main>
+      {open&&<section className="paper"><h2>This session</h2>{!history.length&&<p>Your completed analyses will appear here.</p>}
+       {history.map(a=><button key={a.id} disabled={busy} onClick={()=>show(a)}>{a.question}</button>)}</section>}
+      <section className="hero">
+        <svg className="sky contour" viewBox="0 0 550 175" preserveAspectRatio="none" aria-hidden="true">
+        {Array.from({length:25},(_,i)=><path key={i} d={`M0 ${155+i*3} Q180 ${-50+i*6} 310 ${80+i*2} T590 ${-65+i*7}`} fill="none" stroke="#94ebce" strokeWidth="1"/>)}</svg>
+        <div className="kicker">Cloud analytics · Synthetic TPC-H data</div>
+        <h1>Global Commerce</h1><p>Explore sales, deliveries, suppliers and margins across 25 countries.</p>
+        <form onSubmit={e=>{e.preventDefault();void ask()}}>
+          <textarea ref={area} aria-label="Commerce question" maxLength={800} value={question} onChange={e=>Q(e.target.value)}
+            onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void ask()}}}
+            placeholder={clarification.current?"Clarify the scope or choose another period…":answer?"Ask a follow-up about this result…":"What would you like to understand about this business?"}/>
+          <div className="between"><small>{account?.live?(account.quota?.remaining??10)+" / 10 AI questions left · 6-hour window":account?"AI unavailable":"Checking connection…"}</small>
+          <button className="go" disabled={busy||!question.trim()||!account?.live}><Sparkles/>{busy?"Analyzing…":"Ask QueryTide"}</button></div>
         </form>
-        <div className="qtControls">{examples.map(([q,f,m])=><button key={q} disabled={busy} onClick={()=>run(q,f,m)}>{q}</button>)}</div>
       </section>
-      {schema && <div className="qtControls" style={{marginBottom:16}}>
-        <select aria-label="Metric" value={metric} onChange={e=>K(e.target.value)}>{Object.keys(schema.measures).map(k=><option key={k} value={k}>{label(k)}</option>)}</select> by
-        <select aria-label="Dimension" value={field} onChange={e=>F(e.target.value)}>{schema.columns.map((k:string)=><option key={k} value={k}>{label(k)}</option>)}</select>
-        <button disabled={busy} onClick={()=>run(label(metric)+" by "+label(field),field,metric)}>Run query</button>
-        <small>{["day","month","year"].includes(field)?"First 1,000 periods":"Top 15 groups"}</small>
-      </div>}
-      {(a||busy||msg)&&<Answer a={a} busy={busy} msg={msg} question={asked} inspect={()=>I(!sql)} retry={()=>Q(asked)}/>}
-      {a&&!busy&&<><Results key={a.id} a={a} inspect={()=>I(!sql)}/>
-        {sql&&<section className="qtPanel">{a.results.map((r:any,i:number)=><div key={i}><h3>{r.title}</h3><p>{r.lineage.join(" · ")}</p><pre>{r.sql}{"\n"}{JSON.stringify(r.parameters)}</pre></div>)}</section>}</>}
-    </div>
-    <aside className="qtPanel">{account?.admin&&<Seed/>}<h2>Relationships</h2><p>Expand a table for its fields. Highlighted tables contributed to the answer.</p>
-      <Schema db="commerce" active={busy?[]:a?.results.flatMap((r:any)=>r.lineage)}/></aside></div>
-  </main>
+      <div className="meta"><span><CalendarRange/> Orders · Jan 1992 – Aug 1998</span><span>Receipts · Jan 1992 – Dec 1998</span><span><Database/> 2,699,249 line items</span></div>
+      {(answer||busy||message)&&<Answer a={answer} busy={busy} msg={message} question={asked} inspect={()=>S(!sql)} retry={()=>{Q(asked);area.current?.focus()}}/>}
+      {answer&&!busy&&!message&&<><Results key={answer.id} a={answer} inspect={()=>S(!sql)}/>
+        {sql&&<section className="paper"><div className="between"><h2>Executed SQL</h2><button onClick={()=>S(false)} aria-label="Close SQL"><X/></button></div>
+          {answer.results.map((r:any,i:number)=><div key={i}><h3>{r.title}</h3><pre>{r.sql}{"\n"}{JSON.stringify(r.parameters)}</pre></div>)}</section>}</>}
+      {!answer&&!busy&&!message&&<section className="paper"><h2>What the numbers mean</h2>
+        <p>Revenue is sales after discounts, before tax. Estimated gross profit subtracts the supplier’s cost for the quantity sold.</p>
+        <p>Each delivery is one order line, dated when it arrived. Country refers to the customer unless you specify the supplier. The last complete year is 1997.</p>
+      </section>}
+    </main>
+  </div>
 }

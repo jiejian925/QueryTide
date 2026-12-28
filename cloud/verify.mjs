@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import assert from "node:assert/strict";
 import { quota } from "../dist/server/index.js";
 import worker from "../dist/server/index.js";
@@ -30,7 +31,14 @@ const headers = {
   "X-QueryTide": "studio",
 };
 globalThis.fetch = async (path, opts = {}) => {
+  if(typeof path==="string"&&path.startsWith("/warehouse/"))
+    return new Response(fs.readFileSync(".querytide/replicas/"+path.split("/").pop()+".gz"));
   if (path === "https://tok.my/v1/chat/completions") {
+    const payload=JSON.parse(opts.body);
+    assert.match(payload.messages[0].content,/skills.md/);
+    assert(!payload.messages[0].content.includes("607470092"));
+    const tables=payload.messages[0].content;
+    const table=tables.includes("drivers:")?"drivers":tables.includes("airlines:")?"airlines":"orders";
     calls++;
     return Response.json({
       choices: [
@@ -38,13 +46,7 @@ globalThis.fetch = async (path, opts = {}) => {
           message: {
             content: JSON.stringify({
               action: "query",
-              plan: {
-                metric: "late_rate",
-                group_by: "state",
-                state: null,
-                start: "2018-01-01",
-                end_exclusive: "2019-01-01",
-              },
+              queries:[{sql:table==="orders"?"select state,count(*) as orders from orders group by state":"select count(*) as orders from "+table,parameters:[],fields:table==="orders"?["state"]:[],measures:["orders"]}],
             }),
           },
         },
@@ -102,7 +104,7 @@ assert.equal(calls, 10);
 owner = true;
 assert.equal((await (await fetch("/account")).json()).ending, "ding");
 assert.equal(
-  (await cloud.ask("delivery", "late orders", null, true)).rows.length,
+  (await cloud.ask("delivery", "late orders", null, true)).results[0].rows.length,
   4,
 );
 console.log(

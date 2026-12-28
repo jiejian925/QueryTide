@@ -1,4 +1,4 @@
-import {Schema, Commerce} from "./commerce";
+import {Commerce} from "./commerce";
 import { Answer, Results } from "./answer";
 import Studio from "./studio";
 import { useState, useEffect } from "react";
@@ -109,7 +109,6 @@ function Details({ a }: { a: any }) {
   return (
     <>
       {[
-        "lineage",
         "sql",
         "parameters",
         "plan",
@@ -626,7 +625,6 @@ function App() {
             ))}
           </div>
           <div className="tools">
-            {cloud && db !== "delivery" && <button onClick={()=>P("Relationships")} aria-label="Relationships"><Layers3/><span>Schema</span></button>}
             <button
               onClick={() => P("Metric catalog")}
               aria-label="Metric catalog"
@@ -813,74 +811,12 @@ function App() {
                   </form>
                   <div className="suggest">
                     <div className="kicker">Suggested questions</div>
-                    {cloud && db === "racing" && (
-                      <button
-                        disabled={busy}
-                        onClick={() =>
-                          ask(
-                            "Which Chinese drivers raced in F1, and in which seasons?",
-                            true,
-                            {
-                              action: "query",
-                              queries: [
-                                {
-                                  title: "Entries by season",
-                                  fields: ["season"],
-                                  measures: ["entries", "total_points"],
-                                  where: [
-                                    {
-                                      field: "driver_origin",
-                                      op: "=",
-                                      value: "china",
-                                    },
-                                  ],
-                                  chart: "bar",
-                                },
-                                {
-                                  title: "Drivers",
-                                  fields: ["driver"],
-                                  measures: ["entries", "best_finish"],
-                                  where: [
-                                    {
-                                      field: "driver_origin",
-                                      op: "=",
-                                      value: "china",
-                                    },
-                                  ],
-                                },
-                                {
-                                  title: "Race records",
-                                  fields: [
-                                    "day",
-                                    "driver",
-                                    "grand_prix",
-                                    "constructor",
-                                    "finish",
-                                    "points",
-                                  ],
-                                  where: [
-                                    {
-                                      field: "driver_origin",
-                                      op: "=",
-                                      value: "china",
-                                    },
-                                  ],
-                                },
-                              ],
-                            },
-                          )
-                        }
-                      >
-                        Which Chinese drivers raced in F1, and in which seasons?
-                        <ArrowUpRight />
-                      </button>
-                    )}
                     {c &&
                       choices.map((i) => (
                         <button
                           key={i}
                           disabled={busy}
-                          onClick={() => ask(c.examples[i], !!cloud)}
+                          onClick={() => live ? Q(c.examples[i]) : ask(c.examples[i],true)}
                         >
                           {c.examples[i]}
                           <ArrowUpRight />
@@ -966,7 +902,7 @@ function App() {
                   className="option"
                   key={i}
                   onClick={() =>
-                    ask(
+                    live ? (P(""),Q(x)) : ask(
                       x,
                       !!cloud && x !== "Just SP, same months.",
                       cloud && x === "Just SP, same months." && p
@@ -1124,7 +1060,6 @@ function App() {
                 <p>{c.comparison_skill?.instructions}</p>
               </>
             )}
-            {panel === "Relationships" && <Schema db={db} active={a?.results?.flatMap((r:any)=>r.lineage)}/>}
             {panel === "Query details" && a && <Details a={a} />}
             {panel === "Benchmark result" && selected && (
               <>

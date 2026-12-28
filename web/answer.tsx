@@ -176,6 +176,8 @@ export function Answer({ a, busy, msg, question, inspect, retry }: any) {
       <div className="asked">{busy || msg ? question : a.question}</div>
       <h2>{headline}</h2>
       {body && <p>{body}</p>}
+      {!busy&&!msg&&a?.assumptions&&<p><b>Scope</b> · {a.assumptions}</p>}
+      {!busy&&!msg&&a?.revision&&<small>Generated SQL · GitLab {a.revision.slice(0,8)} · schema.yml + skills.md</small>}
       {msg && <button onClick={retry}>Edit question</button>}
     </section>
   );
@@ -451,7 +453,7 @@ function Sheet({ r, inspect }: any) {
       <div className="spread resultFoot">
         <span>
           {r.truncated ? "First " : ""}
-          {r.rows.length} rows · {r.elapsed} ms{r.precomputed ? " · Precomputed from Global Commerce" : ""}
+          {r.rows.length} {r.rows.length===1?"row":"rows"} · {r.elapsed} ms
         </span>
         {pages > 1 && (
           <div className="row">
