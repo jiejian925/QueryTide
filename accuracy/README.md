@@ -19,3 +19,4 @@ A query that runs longer than 30 seconds is stopped and counted as an error.
 | Date | Questions | Correct | Wrong | Errors | Note |
 |---|---:|---:|---:|---:|---|
 | 2026-12-28 | 100 | 89 | 8 | 3 | First full run. The test itself caused some of the failures: it bound years as decimals, which the site does not, and one slow query held up two others. |
+| 2026-12-28 | 100 | 97 | 2 | 1 | After the test faults and three guidance gaps were fixed. The guidance was written after reading the first run, so new questions may score lower. |

@@ -132,7 +132,7 @@ const racing = [
   ["What was the average number of pit stops per driver and race in 2021, among drivers with at least one stop?", "select avg(n) from (select count(*) as n from races_pit_stops where year='2021' group by raceId,driverId) t"],
   ["Which circuit has hosted the most Grands Prix, and how many?", "select c.name,count(*) from races r join circuits c on c.id=r.circuitId group by c.id,c.name order by 2 desc limit 1"],
   ["What share of 2023 Grand Prix results ended without a classified position?", "select avg(positionNumber is null) from races_race_results where year='2023'"],
-  ["How many sprint races did each driver win in 2022?", "select d.name,count(*) from races_sprint_race_results s join drivers d on d.id=s.driverId where s.year='2022' and s.positionNumber='1' group by 1"],
+  ["How many sprint races did each driver win in 2022?", ["select d.name,count(*) from races_sprint_race_results s join drivers d on d.id=s.driverId where s.year='2022' and s.positionNumber='1' group by 1", "select d.name,sum(coalesce(s.positionNumber,'')='1') from races_sprint_race_results s join drivers d on d.id=s.driverId where s.year='2022' group by 1"]],
   ["Who won the 1949 season?", null],
   ["What was the average television audience per Grand Prix?", null],
   ["Which driver earned the highest salary in 2021?", null],

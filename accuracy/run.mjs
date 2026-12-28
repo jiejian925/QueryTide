@@ -27,7 +27,7 @@ process.stdout.write(JSON.stringify(new DatabaseSync(file, { readOnly: true }).p
 const query = (name, sql, args) =>
   new Promise((done, bad) =>
     execFile(process.execPath, ["--no-warnings", "-e", reader, JSON.stringify({ file: file(name), sql, args, whole: name !== "commerce" })],
-      { timeout: 30000, killSignal: "SIGKILL", maxBuffer: 1e8 },
+      { env: {}, timeout: 30000, killSignal: "SIGKILL", maxBuffer: 1e8 },
       (e, out, err) => (e ? bad(Error(e.killed ? "Query timed out after 30 seconds" : err.match(/Error: (.*)/)?.[1] || "Query failed")) : done(JSON.parse(out)))),
   );
 const available = (q) => q.dataset !== "commerce" || existsSync(".querytide/commerce/commerce.sqlite");
