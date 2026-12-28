@@ -153,11 +153,11 @@ export function parse(sql) {
       need("(");
       const e = expr();
       need("as");
-      id();
-      while (toks[i]?.t === "id") i++;
+      let to = id();
+      while (toks[i]?.t === "id") to += " " + id();
       if (take("(")) while (!take(")")) i++ < toks.length || fail();
       need(")");
-      return { k: "cast", e };
+      return { k: "cast", e, to };
     }
     // LEFT and RIGHT are join words. SQLite has no functions of those names.
     const name = id();
@@ -295,7 +295,9 @@ export function parse(sql) {
       if (take("order", "by")) q.order = list(ordering);
       if (take("limit")) {
         q.limit = expr();
-        if (take("offset") || take(",")) expr();
+        if (take("offset")) expr();
+        // LIMIT 5, 10 skips 5 rows and returns 10.
+        else if (take(",")) q.limit = expr();
       }
       return q;
     });

@@ -1,7 +1,7 @@
 /*
  * 100 reviewed questions for the live planner. The planner never receives this file.
  * [question, accepted SQL]. Several SQL answers mean any one is accepted. null means it should decline or ask.
- * "ordered" means the row order is part of the answer. "values" compares only the last column, because labels can vary.
+ * "ordered" means the row order is part of the answer. "same" compares a label column whose wording can vary.
  */
 const geo =
   "lineitem join orders on l_orderkey=o_orderkey join customer on c_custkey=o_custkey join nation n on n.n_nationkey=c_nationkey join region r on r.r_regionkey=n.n_regionkey";
@@ -11,6 +11,17 @@ const profit = "sum(l_extendedprice*(1-l_discount)-l_quantity*ps_supplycost)";
 const placed = (y) => `o_orderdate>='${y}-01-01' and o_orderdate<'${y + 1}-01-01'`;
 const received = (y) => `l_receiptdate>='${y}-01-01' and l_receiptdate<'${y + 1}-01-01'`;
 const ordered = { ordered: true };
+const text = (v) => String(v ?? "").trim().toLowerCase();
+const names = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+/** 2018-06, 2018-06-01, 6, 06 and June are the same month of the one-year Delivery data. */
+const month = (v) => Number(text(v).match(/^2018-(\d\d)(?:-01)?$/)?.[1] ?? text(v).match(/^\d{1,2}(?:\.0)?$/)?.[0] ?? names.indexOf(text(v).slice(0, 3)) + 1);
+const monthly = { same: { 0: (got, want) => month(got) > 0 && month(got) === month(want) } };
+/** 2, Q2, 2018-Q2 and 2018-04-01 are the same quarter. */
+const quarter = (got, want) => {
+  const start = text(got).match(/^2018-(\d\d)(?:-\d\d)?$/)?.[1];
+  return (start ? Math.ceil(start / 3) : Number(text(got).replace("2018", "").match(/[1-4]/)?.[0])) === want;
+};
+const wet = (got, want) => (/dry|^no|^0|false/.test(text(got)) ? 0 : /wet|rain|precip|^1|true|yes/.test(text(got)) ? 1 : null) === want;
 
 const commerce = [
   ["What was total net revenue for orders placed in 1996?", `select ${revenue} from lineitem join orders on l_orderkey=o_orderkey where ${placed(1996)}`],
@@ -42,26 +53,26 @@ const commerce = [
 const both = "orders o join shipments s on s.order_id=o.order_id";
 const delivery = [
   ["What was the late delivery rate in 2018?", "select avg(actual>promised) from shipments"],
-  ["Show the late delivery rate for each month of 2018 by purchase date.", `select strftime('%Y-%m',purchase_date),avg(actual>promised) from ${both} group by 1`],
+  ["Show the late delivery rate for each month of 2018 by purchase date.", `select strftime('%Y-%m',purchase_date),avg(actual>promised) from ${both} group by 1`, monthly],
   ["Which state had the highest late rate in 2018? Show the rate.", `select state,avg(actual>promised) from ${both} group by 1 order by 2 desc limit 1`],
   ["How many orders were purchased in each state?", "select state,count(*) from orders group by 1"],
   ["How many orders arrived late in June 2018, by purchase month?", `select sum(actual>promised) from ${both} where purchase_date>='2018-06-01' and purchase_date<'2018-07-01'`],
   ["What was the late rate for SP in the first half of 2018?", `select avg(actual>promised) from ${both} where state='SP' and purchase_date>='2018-01-01' and purchase_date<'2018-07-01'`],
-  ["Rank the three months with the most late orders, highest first.", `select strftime('%Y-%m',purchase_date),sum(actual>promised) from ${both} group by 1 order by 2 desc,1 limit 3`, ordered],
+  ["Rank the three months with the most late orders, highest first.", `select strftime('%Y-%m',purchase_date),sum(actual>promised) from ${both} group by 1 order by 2 desc,1 limit 3`, { ...ordered, ...monthly }],
   ["Among late orders, what was the average number of days late?", "select avg(julianday(actual)-julianday(promised)) from shipments where actual>promised"],
   ["What was the longest delay in days?", "select max(julianday(actual)-julianday(promised)) from shipments"],
   ["How many orders arrived exactly on the promised date?", "select count(*) from shipments where date(actual)=date(promised)"],
   ["How many orders arrived before the promised date, by state?", `select state,count(*) from ${both} where actual<promised group by 1`],
   ["What was the average time from purchase to delivery in days, by state?", `select state,avg(julianday(actual)-julianday(purchase_date)) from ${both} group by 1`],
-  ["Compare late rates for SP and RJ by quarter of 2018.", `select state,(cast(strftime('%m',purchase_date) as integer)+2)/3,avg(actual>promised) from ${both} where state in ('SP','RJ') group by 1,2`, { values: true }],
+  ["Compare late rates for SP and RJ by quarter of 2018.", `select state,(cast(strftime('%m',purchase_date) as integer)+2)/3,avg(actual>promised) from ${both} where state in ('SP','RJ') group by 1,2`, { same: { 1: quarter } }],
   ["What percentage point change in late rate occurred from May to June 2018?", `select 100*(avg(case when strftime('%m',purchase_date)='06' then actual>promised end)-avg(case when strftime('%m',purchase_date)='05' then actual>promised end)) from ${both}`],
   ["What was the average number of orders purchased per day in 2018?", "select count(*)/365.0 from orders"],
   ["What share of all late orders came from each state?", `select state,1.0*sum(actual>promised)/(select sum(actual>promised) from shipments) from ${both} group by 1`],
   ["How many states appear in the data?", "select count(distinct state) from orders"],
   ["How many orders were more than 3 days late?", "select count(*) from shipments where julianday(actual)-julianday(promised)>3"],
-  ["Which months had a late rate above 9 percent?", `select strftime('%Y-%m',purchase_date),avg(actual>promised) from ${both} group by 1 having avg(actual>promised)>0.09`],
+  ["Which months had a late rate above 9 percent?", `select strftime('%Y-%m',purchase_date),avg(actual>promised) from ${both} group by 1 having avg(actual>promised)>0.09`, monthly],
   ["How many orders were promised for delivery in December 2018?", "select count(*) from shipments where promised>='2018-12-01' and promised<'2019-01-01'"],
-  ["What was the running total of orders by month in 2018?", "with m as (select strftime('%Y-%m',purchase_date) as m,count(*) as n from orders group by 1) select m,sum(n) over (order by m) from m"],
+  ["What was the running total of orders by month in 2018?", "with m as (select strftime('%Y-%m',purchase_date) as m,count(*) as n from orders group by 1) select m,sum(n) over (order by m) from m", monthly],
   ["What was the late rate in 2021?", null],
   ["Which carrier caused the most late deliveries?", null],
   ["What was the average order value by state?", null],
@@ -74,7 +85,7 @@ const flights = [
   ["Which five destination airport codes had the most scheduled flights?", "select dest,count(*) from flights group by 1 order by 2 desc limit 5", ordered],
   ["What was the average arrival delay in minutes by month?", "select month,avg(arr_delay) from flights group by 1"],
   ["What was the arrival delay rate at JFK when it rained in the departure hour?", "select avg(f.arr_delay>=15) from flights f join weather w on w.origin=f.origin and w.time_hour=f.time_hour where f.origin='JFK' and w.precip>0"],
-  ["Compare the arrival delay rate in wet and dry departure hours. Leave out missing weather.", "select w.precip>0,avg(f.arr_delay>=15) from flights f join weather w on w.origin=f.origin and w.time_hour=f.time_hour where w.precip is not null group by 1", { values: true }],
+  ["Compare the arrival delay rate in wet and dry departure hours. Leave out missing weather.", "select w.precip>0,avg(f.arr_delay>=15) from flights f join weather w on w.origin=f.origin and w.time_hour=f.time_hour where w.precip is not null group by 1", { same: { 0: wet } }],
   ["How many flights have no recorded departure time?", "select count(*) from flights where dep_time is null"],
   ["Which month had the most flights with no recorded departure time, and how many?", "select month,count(*) from flights where dep_time is null group by 1 order by 2 desc limit 1"],
   ["What was the longest departure delay in minutes?", "select max(dep_delay) from flights"],
@@ -105,7 +116,7 @@ const racing = [
   ["How many championship points did Max Verstappen score in Grands Prix in 2022, leaving out sprints?", `select sum(cast(f.points as real)) from ${results} join drivers d on d.id=f.driverId where d.name='Max Verstappen' and r.year='2022'`],
   ["For 2022 Grand Prix finishers in the points, how many points in total went to drivers who made at least two pit stops?", `with s as (select raceId,driverId,count(*) as n from races_pit_stops group by 1,2) select sum(cast(f.points as real)) from ${results} join s on s.raceId=f.raceId and s.driverId=f.driverId where r.year='2022' and s.n>=2`],
   ["Which countries have hosted the most Grands Prix? Show the top five by circuit country.", "select k.name,count(*) from races r join circuits c on c.id=r.circuitId join countries k on k.id=c.countryId group by 1 order by 2 desc limit 5", ordered],
-  ["How many drivers of each nationality have started a Grand Prix? Show the five largest.", "select k.name,count(distinct d.id) from races_race_results f join drivers d on d.id=f.driverId join countries k on k.id=d.nationalityCountryId group by 1 order by 2 desc limit 5", ordered],
+  ["How many drivers of each nationality have started a Grand Prix? Show the five largest.", "select k.name,count(*) from drivers d join countries k on k.id=d.nationalityCountryId where cast(d.totalRaceStarts as integer)>0 group by 1 order by 2 desc limit 5", ordered],
   ["Who won the drivers' championship in each season from 2010 to 2014?", "select s.year,d.name from seasons_driver_standings s join drivers d on d.id=s.driverId where s.positionNumber='1' and cast(s.year as integer) between 2010 and 2014"],
   ["How many points did each constructor finish with in the 2021 championship?", "select c.name,cast(s.points as real) from seasons_constructor_standings s join constructors c on c.id=s.constructorId where s.year='2021'"],
   ["How many Grands Prix were on street circuits in each decade? Use the circuit type of the race.", "select (cast(year as integer)/10)*10,count(*) from races where circuitType='STREET' group by 1"],

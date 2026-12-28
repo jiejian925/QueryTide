@@ -17,7 +17,7 @@ for name,count in dict(delivery=2,flights=5,racing=47,commerce=8).items():
             for ref in [left,right]:
                 table,column=ref.split('.')
                 assert column in tables[table],ref
-    for table,sets in model['keys'].items():
+    for table,sets in model.get('keys',{}).items():
         assert sets and all(k and set(k)<=set(tables[table]) for k in sets),table
     db=sqlite3.connect(':memory:')
     for t,cols in tables.items():
@@ -41,5 +41,5 @@ for name,count in dict(delivery=2,flights=5,racing=47,commerce=8).items():
         assert result==case['expected'],(case['question'],result)
         print(name,case['question'],result)
     release['models'][name]={'yaml':y,'skills':skills,'tables':tables,'coverage':model['coverage'],
-                              'keys':model['keys'],'metrics':model['metrics']}
+                              **({'keys':model['keys']} if 'keys' in model else {}),'metrics':model['metrics']}
 Path('release.json').write_text(json.dumps(release))

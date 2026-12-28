@@ -96,18 +96,42 @@ function reach(scope, rows, columns = [], matched = true) {
         more = true;
       }
   }
-  return { fixed, whole: scope.rels.every((r) => done.has(r.id)) };
+  return { fixed, done, whole: scope.rels.every((r) => done.has(r.id) || scope.absent?.has(r.id)) };
 }
 const safeFrom = (scope, id, matched = true) => (scope.safe[id + ":" + matched] ??= reach(scope, [id], [], matched).whole);
 /** Tables with exactly one output row for each of their rows. */
-const grainOf = (scope) => scope.rels.filter((r) => safeFrom(scope, r.id, false));
+const grainOf = (scope) => scope.rels.filter((r) => !scope.absent.has(r.id) && safeFrom(scope, r.id, false));
 /** Undefined when the value is counted once. Otherwise the table whose rows repeat. */
 function repeated(scope, value) {
   for (const cols of terms(value)) {
     const bad = cols.find((c) => scope.byId.get(c.r)?.taint?.has(c.c));
     if (bad) return bad;
-    if (cols.length && !cols.some((c) => safeFrom(scope, c.r))) return cols[0];
+    if (cols.length && !cols.some((c) => once(scope, c))) return cols[0];
   }
+}
+const once = (scope, c) => safeFrom(scope, c.r) && !scope.byId.get(c.r)?.spread?.has(c.c);
+/**
+ * Whether a value belongs to the joined row itself, such as the days between an order and its receipt.
+ * Its average is meaningful even though one part of it repeats.
+ */
+function perRow(scope, value) {
+  const cols = terms(value).flat(), rels = [...new Set(cols.map((c) => c.r))];
+  if (cols.some((c) => scope.byId.get(c.r)?.taint?.has(c.c)) || !grainOf(scope).length) return false;
+  if (cols.some((c) => once(scope, c))) return true;
+  // Two tables that do not determine each other, such as a race and a driver.
+  return rels.length > 1 && !rels.some((r) => rels.every((x) => reach(scope, [r]).done.has(x)));
+}
+/** Dates are compared, never added up. */
+const isDate = (e) =>
+  e.k === "fn" ? ["julianday", "unixepoch"].includes(e.n)
+    : e.k === "lit" || (e.k === "bin" && ["+", "-", "*", "/"].includes(e.op) && isDate(e.l) && isDate(e.r));
+const singular = (w) => w.replace(/ies$/, "y").replace(/s$/, "");
+/** The thing a measure name says it counts: urgent_order_count and number_of_orders both give order. */
+function counted(name) {
+  const words = name.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  const end = words.findIndex((w, i) => i && ["per", "by", "in", "with", "for", "from"].includes(w));
+  const kept = (end < 0 ? words : words.slice(0, end)).filter((w) => !["number", "num", "no", "n", "of", "count", "cnt", "total", "distinct"].includes(w));
+  return kept.length ? singular(kept.at(-1)) : "";
 }
 
 class Checker {
@@ -151,6 +175,8 @@ class Checker {
         out: new Map([...x.out].map(([k, v]) => [map.get(k), v])),
         cols: x.cols && new Set(names),
         keys: x.keys?.map((k) => k.map((c) => map.get(c))),
+        taint: x.taint && new Set([...x.taint].map((c) => map.get(c))),
+        spread: x.spread && new Set([...x.spread].map((c) => map.get(c))),
       };
     };
     if (parts.length > 1) {
@@ -158,7 +184,8 @@ class Checker {
       for (const p of parts) {
         const values = [...p.out.values()];
         if (values.length !== cols.length) refuse("Use matching columns in each UNION branch.");
-        if (p.merge) values.forEach((v, i) => repeated(p.scope, v) && taint.add(cols[i]));
+        const own = [...p.out.keys()];
+        values.forEach((v, i) => (p.merge ? repeated(p.scope, v) : p.taint?.has(own[i]) || p.spread?.has(own[i])) && taint.add(cols[i]));
       }
       out = { row: true, name: "a combined result", out: out.out, cols: new Set(cols), taint, keys: q.ops.at(-1) === "all" ? [] : [cols] };
     } else if (q.limit?.v === "1") {
@@ -210,7 +237,7 @@ class Checker {
     }
   }
   core(s, ctes, outer, order) {
-    const scope = { alias: new Map(), rels: [], eqs: [], safe: {}, byId: new Map(), shared: new Set(), ctes, outer };
+    const scope = { alias: new Map(), rels: [], eqs: [], safe: {}, byId: new Map(), shared: new Set(), absent: new Set(), ctes, outer };
     for (const src of s.from) {
       const got = this.source(src, ctes, outer);
       const added = new Set();
@@ -245,11 +272,6 @@ class Checker {
         if (e.k === "bin" && ["=", "is"].includes(e.op)) scope.eqs.push({ l: e.l, r: e.r, only });
       }
     }
-    for (const c of conjuncts(s.where)) {
-      const e = this.resolve(c, scope);
-      walk(e, (x) => isAggregate(x) && refuse("Use HAVING to filter a total."));
-      if (e.k === "bin" && ["=", "is"].includes(e.op)) scope.eqs.push({ l: e.l, r: e.r });
-    }
     const out = new Map(), aliases = new Map();
     const column = (name, value) => {
       let key = name || "column " + (out.size + 1);
@@ -268,6 +290,15 @@ class Checker {
         if (!c.t || c.t === as) for (const [k, v] of cols) if (c.t || !scope.shared.has(as + "." + k)) column(k, v);
     }
     scope.output = aliases;
+    // SQLite lets WHERE use an output name.
+    for (const c of conjuncts(s.where)) {
+      const e = this.resolve(c, scope);
+      walk(e, (x) => isAggregate(x) && refuse("Use HAVING to filter a total."));
+      if (e.k === "bin" && ["=", "is"].includes(e.op)) scope.eqs.push({ l: e.l, r: e.r });
+      // A LEFT JOIN kept only where nothing matched adds no rows.
+      if (e.k === "null" && !e.no && e.e.k === "base" && scope.eqs.some((q) => q.only?.size === 1 && q.only.has(e.e.r) && [q.l, q.r].some((x) => same(x, e.e))))
+        scope.absent.add(e.e.r);
+    }
     const positional = (e) => (e.k === "lit" && /^\d+$/.test(e.v) ? [...out.values()][e.v - 1] || refuse("Check GROUP BY position " + e.v + ".") : this.resolve(e, scope));
     const group = s.group.map(positional);
     const extra = [s.having && this.resolve(s.having, scope), ...order.map((e) => (e.k === "col" && !e.t && aliases.get(e.c)) || positional(e)), ...s.windows.flatMap((w) => [...w.partition, ...w.order]).map((e) => this.resolve(e, scope))].filter(Boolean);
@@ -298,7 +329,15 @@ class Checker {
           if (names.every(Boolean) && identity.every(known.fixed)) keys.push(names);
         }
       if (s.distinct && grouped) keys.push([...out.keys()]);
-      return { ...plain, keys };
+      // An order total listed once per ship mode repeats. MAX or MIN per group is the way to carry it over.
+      const spread = new Set();
+      for (const [name, v] of out) {
+        let total = false;
+        walk(v, (x) => void ((isAggregate(x) || x.over) && (total = true)));
+        const from = total ? [] : [...new Set(terms(v).flat().map((c) => c.r))];
+        if (from.length && !from.some((r) => identity.every(reach(scope, [r]).fixed))) spread.add(name);
+      }
+      return { ...plain, keys, spread };
     }
     if (!scope.rels.length) return { ...plain, keys: [[]] };
     return { merge: true, scope, out };
@@ -307,7 +346,7 @@ class Checker {
     if (!additive.has(fn.n)) return;
     const [value] = fn.args;
     if (fn.distinct) {
-      if (fn.n === "count") return;
+      if (["count", "group_concat", "string_agg"].includes(fn.n)) return;
       refuse("Use a subquery with one row per item before " + fn.n.toUpperCase() + ". DISTINCT drops equal values that belong to different rows.");
     }
     const grain = grainOf(scope);
@@ -316,13 +355,14 @@ class Checker {
       if (!scope.rels.length) return;
       if (!grain.length && !(value && leaves(value).some((c) => safeFrom(scope, c.r))))
         refuse("Check the joins. " + this.names(scope) + " repeat each other's rows, so this count could be too high. Join on every key column, count a key column of the table you mean, or total one table first in a CTE.");
-      const named = name && scope.rels.filter((r) => r.table === name);
+      const noun = name && fn.n !== "avg" && counted(name);
+      const named = noun && scope.rels.filter((r) => r.table && !scope.absent.has(r.id) && singular(r.table) === noun);
       if (named?.length && !named.some((r) => grain.includes(r)))
-        refuse("Check the count called " + name + ". The join repeats each row of " + name + ". Use COUNT(DISTINCT) with its key.");
+        refuse("Check the count called " + name + ". The join repeats each row of " + named[0].table + ". Use COUNT(DISTINCT) with its key, inside CASE for a condition, or name what one joined row is.");
       return;
     }
     const bad = repeated(scope, value);
-    if (!bad) return;
+    if (!bad || ((fn.n === "avg" || isDate(value)) && perRow(scope, value))) return;
     const table = this.describe(scope, bad.r);
     refuse(
       "Check the joins. A row of " + table + " can repeat, so " + fn.n.toUpperCase() + " of " + bad.c + " would count it more than once. Join on every key column, " +
@@ -335,13 +375,18 @@ class Checker {
   }
 }
 
-/** One spelling for formulas that mean the same thing. */
-function canonical(e, scope) {
-  const go = (x) => canonical(x, scope);
+const types = { float: "real", double: "real", "double precision": "real", int: "integer" };
+/** Rounding a finished measure for display to two or more decimals does not change its formula. */
+const shown = (e) => (e?.k === "fn" && e.n === "round" && e.args[1]?.k === "lit" && Number(e.args[1].v) >= 2 ? e.args[0] : e);
+/** One spelling for formulas that mean the same thing. `total` is set inside an aggregate. */
+function canonical(e, scope, total = false) {
+  const go = (x) => canonical(x, scope, total || (e.k === "fn" && !e.over && isAggregate(e)));
   switch (e?.k) {
     case "base": {
       const rel = scope.byId.get(e.r);
       if (rel.table) return rel.table + "." + e.c;
+      // Grouping or DISTINCT may have dropped or changed rows before this total.
+      if (total) return "?" + e.r + "." + e.c;
       const from = rel.out?.get(e.c);
       return from && rel.within ? canonical(from, rel.within) : "?" + e.r + "." + e.c;
     }
@@ -352,13 +397,12 @@ function canonical(e, scope) {
       return "(" + l + e.op + r + ")";
     }
     case "un": return "(" + e.op + go(e.e) + ")";
-    case "cast": return "cast(" + go(e.e) + ")";
+    case "cast": return "cast(" + go(e.e) + " as " + (types[e.to] || e.to) + ")";
     case "lit": return e.v;
     case "null": return "(" + go(e.e) + (e.no ? " not" : "") + " null)";
     case "between": return "(" + go(e.e) + (e.no ? " not" : "") + " between " + go(e.lo) + " " + go(e.hi) + ")";
     case "case": return "case(" + [e.base ? go(e.base) : "", ...e.whens.flat().map(go), e.other ? go(e.other) : "null"].join(",") + ")";
     case "fn":
-      if (e.n === "round") return go(e.args[0]);
       if (e.over) return "window";
       if (e.n === "count" && !e.distinct && !e.filter) {
         const x = e.args[0], rel = x?.k === "base" && scope.byId.get(x.r);
@@ -383,7 +427,7 @@ export function formulas(model) {
   for (const [name, m] of Object.entries(model.metrics || {}))
     if (m?.sql)
       for (const sql of [m.sql, ...(m.same_as || [])])
-        found.set(canonical(checker.resolve(expression(sql), scope), scope), name);
+        found.set(canonical(shown(checker.resolve(expression(sql), scope)), scope), name);
   return found;
 }
 function reviewed(model, result, measures) {
@@ -398,7 +442,7 @@ function reviewed(model, result, measures) {
       value = rel.out.get(value.c);
       scope = rel.within;
     }
-    const name = value && scope && known.get(canonical(value, scope));
+    const name = value && scope && known.get(canonical(shown(value), scope));
     if (name) found[key] = name;
   }
   return found;

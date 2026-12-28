@@ -62,5 +62,7 @@ async function plan(r, env) {
       data.correction={issue:/^(D1_ERROR:|Check |Use |Only |Missing |The query)/.test(message)?message.slice(0,420):"Check SQLite syntax, field names and JSON.",previous:decision?.queries};
     }
   }
-  return json({detail:issue+" Try a shorter date range or rephrase the calculation.",quota:q},422);
+  const detail=/^Check the (joins|count)/.test(issue)?"The generated SQL could have counted some rows more than once, so it was not run. Ask for one total at a time, or name what to count.":
+    issue+" Try a shorter date range or rephrase the calculation.";
+  return json({detail,quota:q},422);
 }

@@ -10,4 +10,4 @@ TOK_API_KEY=... node accuracy/run.mjs ai 3 100  # each question three times, spe
 
 The same run is available on GitHub under **Actions → AI accuracy** once the repository has a `TOK_API_KEY` secret. Start with 20 questions.
 
-The report separates wrong answers from declined questions and errors. A result is correct when its rows match the accepted answer. Column names, column order and extra columns are ignored. Decimals may differ by 0.01 percent, or by 0.00005 for small fractions. No accuracy score has been recorded with these questions yet.
+The report separates wrong answers from declined questions and errors. A result is correct when its rows match the accepted answer. Column names, column order and extra columns are ignored. Decimals may differ by 0.01 percent, or by 0.00005 for small fractions. A right value rounded to at least two decimals, or a share given in percent, also counts. No accuracy score has been recorded with these questions yet.
