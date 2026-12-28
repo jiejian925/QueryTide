@@ -4,6 +4,7 @@
  * Build the databases first with build_browser.py and commerce.py.
  */
 import { DatabaseSync } from "node:sqlite";
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { questions } from "./questions.mjs";
 import { correct } from "./score.mjs";
@@ -13,8 +14,22 @@ import { inspect } from "../web/guard.mjs";
 const [mode = "check", repeats = "1", limit = "100"] = process.argv.slice(2);
 const models = JSON.parse(readFileSync("hosted/_models.json")).models;
 const open = {};
-const database = (name) =>
-  (open[name] ??= new DatabaseSync(name === "commerce" ? ".querytide/commerce/commerce.sqlite" : ".querytide/replicas/" + name + ".sqlite", { readOnly: true }));
+const file = (name) => (name === "commerce" ? ".querytide/commerce/commerce.sqlite" : ".querytide/replicas/" + name + ".sqlite");
+const database = (name) => (open[name] ??= new DatabaseSync(file(name), { readOnly: true }));
+const reader = `const { file, sql, args, whole } = JSON.parse(process.argv[1]);
+const { DatabaseSync } = require("node:sqlite");
+const bound = args.map((x) => (whole && x === (x | 0) ? BigInt(x) : x));
+process.stdout.write(JSON.stringify(new DatabaseSync(file, { readOnly: true }).prepare(sql).all(...bound)));`;
+/**
+ * Run AI SQL in its own process, stopped after 30 seconds as on the hosted database, so a slow query cannot delay other questions.
+ * The browser engine binds whole numbers as integers. Node binds every number as a decimal, which never equals text such as '2019'.
+ */
+const query = (name, sql, args) =>
+  new Promise((done, bad) =>
+    execFile(process.execPath, ["--no-warnings", "-e", reader, JSON.stringify({ file: file(name), sql, args, whole: name !== "commerce" })],
+      { timeout: 30000, killSignal: "SIGKILL", maxBuffer: 1e8 },
+      (e, out, err) => (e ? bad(Error(e.killed ? "Query timed out after 30 seconds" : err.match(/Error: (.*)/)?.[1] || "Query failed")) : done(JSON.parse(out)))),
+  );
 const available = (q) => q.dataset !== "commerce" || existsSync(".querytide/commerce/commerce.sqlite");
 const answers = (q) => q.accepted.map((sql) => database(q.dataset).prepare(sql).all().map(Object.values));
 
@@ -43,7 +58,7 @@ async function ask(q) {
     ADMIN_EMAIL: admin,
     TOK_API_KEY: process.env.TOK_API_KEY,
     BUCKET: { get: async () => null },
-    DB: { prepare: (sql) => ({ bind: (...args) => ({ all: async () => ({ results: database("commerce").prepare(sql).all(...args) }) }) }) },
+    DB: { prepare: (sql) => ({ bind: (...args) => ({ all: async () => ({ results: await query("commerce", sql, args) }) }) }) },
   };
   const start = performance.now();
   const response = await worker.fetch(
@@ -60,14 +75,16 @@ async function ask(q) {
   if (body.decision.action === "clarify") return { ...out, outcome: q.accepted ? "declined" : "correct", detail: body.decision.message };
   const queries = body.decision.queries;
   out.sql = queries.map((x) => x.sql);
+  out.parameters = queries.map((x) => x.parameters);
   out.reviewed = queries.every((x) => x.measures.length && x.measures.every((m) => x.reviewed[m]));
   if (!q.accepted) return { ...out, outcome: "wrong", detail: "Answered a question the data cannot support" };
   const accepted = answers(q);
-  const hit = queries.some((x) => {
+  let hit = false;
+  for (const x of queries) {
     const s = statement(models[q.dataset], x);
-    const rows = database(q.dataset).prepare(s.sql).all(...s.args).map(Object.values);
-    return accepted.some((a) => correct(rows, a, q));
-  });
+    const rows = (await query(q.dataset, s.sql, s.args)).map(Object.values);
+    hit ||= accepted.some((a) => correct(rows, a, q));
+  }
   return { ...out, outcome: hit ? "correct" : "wrong" };
 }
 // Take the same number from each dataset when only some questions run.
