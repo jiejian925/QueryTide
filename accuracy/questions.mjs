@@ -84,7 +84,7 @@ const delivery = [
   ["How many customers complained about a late order?", null],
 ];
 const flights = [
-  ["How many flights were scheduled from each origin airport in 2013?", "select origin,count(*) from flights group by 1"],
+  ["How many flights were scheduled from each origin airport in 2013?", ["select origin,count(*) from flights group by 1", "select a.name,count(*) from flights f join airports a on a.faa=f.origin group by 1"]],
   ["What share of flights arrived at least 15 minutes late?", "select avg(arr_delay>=15) from flights"],
   ["What was the arrival delay rate by airline? Use the airline name.", "select a.name,avg(arr_delay>=15) from flights f join airlines a on a.carrier=f.carrier group by 1"],
   ["Which five destination airport codes had the most scheduled flights?", "select dest,count(*) from flights group by 1 order by 2 desc limit 5", ordered],
@@ -101,7 +101,7 @@ const flights = [
   ["Which scheduled departure hour had the highest arrival delay rate, among hours with at least 1,000 recorded arrivals?", "select hour,avg(arr_delay>=15) from flights group by 1 having count(arr_delay)>=1000 order by 2 desc limit 1"],
   ["What was the average temperature at each origin airport in July?", "select origin,avg(temp) from weather where month=7 group by 1"],
   ["What fraction of flights at each origin departed at least 15 minutes late?", "select origin,avg(dep_delay>=15) from flights group by 1"],
-  ["How many flights left on Christmas Day, by origin? Count scheduled flights.", "select origin,count(*) from flights where month=12 and day=25 group by 1"],
+  ["How many flights left on Christmas Day, by origin? Count scheduled flights.", ["select origin,count(*) from flights where month=12 and day=25 group by 1", "select a.name,count(*) from flights f join airports a on a.faa=f.origin where f.month=12 and f.day=25 group by 1"]],
   ["How many destination airports were served from LGA?", "select count(distinct dest) from flights where origin='LGA'"],
   ["Which airline had the most flights in each origin airport? Use airline names and show the count.", "with x as (select f.origin as o,a.name as n,count(*) as c from flights f join airlines a on a.carrier=f.carrier group by 1,2), k as (select o,n,c,rank() over (partition by o order by c desc) as p from x) select o,n,c from k where p=1"],
   ["What was the change in average arrival delay from June to July, in minutes?", "select avg(case when month=7 then arr_delay end)-avg(case when month=6 then arr_delay end) from flights"],
@@ -114,7 +114,7 @@ const results = "races_race_results f join races r on r.id=f.raceId";
 const racing = [
   ["How many Grands Prix were held in each season from 2015 to 2019?", "select year,count(*) from races where cast(year as integer) between 2015 and 2019 group by 1"],
   ["Which ten drivers have the most Grand Prix wins? Leave out sprints.", "select d.name,count(*) from races_race_results f join drivers d on d.id=f.driverId where cast(f.positionNumber as integer)=1 group by d.id,d.name order by 2 desc limit 10", ordered],
-  ["How many wins did each constructor take in 2020?", `select c.name,count(*) from ${results} join constructors c on c.id=f.constructorId where r.year='2020' and f.positionNumber='1' group by 1`],
+  ["How many wins did each constructor take in 2020?", [`select c.name,count(*) from ${results} join constructors c on c.id=f.constructorId where r.year='2020' and f.positionNumber='1' group by 1`, `select c.name,sum(coalesce(f.positionNumber,'')='1') from ${results} join constructors c on c.id=f.constructorId where r.year='2020' group by 1`]],
   ["In which seasons did Guanyu Zhou race?", `select distinct r.year from ${results} join drivers d on d.id=f.driverId where d.name='Guanyu Zhou'`],
   ["How many podiums did Lewis Hamilton take in 2019?", `select count(*) from ${results} join drivers d on d.id=f.driverId where d.name='Lewis Hamilton' and r.year='2019' and cast(f.positionNumber as integer) between 1 and 3`],
   ["How many pit stops were made in total in 2022 Grands Prix?", "select count(*) from races_pit_stops where year='2022'"],
@@ -132,7 +132,7 @@ const racing = [
   ["What was the average number of pit stops per driver and race in 2021, among drivers with at least one stop?", "select avg(n) from (select count(*) as n from races_pit_stops where year='2021' group by raceId,driverId) t"],
   ["Which circuit has hosted the most Grands Prix, and how many?", "select c.name,count(*) from races r join circuits c on c.id=r.circuitId group by c.id,c.name order by 2 desc limit 1"],
   ["What share of 2023 Grand Prix results ended without a classified position?", "select avg(positionNumber is null) from races_race_results where year='2023'"],
-  ["How many sprint races did each driver win in 2022?", "select d.name,count(*) from races_sprint_race_results s join drivers d on d.id=s.driverId where s.year='2022' and s.positionNumber='1' group by 1"],
+  ["How many sprint races did each driver win in 2022?", ["select d.name,count(*) from races_sprint_race_results s join drivers d on d.id=s.driverId where s.year='2022' and s.positionNumber='1' group by 1", "select d.name,sum(coalesce(s.positionNumber,'')='1') from races_sprint_race_results s join drivers d on d.id=s.driverId where s.year='2022' group by 1"]],
   ["Who won the 1949 season?", null],
   ["What was the average television audience per Grand Prix?", null],
   ["Which driver earned the highest salary in 2021?", null],
