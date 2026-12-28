@@ -167,11 +167,17 @@ const isDate = (e) =>
 const singular = (w) => w.replace(/ies$/, "y").replace(/s$/, "");
 // Words that name one joined row rather than the table it came from: order_lines counts lines.
 const rowWords = new Set(["line", "item", "row", "record", "detail", "entry", "pair", "combination", "result", "delivery"]);
-/** The things a measure name says it counts: urgent_orders, order_volume and ordercount all give order. */
+/**
+ * The things a measure name says it counts. urgent_orders, orders_placed, order_volume and ordercount give order.
+ * A singular word before another noun only describes it: driver_wins counts wins.
+ */
 function counted(name) {
   const words = name.toLowerCase().split(/[^a-z]+/).filter(Boolean);
   const end = words.findIndex((w, i) => i && ["per", "by", "in", "with", "for", "from"].includes(w));
-  return (end < 0 ? words : words.slice(0, end)).map((w) => singular(w.replace(/^(num|total)(?=.{3})|(?<=.{3})(count|total|cnt)$/g, "")));
+  const kept = (end < 0 ? words : words.slice(0, end))
+    .map((w) => w.replace(/(?<=.{3})(count|total|cnt)$/, ""))
+    .filter((w) => !["count", "cnt", "total", "number", "num", "volume", "distinct"].includes(w));
+  return kept.filter((w, i) => i === kept.length - 1 || singular(w) !== w).map(singular);
 }
 
 class Checker {
@@ -420,7 +426,7 @@ class Checker {
       const ownRow = words.some((w) => rowWords.has(w) || grain.some((r) => r.table && singular(r.table) === w));
       const named = !ownRow && scope.rels.filter((r) => r.table && !scope.absent.has(r.id) && words.includes(singular(r.table)));
       if (named?.length && !named.some((r) => grain.includes(r)))
-        refuse("Check the count called " + name + ". The join repeats each row of " + named[0].table + ". Use COUNT(DISTINCT) with its key, inside CASE for a condition, or name what one joined row is.");
+        refuse("Check the count called " + name + ". The join repeats each row of " + named[0].table + ". If one joined row is what you count, rename the measure to say so, such as deliveries or results. To count " + named[0].table + ", use COUNT(DISTINCT) with its key.");
       return;
     }
     const bad = repeated(scope, value);

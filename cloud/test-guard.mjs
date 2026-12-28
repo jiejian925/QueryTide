@@ -79,6 +79,13 @@ const cases=[
 [0,"commerce",`select count(*) as orderCount from orders join lineitem on l_orderkey=o_orderkey`,["orderCount"]],
 [0,"commerce",`select count(*) as total_orders from orders join lineitem on l_orderkey=o_orderkey`,["total_orders"]],
 [1,"commerce",`select count(*) as lines_per_order,count(*) as urgent_order_items from orders join lineitem on l_orderkey=o_orderkey`,["lines_per_order"]],
+[1,"racing",`select d.name,count(*) as driver_wins from races_race_results f join drivers d on d.id=f.driverId join races r on r.id=f.raceId join constructors c on c.id=f.constructorId where cast(f.positionNumber as integer)=1 group by d.id,d.name`,["driver_wins"]],
+[1,"racing",`select d.name,count(*) as race_wins from races_race_results f join drivers d on d.id=f.driverId join races r on r.id=f.raceId join constructors c on c.id=f.constructorId where cast(f.positionNumber as integer)=1 group by d.id,d.name`,["race_wins"]],
+[1,"racing",`select d.name,count(*) as race_starts from races_race_results f join drivers d on d.id=f.driverId join races r on r.id=f.raceId join constructors c on c.id=f.constructorId where cast(f.positionNumber as integer)=1 group by d.id,d.name`,["race_starts"]],
+[1,"racing",`select d.name,count(*) as constructor_podiums from races_race_results f join drivers d on d.id=f.driverId join races r on r.id=f.raceId join constructors c on c.id=f.constructorId where cast(f.positionNumber as integer)=1 group by d.id,d.name`,["constructor_podiums"]],
+[1,"commerce",`select s_name,count(*) as supplier_shipments from lineitem join supplier on s_suppkey=l_suppkey join nation on n_nationkey=s_nationkey group by s_name`,["supplier_shipments"]],
+[1,"commerce",`select s_name,count(*) as nation_shipments from lineitem join supplier on s_suppkey=l_suppkey join nation on n_nationkey=s_nationkey group by s_name`,["nation_shipments"]],
+[1,"flights",`select a.name,sum(f.arr_delay>=15) as airline_delays,1.0*sum(f.arr_delay>=15)/count(*) as airline_delay_rate from flights f join airlines a on a.carrier=f.carrier group by a.name`,["airline_delays","airline_delay_rate"]],
 ];
 for(const [runs,db,sql,measures] of cases){
   if(!runs)assert.throws(()=>inspect(models[db],sql,measures),/^Error: (Check|Use) /,sql);
