@@ -10,7 +10,7 @@ export function statement(model,q) {
   const tables=new Set(Object.keys(model.tables).map(k=>k.toLowerCase()));
   for(const m of clean.matchAll(/(?:\bwith\s+|,\s*)(\w+)\s+as\s*\(/gi)) tables.add(m[1].toLowerCase());
   if(!/\bfrom\b/i.test(clean)) throw Error("The query must use data.");
-  for(const m of clean.matchAll(/\b(?:from|join)\s+([^\s,(]+)/gi)){
+  for(const m of clean.matchAll(/\b(?:from|join)\s+([^\s,()]+)/gi)){
     if(!tables.has(m[1].toLowerCase())) throw Error("Use only tables in the selected model.");
   }
   const args=q.parameters??[];

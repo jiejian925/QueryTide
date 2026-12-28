@@ -74,7 +74,15 @@ relationships:
 - flights.dest = airports.faa
 - flights.tailnum = planes.tailnum
 - flights.origin = weather.origin AND flights.time_hour = weather.time_hour
+keys:
+  airlines: [[carrier], [name]]
+  airports: [[faa]]
+  flights: [[rownames], [year, month, day, carrier, flight, origin]]
+  planes: [[tailnum]]
+  weather: [[rownames], [origin, time_hour]]
 metrics:
-  delay_rate: Fraction of non-null arr_delay values at least 15 minutes
+  delay_rate:
+    description: Fraction of non-null arr_delay values at least 15 minutes.
+    sql: avg(flights.arr_delay >= 15)
   distance: Miles
   wet: precip greater than zero. Missing is unknown.

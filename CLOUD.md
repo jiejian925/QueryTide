@@ -14,7 +14,7 @@ A visitor IP has **10 live requests per six hours**, shared across all datasets,
 
 ## Administrator
 
-The owner identity is checked server-side using Sites authentication. Only the configured administrator can save changes or see unreleased branches. Published definitions and previews are available to viewers. Workspace revisions are stored as conditional snapshots in R2. The GitLab connection uses a separate project token in browser memory and creates real Git commits on feature branches. It never uses the AI key. See [Model Studio](STUDIO.md) for review and release steps.
+The owner identity is checked server-side using Sites authentication. Only the configured administrator can save changes or see unreleased branches. Published definitions and previews are available to viewers. Workspace revisions are stored as conditional snapshots in R2. The GitLab connection uses a separate project token, stored encrypted on the server, and creates real Git commits on feature branches. It never uses the AI key. See [Model Studio](STUDIO.md) for review and release steps.
 
 ## Maintainer build
 
@@ -39,6 +39,6 @@ The browser replicas contain separate order and shipment tables, all five flight
 
 ### Model releases
 
-The GitLab repository uses querytide/<dataset>/schema.yml and skills.md. The mirrored source directory here is models/. Checks.json files are only for tests. GitLab checks the original Studio definitions and the new schema contracts. The protected main pipeline offers a manual release job signed by a GitLab OIDC identity scoped to project 90796439 and the production audience. The Worker verifies the revision, pipeline order and table contract. Schema changes require a corresponding data deployment. The currently deployed bundle was pinned directly from the verified feature branch. The signed main release requires a merge and has not been exercised on production.
+The GitLab repository uses querytide/<dataset>/schema.yml and skills.md. The mirrored source directory here is models/. Checks.json files are only for tests. Copy `ci/contracts.py` and `models/` to the GitLab repository together, because the release now carries unique keys and metric formulas. Older files keep working with the keys shipped in the site build. GitLab checks the original Studio definitions and the new schema contracts. The protected main pipeline offers a manual release job signed by a GitLab OIDC identity scoped to project 90796439 and the production audience. The Worker verifies the revision, pipeline order and table contract. Schema changes require a corresponding data deployment. The currently deployed bundle was pinned directly from the verified feature branch. The signed main release requires a merge and has not been exercised on production.
 
 The original Model Studio controls manual dashboard metrics. Its saved definitions do not replace the GitLab AI context. Submit changes to the AI files through the GitLab branch workflow.

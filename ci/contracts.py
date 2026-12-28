@@ -17,10 +17,19 @@ for name,count in dict(delivery=2,flights=5,racing=47,commerce=8).items():
             for ref in [left,right]:
                 table,column=ref.split('.')
                 assert column in tables[table],ref
+    for table,sets in model['keys'].items():
+        assert sets and all(k and set(k)<=set(tables[table]) for k in sets),table
     db=sqlite3.connect(':memory:')
     for t,cols in tables.items():
         assert all(re.fullmatch(r'[a-zA-Z_]\w*',x) for x in [t,*cols])
         db.execute(f'create table "{t}"('+','.join(f'"{x}"' for x in cols)+')')
+    for metric,m in model['metrics'].items():
+        if isinstance(m,dict):
+            assert m['description'],metric
+            for formula in [m['sql'],*m.get('same_as',[])]:
+                used=[t for t in tables if re.search(rf'\b{t}\.',formula)]
+                assert used,(metric,'write each column as table.column')
+                db.execute(f'select {formula} from '+','.join(used)).fetchall()
     tests=json.loads((folder/'checks.json').read_text())
     for case in tests:
         for table,rows in case['sample'].items():
@@ -31,5 +40,6 @@ for name,count in dict(delivery=2,flights=5,racing=47,commerce=8).items():
         result=[list(r) for r in db.execute(case['reference'])]
         assert result==case['expected'],(case['question'],result)
         print(name,case['question'],result)
-    release['models'][name]={'yaml':y,'skills':skills,'tables':tables,'coverage':model['coverage']}
+    release['models'][name]={'yaml':y,'skills':skills,'tables':tables,'coverage':model['coverage'],
+                              'keys':model['keys'],'metrics':model['metrics']}
 Path('release.json').write_text(json.dumps(release))

@@ -16,6 +16,11 @@ tables:
   - promised
 relationships:
 - orders.order_id = shipments.order_id
+keys:
+  orders: [[order_id]]
+  shipments: [[order_id]]
 metrics:
-  late_rate: Fraction of delivered orders with actual later than promised.
+  late_rate:
+    description: Fraction of delivered orders with actual later than promised.
+    sql: avg(shipments.actual > shipments.promised)
   days_late: julianday(actual) minus julianday(promised)

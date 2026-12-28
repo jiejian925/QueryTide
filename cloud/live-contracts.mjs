@@ -32,3 +32,28 @@ for(const dataset of Object.keys(models)){
   db.close();
 }
 assert.equal(calls,4);
+// A double-counting answer goes back to the AI once with the reason. A second bad answer never runs.
+const trap={sql:"select sum(l_extendedprice*(1-l_discount)-l_quantity*ps_supplycost) as gross_profit from lineitem join partsupp on ps_partkey=l_partkey",fields:[],measures:["gross_profit"],parameters:[]};
+const fixed={...trap,sql:trap.sql+" and ps_suppkey=l_suppkey where l_orderkey<100"};
+let ran=0,replies=[];
+env.DB={prepare:()=>({bind:()=>({all:()=>{ran++;return {results:[{gross_profit:1}]}}})})};
+globalThis.fetch=async(url,opts)=>{
+  const request=JSON.parse(opts.body);
+  replies.push(JSON.parse(request.messages[1].content).correction?.issue);
+  return Response.json({choices:[{message:{content:JSON.stringify({action:"query",queries:[replies.length===2?fixed:trap]})}}]});
+};
+const retried=await (await ask("commerce","What was gross profit?")).json();
+assert.match(replies[1],/A row of lineitem can repeat/);
+assert.equal(ran,1);
+assert.deepEqual(retried.results[0].reviewed,{gross_profit:"gross_profit"});
+replies=["",""];
+const stopped=await ask("commerce","What was gross profit?");
+assert.equal(stopped.status,422);
+assert.equal(ran,1);
+// A release saved before keys existed still uses the checks of this build.
+const old=structuredClone(models);
+for(const m of Object.values(old)){delete m.keys;delete m.metrics}
+env.BUCKET={get:async key=>key==="models/active"?{json:async()=>({revision:"old",models:old}),etag:"1"}:null};
+replies=["",""];
+assert.equal((await ask("commerce","What was gross profit?")).status,422);
+console.log("Double-counting query returned to the AI, then refused");

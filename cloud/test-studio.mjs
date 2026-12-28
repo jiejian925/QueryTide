@@ -24,6 +24,10 @@ for(const [db,files] of Object.entries(bundle.files)){
  assert.deepEqual(data.files,files);
  assert.equal((await call("validate",{db,files})).status,200,db);
  assert.equal((await call("validate",{db,files:{...files,"schema.yml":"broken"}})).status,400);
+ const schema=files["schema.yml"],swap=(a,b)=>{assert(schema.includes(a));return call("validate",{db,files:{...files,"schema.yml":schema.replace(a,b)}})};
+ assert.equal((await swap("keys:\n","keys:\n  missing_table: [[id]]\n")).status,400);
+ assert.equal((await swap("    sql: ","    sql: missing_column + ")).status,400);
+ assert.equal((await call("validate",{db,files:{...files,"schema.yml":schema.replace(/keys:\n(?:  .*\n)+/,"")}})).status,200,"Older files stay valid");
 }
 let head=bundle.revision,green=false;
 globalThis.fetch=async(url,opts)=>{

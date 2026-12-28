@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Sparkles, CodeXml, ChartColumn, Table2, Download } from "lucide-react";
+import { BadgeCheck, Sparkles, CodeXml, ChartColumn, Table2, Download } from "lucide-react";
 import { Plot, labels, fmt } from "./charts";
 const name = (k: string) =>
   Object.hasOwn(labels, k) ? labels[k] : k.replaceAll("_", " ");
@@ -407,6 +407,24 @@ function Sheet({ r, inspect }: any) {
           {r.filters.map((w: any, i: number) => (
             <span key={i}>
               {name(w.field)} {w.op || "="} {String(w.value ?? "")}
+            </span>
+          ))}
+        </div>
+      )}
+      {r.reviewed && r.measures.length > 0 && (
+        <div className="chips">
+          {r.measures.map((k: string) => (
+            <span
+              key={k}
+              style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
+              title={
+                r.reviewed[k]
+                  ? "Calculated with the formula approved in the model. Check the scope for the filters."
+                  : "The AI wrote this formula for your question. Inspect the SQL before relying on it."
+              }
+            >
+              {r.reviewed[k] ? <BadgeCheck size={14} /> : <Sparkles size={14} />}
+              {name(k)} · {r.reviewed[k] ? "reviewed formula" : "AI-written formula"}
             </span>
           ))}
         </div>

@@ -749,6 +749,50 @@ relationships:
 - races.circuitId = circuits.id
 - drivers.nationalityCountryId = countries.id
 - races_pit_stops.raceId = races_race_results.raceId AND races_pit_stops.driverId = races_race_results.driverId
+keys:
+  chassis: [[id]]
+  circuits: [[id], [name]]
+  circuits_layouts: [[id]]
+  constructors: [[id]]
+  continents: [[id], [name]]
+  countries: [[id], [name]]
+  drivers: [[id], [name]]
+  engine_manufacturers: [[id]]
+  engines: [[id]]
+  entrants: [[id]]
+  grands_prix: [[id], [name]]
+  races: [[id]]
+  races_constructor_standings: [[raceId, positionDisplayOrder]]
+  races_driver_of_the_day_results: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  races_driver_standings: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  races_fastest_laps: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  races_free_practice_1_results: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  races_free_practice_2_results: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  races_free_practice_3_results: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  races_free_practice_4_results: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  races_pit_stops: [[raceId, positionDisplayOrder], [raceId, driverId, stop], [raceId, driverId, lap]]
+  races_pre_qualifying_results: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  races_qualifying_1_results: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  races_qualifying_2_results: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  races_qualifying_results: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  races_race_results: [[raceId, positionDisplayOrder]]
+  races_sprint_qualifying_results: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  races_sprint_race_results: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  races_sprint_starting_grid_positions: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  races_starting_grid_positions: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  races_warming_up_results: [[raceId, positionDisplayOrder], [raceId, driverId]]
+  tyre_manufacturers: [[id]]
+  seasons: [[year]]
+  seasons_constructor_standings: [[year, positionDisplayOrder]]
+  seasons_constructors: [[year, constructorId]]
+  seasons_driver_standings: [[year, driverId], [year, positionDisplayOrder]]
+  seasons_drivers: [[year, driverId]]
+  seasons_engine_manufacturers: [[year, engineManufacturerId]]
+  seasons_tyre_manufacturers: [[year, tyreManufacturerId]]
 metrics:
-  podium_rate: Fraction of all result rows with integer positionNumber between 1 and 3.
-  wins: positionNumber numerically equal to 1
+  podium_rate:
+    description: Fraction of all result rows with integer positionNumber between 1 and 3. Unclassified results count as no podium.
+    sql: avg(coalesce(cast(races_race_results.positionNumber as integer) between 1 and 3, 0))
+  wins:
+    description: Results with positionNumber numerically equal to 1.
+    sql: sum(cast(races_race_results.positionNumber as integer) = 1)
