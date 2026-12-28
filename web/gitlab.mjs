@@ -162,13 +162,18 @@ export async function studioAPI(request,env,reference){
         return respond({commit:c.id,merge:mr.iid,branch});
       }catch{return respond({commit:c.id,branch,warning:"Branch pushed. Open a merge request in GitLab."})}
     }
-    safe(action==="refresh","Unsupported operation.");
+    safe(action==="refresh"||action==="promote","Unsupported operation.");
     const pipes=await api("/pipelines?ref=main&sha="+enc(head)+"&source=push&per_page=1");
     const pipe=pipes[0];
     safe(pipe?.sha===head&&pipe.status==="success","Main has no passing pipeline for this exact revision.");
     const jobs=await api("/pipelines/"+pipe.id+"/jobs?per_page=100");
     safe(["schema_contracts","querytide_model"].every(n=>jobs.some(j=>j.name===n&&j.status==="success")),"Required project checks have not passed.");
     safe(pipe.id>=snap.pipeline,"A newer snapshot is already available.");
+    if(action==="promote"){
+      safe(head===body.revision&&head===snap.revision&&pipe.id===snap.pipeline&&body.expected===live.revision,"Main has changed. Refresh and review before promoting.");
+      await publish(env,snap,reference,body.expected);
+      return respond({revision:head});
+    }
     if(head!==snap.revision || pipe.id>snap.pipeline){
       const files={};
       for(const [name,folder] of Object.entries(reference.files)){

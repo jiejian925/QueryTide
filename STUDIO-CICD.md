@@ -10,11 +10,11 @@ STUDIO_KEY is a stable server secret containing 32 random bytes encoded in base6
 
 ## Review and recovery
 
-1. Refresh from GitLab. A pull requires protected main, the exact commit and a successful push pipeline with both required jobs. Without a token, Studio reads the signed snapshot or packaged baseline.
+1. Connected Studio opens with a GitLab refresh. A pull requires protected main, the exact commit and a successful push pipeline with both required jobs. Without a token, Studio reads the signed snapshot or packaged baseline.
 2. Compare the draft with main and production. Copy drafts before leaving or discarding. Validate checks syntax, join keys and physical schema compatibility. SQL fixtures run in GitLab.
 3. Push a fresh querytide/ branch. Review the merge request, including changes to expected answers. Main changes block stale pushes. Reapply edits after refreshing. If the merge request API fails after a successful commit, use the branch link.
 4. With the CI template installed, a passing protected main push runs sync_studio. Run release_models manually in that pipeline to update production AI schemas and instructions across all projects. Jobs use GitLab ID tokens independent of the administrator credential. Restrict changes to main and CI scripts. The server trusts authorized jobs on that branch.
-5. If sync fails, inspect the job and retry. A green pipeline alone does not prove promotion. Verify the release job and production revision. To undo a release, choose a previous revision in Studio and confirm. Four previous releases are retained. This restores AI context only. Git history, data and sandbox state remain unchanged.
+5. If sync fails, inspect the job and retry. Studio can independently pull a validated revision with the connected token. After reviewing the revision, the owner can use Promote verified main to recheck the current commit and CI before publishing it. The optional connectivity job checks anonymous rejection without a token. A green pipeline alone does not prove promotion. Verify the release job and production revision. To undo a release, choose a previous revision in Studio and confirm. Four previous releases are retained. This restores AI context only. Git history, data and sandbox state remain unchanged.
 
 ## CI/CD design review
 

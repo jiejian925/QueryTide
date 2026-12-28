@@ -28,12 +28,14 @@ export function Workbench({db,admin}:{db:string,admin:boolean}){
       if(!response.ok)throw Error(data.detail||"Request failed.");
       if(action==="validate"){N("File structure and join keys passed. GitLab runs the SQL checks after you push.");return}
       if(action==="push"){R(data);N(data.warning||"Merge request created. Review its checks in GitLab.");return}
-      if(action==="restore"){await run("open");return}
+      if(action==="restore"||action==="promote"){await run("open",{skipPull:true});return}
       B(data);
       if(!dirty.length){F(data.files);K(x=>x+1);R(null)}
       else if(data.revision!==base.revision){B({...base,connection:data.connection});N("Main changed. Copy your draft and discard edits before refreshing.");return}
-      if(action==="connect"){N("Connected. Refresh from GitLab in Model Studio.");return}
-      if(action==="refresh")N("Verified protected main at "+short(data.revision)+".");
+      if((action==="open"&&!admin&&!extra.skipPull||action==="connect")&&data.connection&&!dirty.length){
+        await run("refresh");return
+      }
+      if(action==="refresh"&&admin)N("Verified protected main at "+short(data.revision)+".");
       if(action==="disconnect")N("Token removed from QueryTide. Revoke it in GitLab to invalidate it.");
     }catch(e:any){N(e.message)}finally{W("")}
   }
@@ -92,6 +94,7 @@ export function Workbench({db,admin}:{db:string,admin:boolean}){
           {Object.keys(files).sort((a,b)=>Number(b==="schema.yml")-Number(a==="schema.yml")).map(n=><button key={n} className={file===n?"sel":""} onClick={()=>{S(n);V("Edit")}}><FileCode2/>{n}{dirty.includes(n)?" •":""}</button>)}
           <hr/><small>RELEASE HISTORY</small>
           <p>Promote a reviewed main revision with the manual release job in <a href={repo+"/-/pipelines"}>GitLab ↗</a>.</p>
+          {connection&&base.revision!==base.production&&<button className="strong" disabled={!!busy||!!dirty.length} onClick={()=>confirm("Promote all four verified models at "+base.revision+" to production?")&&run("promote",{revision:base.revision,expected:base.production})}>Promote verified main</button>}
           {base.history.map((h:string)=><button key={h} disabled={!!busy||!!dirty.length} onClick={()=>confirm("Restore all production models to "+h+"?")&&run("restore",{target:h,expected:base.production})}>Restore {short(h)}</button>)}
         </div>
         <div className="box"><div className="pair" style={{marginBottom:12}}>
