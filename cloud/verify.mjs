@@ -113,6 +113,13 @@ for (const [k, item] of records)
   if (k.startsWith("answers/")) item.body = item.body.replace(/"at":\d+/, '"at":1');
 assert.equal((await plan({ question: "Show data 0" })).status, 429);
 owner = true;
+// SQL for these datasets first runs in the browser. A saved answer that fails there is asked again once.
+await cloud.ask("delivery", "broken when saved", null, true);
+for (const item of records.values())
+  if (item.body.includes('"at"')) item.body = item.body.replace("from orders group by state", "from missing_table group by state");
+const before = calls;
+assert.equal((await cloud.ask("delivery", "broken when saved", null, true)).results[0].rows.length, 4);
+assert.equal(calls, before + 1);
 assert.equal((await (await fetch("/account")).json()).ending, "ding");
 assert.equal(
   (await cloud.ask("delivery", "late orders", null, true)).results[0].rows.length,

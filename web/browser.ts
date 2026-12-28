@@ -368,7 +368,14 @@ async function ask(
   }
   if (d?.action === "query" && Array.isArray(d.queries)) {
     const start = performance.now();
-    const results = await runBatch(db, d.queries, c.catalog.metrics);
+    let results: any;
+    try {
+      results = await runBatch(db, d.queries, c.catalog.metrics);
+    } catch (e) {
+      // This SQL runs only in the browser, so a saved answer may never have worked.
+      if (!cached) throw e;
+      return ask(db, q, previous, live, custom, true);
+    }
     return {
       id: crypto.randomUUID(),
       dataset: db,

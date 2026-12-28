@@ -71,8 +71,14 @@ async function plan(r, env) {
         for(const [i,query] of compiled.entries()){
           const now=performance.now();
           const faster=route(model,query.sql);
-          if(faster&&await useTotals(env)){query.sql=faster;decision.queries[i].rollup=true}
-          const {results:rows}=await env.DB.prepare(query.sql).bind(...query.args).all();
+          const run=async sql=>(await env.DB.prepare(sql).bind(...query.args).all()).results;
+          let rows;
+          if(faster&&await useTotals(env)){
+            // The totals can be taken away for a reload while this Worker keeps running.
+            try{rows=await run(faster);query.sql=faster;decision.queries[i].rollup=true}
+            catch(e){if(!/no such table: rollup_/i.test(e.message))throw e;totalsReady=false}
+          }
+          rows??=await run(query.sql);
           resultShape(query,rows);
           results.push(finish(query,decision.queries[i],rows,now));
         }

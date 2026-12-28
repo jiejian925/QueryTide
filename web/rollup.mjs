@@ -104,7 +104,8 @@ function move(model, sql, core, ctes, order) {
       if (!e.t && !owner(e.c) && names !== undefined) return only(false);
       const name = full(e).split(".")[1];
       columns.add(name);
-      if (e.t) edits.push([...e.at, name]);
+      // Keep the spelling, because an unnamed column shows it as its title.
+      if (e.t) edits.push([...e.at, sql.slice(...e.at).split(".").pop().trim()]);
       return;
     }
     if (e.k === "fn" && !e.over && aggregates.has(e.n) && !(["min", "max"].includes(e.n) && e.args.length > 1)) {
@@ -117,7 +118,7 @@ function move(model, sql, core, ctes, order) {
       orders ||= !!hit.orders;
       total = true;
       // Decimal ones and zeros make a decimal total, which changes a later division.
-      edits.push([...e.at, hit.to === lateSum && /\d\.|\.\d|\de/i.test(text) ? "(1.0*" + lateSum + ")" : hit.to]);
+      edits.push([...e.at, hit.to === lateSum && /(^|[^\w.])(\d+\.|\.\d|\d+e)/i.test(text) ? "(1.0*" + lateSum + ")" : hit.to]);
       return;
     }
     only(e.k !== "fn" || e.over || scalars.has(e.n));
@@ -138,8 +139,9 @@ function move(model, sql, core, ctes, order) {
   only(total);
   const table = rollups.find((r) => [...columns].every((c) => r.columns.includes(c)) && (!orders || r.orders));
   only(table);
-  // An output name must not hide a different column of the rollup.
-  only(core.cols.every((c) => !c.named || !table.columns.includes(c.as) || (c.e.k === "col" && c.e.c === c.as)));
+  // SQLite reads a name as a column first and an output name second. The two must not mix.
+  const taken = (n) => n.startsWith("rollup_") || table.columns.includes(n) || owner(n);
+  only(core.cols.every((c) => !c.named || !taken(c.as) || (c.e.k === "col" && c.e.c === c.as)));
   edits.push([...core.at, "from " + table.name]);
   return edits;
 }
@@ -152,8 +154,11 @@ export function route(model, sql) {
       ctes.add(c.name);
       seek(c.q, ctes);
     }
+    // The ORDER BY of a UNION can name columns of any branch.
+    const mixed = q.cores.length > 1 && q.order.some((e) => e.k !== "lit" && (e.k !== "col" || e.t));
     q.cores.forEach((core) => {
       for (const s of core.from) if (s.q) seek(s.q, ctes);
+      if (mixed) return;
       try {
         edits.push(...move(model, sql, core, ctes, q.cores.length === 1 ? q.order : []));
       } catch (e) {

@@ -17,6 +17,8 @@ const fast=[
 [`select strftime('%Y-%m',o_orderdate) as month,round(${rev},2) as revenue from ${o} where o_orderdate>=? and o_orderdate<? group by month order by month`,["1994-01-01","1995-01-01"]],
 [`select strftime('%Y',o_orderdate) as year,${rev}/count(distinct l_orderkey) as average_order_value from ${o} group by 1 order by 1`],
 [`select l_shipmode as ship_mode,avg(l_receiptdate>l_commitdate) as late_rate,count(*) as deliveries from lineitem ${received(1997)} group by l_shipmode order by late_rate desc,ship_mode`],
+[`select t2.l_shipmode as mode,100*sum(t2.l_receiptdate>t2.l_commitdate)/count(*) as late_percent from lineitem t2 ${received(1997).replaceAll("l_r","t2.l_r")} group by t2.l_shipmode order by mode`],
+[`SELECT N.N_NAME,COUNT(*) AS B FROM LINEITEM L JOIN ORDERS O ON L.L_ORDERKEY=O.O_ORDERKEY JOIN CUSTOMER C ON C.C_CUSTKEY=O.O_CUSTKEY JOIN NATION N ON N.N_NATIONKEY=C.C_NATIONKEY WHERE L.L_RECEIPTDATE>=? GROUP BY N.N_NAME ORDER BY B DESC LIMIT 3`,["1998-01-01"]],
 [`select n.n_name as country,sum(case when l.l_receiptdate>l.l_commitdate then 1.0 else 0.0 end)/count(*) as late_rate,sum(case when l.l_receiptdate>l.l_commitdate then 1 else 0 end)/count(*) as whole from lineitem l,orders o,customer c,nation n where l.l_orderkey=o.o_orderkey and o.o_custkey=c.c_custkey and c.c_nationkey=n.n_nationkey and l.l_receiptdate between ? and ? group by n.n_name order by country`,["1996-01-01","1996-12-31"]],
 [`select n_name as country,count(l_linenumber) as deliveries from ${g+received(1996)} and r_name in (?,?) group by n_name having count(*)>? order by deliveries desc limit 5`,["ASIA","EUROPE",100]],
 [`with x as (select strftime('%Y',o_orderdate) as yr,r_name as reg,${rev} as amount from ${g} group by yr,reg) select yr,reg,amount,amount/sum(amount) over (partition by yr) as share_rate,lag(amount) over (partition by reg order by yr) as prior from x order by yr,reg`],
@@ -27,6 +29,10 @@ const fast=[
 ];
 // Close to the totals, but the answer would change or a needed column is not stored.
 const slow=[
+`select n_name as a,sum(l_quantity) as l_quantity from ${g} group by n_name order by -l_quantity`,
+`select n_name as rollup_orders,count(*) as b from ${g} group by rollup_orders`,
+`select n_name as a,sum(l_quantity) as rollup_lines from ${g} group by a having rollup_lines>30000`,
+`select n.n_name as a,count(*) as b from ${g.replace("join nation","join nation n")} group by n.n_name union all select 'ALL' as a,count(*) as b from lineitem order by n.n_name`,
 `select c_mktsegment,${rev} as revenue from ${g} group by 1`,
 `select sum(round(l_extendedprice*(1-l_discount),2)) as revenue from lineitem`,
 `select sum(l_extendedprice) as list_price from lineitem`,
