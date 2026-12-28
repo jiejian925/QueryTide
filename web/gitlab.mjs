@@ -1,0 +1,193 @@
+import {parse} from "yaml";
+import {createRemoteJWKSet,jwtVerify} from "jose";
+const project="90796439", enc=encodeURIComponent;
+const host="https://gitlab.com/api/v4", base=host+"/projects/"+project;
+const keys=createRemoteJWKSet(new URL("https://gitlab.com/oauth/discovery/keys"));
+const credential="integration/gitlab", stage="models/stage", production="models/active";
+const decodeText=b=>new TextDecoder().decode(b);
+const encodeText=s=>new TextEncoder().encode(s);
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const safe=(ok,msg)=>{if(!ok)throw new Error(msg)};
+const read=async(env,key)=>{
+  const o=await env.BUCKET.get(key);
+  return {data:o?await o.json():null,etag:o?.etag};
+};
+async function save(env,key,data,etag){
+  const ok=await env.BUCKET.put(key,JSON.stringify(data),{onlyIf:etag?{etagMatches:etag}:{etagDoesNotMatch:"*"}});
+  safe(ok,"Another release arrived. Refresh before retrying.");
+}
+const respond=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"private,no-store"}});
+async function crypt(env,value,encrypt){
+  const key=await crypto.subtle.importKey("raw",bytes(env.STUDIO_KEY),"AES-GCM",false,["encrypt","decrypt"]);
+  const iv=encrypt?crypto.getRandomValues(new Uint8Array(12)):new Uint8Array(value.iv);
+  const params={name:"AES-GCM",iv,additionalData:encodeText("querytide/gitlab/"+project)};
+  if(encrypt)return {iv:Array.from(iv),box:Array.from(new Uint8Array(await crypto.subtle.encrypt(params,key,encodeText(value))))};
+  return decodeText(await crypto.subtle.decrypt(params,key,new Uint8Array(value.box)));
+}
+function client(token){
+  return async (path,payload)=>{
+    const url=path==="/personal_access_tokens/self"?host+path:base+path;
+    const r=await fetch(url,{method:payload?"POST":"GET",redirect:"error",signal:AbortSignal.timeout(15000),
+      headers:{"PRIVATE-TOKEN":token,"Content-Type":"application/json"},body:payload?JSON.stringify(payload):undefined});
+    safe(r.ok,"GitLab returned HTTP "+r.status+". Check membership, scope and token expiry.");
+    return r.json();
+  };
+}
+const clean=text=>typeof text==="string"&&text.length<=65536&&!!text.trim()&&!/glpat-|github_pat_|sk-[a-z0-9]{16}|PRIVATE KEY/i.test(text);
+export function validateFiles(db,files,reference){
+  const names=Object.keys(reference.files[db]);
+  safe(names.length===Object.keys(files).length && names.every(n=>clean(files[n])),"Keep the model files complete and free of credentials.");
+  const load=s=>parse(s,{maxAliasCount:0,schema:"core"});
+   safe(files["schema.yml"].length+files["skills.md"].length<32000,"Keep the model under 32,000 characters.");
+  const model=load(files["schema.yml"]),expected=reference.models[db];
+  safe(model.dataset===db && model.dialect==="sqlite","Dataset or SQL dialect mismatch.");
+  safe(JSON.stringify(model.tables)===JSON.stringify(expected.tables),"Physical columns differ from the deployed database.");
+  safe(JSON.stringify(model.coverage)===JSON.stringify(expected.coverage),"Date coverage differs from the warehouse.");
+  safe(model.grain && Object.keys(model.metrics||{}).length && model.relationships?.length && files["skills.md"].length>50,"Missing grain, relationships, metrics or analysis guidance.");
+  for(const link of model.relationships)for(const pair of link.split(" AND ")){
+    const ends=pair.split(" = ");
+    safe(ends.length===2&&ends.every(x=>{
+      const [t,c,extra]=x.split(".");
+      return !extra && Object.hasOwn(model.tables,t)&&model.tables[t].includes(c)
+    }),"A join key is missing from the physical schema.");
+  }
+  const tests=JSON.parse(files["checks.json"]);
+  safe(Array.isArray(tests)&&tests.length&&tests.every(t=>t.question&&t.reference&&Array.isArray(t.expected)),"Include a reviewed test with expected results.");
+  for(const n of names.filter(n=>n.endsWith(".yml")&&n!=="schema.yml"))load(files[n]);
+  return {...expected,yaml:files["schema.yml"],skills:files["skills.md"]};
+}
+function checked(data,reference){
+  const models={};
+  for(const db of Object.keys(reference.models)){
+    models[db]=validateFiles(db,data.files[db],reference);
+  }
+  return {revision:data.revision,pipeline:Number(data.pipeline),models,files:data.files};
+}
+async function snapshot(env,reference){
+  const {data,etag}=await read(env,stage);
+  return {data:data&&data.pipeline>=reference.pipeline?data:reference,etag};
+}
+async function publish(env,bundle,reference,expected){
+  const {data,etag}=await read(env,production);
+  const live=data||reference;
+  safe(!expected||expected===live.revision,"Production changed. Refresh and review.");
+  const previous=[{revision:live.revision,models:live.models,pipeline:live.pipeline},...(live.previous||[])]
+    .filter(x=>x.revision!==bundle.revision).slice(0,4);
+  await save(env,production,{revision:bundle.revision,pipeline:bundle.pipeline,models:bundle.models,previous},etag);
+}
+export async function pipeline(request,env,reference,sync){
+  let step="payload";
+  try{
+    const data=await request.json();
+    const token=data.identity||request.headers.get("authorization")?.replace(/^Bearer /,"");
+    step=token?"signature":"missing-identity";
+    const {payload:p}=await jwtVerify(token,keys,{issuer:"https://gitlab.com",audience:"https://querytide.vibrantgoldfish3.chatgpt.site",algorithms:["RS256"],maxTokenAge:900});
+    step="claims";
+    safe(String(p.project_id)===project && p.ref_type==="branch" && p.ref==="main" &&
+      String(p.ref_protected)==="true" && p.pipeline_source==="push"&&p.sha&&p.sha===data.revision&&Number.isSafeInteger(+p.pipeline_id),"Identity mismatch");
+    step="validation";
+    // Earlier release artifacts contain only model files. Accept only an exact match to the reviewed snapshot.
+    if(!data.files){
+      safe(data.revision===reference.revision&&JSON.stringify(data.models)===JSON.stringify(reference.models),"Legacy artifact mismatch");
+      data.files=reference.files;
+    }
+    const bundle=checked({...data,pipeline:p.pipeline_id},reference);
+    const current=await snapshot(env,reference);
+    if(bundle.pipeline<current.data.pipeline)return respond({detail:"Superseded revision"},409);
+    step="save";
+    if(sync || bundle.pipeline>current.data.pipeline)await save(env,stage,bundle,current.etag);
+    if(!sync)await publish(env,bundle,reference);
+    return respond({revision:bundle.revision});
+  }catch(e){
+    console.error("Studio CI",step,String(e.code||"rejected").slice(0,60));
+    return respond({detail:"Protected GitLab release required"},403);
+  }
+}
+export async function studioAPI(request,env,reference){
+  try{
+    const body=await request.json();
+    const {action,db}=body;
+    safe(Object.hasOwn(reference.files,db),"Unknown project.");
+    const cred=await read(env,credential);
+    let info=cred.data?.info;
+    const current=await snapshot(env,reference);
+    let snap=current.data;
+    const live=(await read(env,production)).data||reference;
+    const status=()=>respond({revision:snap.revision,pipeline:snap.pipeline,files:snap.files[db],production:live.revision,
+      active:{'schema.yml':live.models[db].yaml,'skills.md':live.models[db].skills},
+      history:(live.previous||[]).map(x=>x.revision),connection:info||null});
+    if(action==="open")return status();
+    if(action==="connect"){
+      safe(typeof body.token==="string"&&body.token.length>=18&&body.token.length<=300,"Provide a GitLab API token.");
+      const api=client(body.token);
+      const [repo,self]=await Promise.all([api(""),api("/personal_access_tokens/self")]);
+      safe(String(repo.id)===project && repo.default_branch==="main" && self.active && self.scopes?.includes("api"),"A valid api scope token with project access is required.");
+      info={name:self.name,expires:self.expires_at};
+      await save(env,credential,{info,...await crypt(env,body.token,true)},cred.etag);
+      return status();
+    }
+    if(action==="disconnect"){
+      if(cred.etag)await save(env,credential,{},cred.etag);
+      info=null;
+      return status();
+    }
+    if(action==="restore"){
+      const prior=live.previous?.find(x=>x.revision===body.target);
+      safe(prior && body.expected===live.revision,"Select a verified prior release.");
+      await publish(env,prior,reference,body.expected);
+      return respond({revision:prior.revision});
+    }
+    if(action==="validate"){
+      validateFiles(db,body.files,reference);
+      return respond({ok:true});
+    }
+    safe(info,"Connect GitLab for on-demand repository access.");
+    const api=client(await crypt(env,cred.data,false));
+    const main=await api("/repository/branches/main");
+    safe(main.protected,"Protect the main branch first.");
+    const head=main.commit.id;
+    if(action==="push"){
+      validateFiles(db,body.files,reference);
+      safe(head===body.revision&&head===snap.revision,"Main has changed. Keep your draft and refresh before committing.");
+      const branch=body.branch;
+      safe(typeof branch==="string"&&/^querytide\/[a-z][a-z0-9_-]{2,56}$/.test(branch),"Use querytide/ followed by a new branch name.");
+      const changes=Object.keys(snap.files[db]).filter(n=>snap.files[db][n]!==body.files[n]);
+      safe(changes.length,"No changes to commit.");
+      const title=String(body.title||"").trim();
+      safe(clean(title)&&title.length<=120,"Enter a short commit title.");
+      const c=await api("/repository/commits",{branch,start_sha:head,commit_message:title,
+        actions:changes.map(n=>({action:"update",file_path:"querytide/"+db+"/"+n,content:body.files[n]}))});
+      try{
+        const mr=await api("/merge_requests",{source_branch:branch,target_branch:"main",title,description:"QueryTide Studio · "+db+" · "+changes.join(", ")});
+        return respond({commit:c.id,merge:mr.iid,branch});
+      }catch{return respond({commit:c.id,branch,warning:"Branch pushed. Open a merge request in GitLab."})}
+    }
+    safe(action==="refresh"||action==="promote","Unsupported operation.");
+    const pipes=await api("/pipelines?ref=main&sha="+enc(head)+"&source=push&per_page=1");
+    const pipe=pipes[0];
+    safe(pipe?.sha===head&&pipe.status==="success","Main has no passing pipeline for this exact revision.");
+    const jobs=await api("/pipelines/"+pipe.id+"/jobs?per_page=100");
+    safe(["schema_contracts","querytide_model"].every(n=>jobs.some(j=>j.name===n&&j.status==="success")),"Required project checks have not passed.");
+    safe(pipe.id>=snap.pipeline,"A newer snapshot is already available.");
+    if(action==="promote"){
+      safe(head===body.revision&&head===snap.revision&&pipe.id===snap.pipeline&&body.expected===live.revision,"Main has changed. Refresh and review before promoting.");
+      await publish(env,snap,reference,body.expected);
+      return respond({revision:head});
+    }
+    if(head!==snap.revision || pipe.id>snap.pipeline){
+      const files={};
+      for(const [name,folder] of Object.entries(reference.files)){
+        files[name]={};
+        await Promise.all(Object.keys(folder).map(async f=>{
+          const file=await api("/repository/files/"+enc("querytide/"+name+"/"+f)+"?ref="+enc(head));
+          files[name][f]=decodeText(bytes(file.content.replace(/\s/g,"")));
+        }));
+      }
+      snap=checked({revision:head,pipeline:pipe.id,files},reference);
+      await save(env,stage,snap,current.etag);
+    }
+    return status();
+  }catch(e){
+    return respond({detail:/^(GitLab returned|Connect GitLab|Another release|Main has|Required project|Use querytide|A valid api|No changes|A join|Physical columns|Date coverage|Dataset or|Include a reviewed|Missing grain|Keep the model|Enter a short|Production changed)/.test(e.message)?e.message:"Request failed. Check the model syntax, connection and revision."},400);
+  }
+}

@@ -346,6 +346,10 @@ async function ask(
       account.quota = { ...body.quota, blocked: body.quota.remaining === 0 };
     check(r.ok, body.detail || "Planner unavailable");
     d = body.decision;
+    if(d?.action==="query" && d.queries){
+      d.revision=body.revision;
+      for(const p of d.queries)p.generated={sql:"SELECT * FROM (\n"+p.sql.trim().replace(/;$/,"")+"\n) AS answer LIMIT 501",args:p.parameters||[],fields:p.fields,measures:p.measures,n:500,lineage:[]};
+    }
     usage = body.usage;
   } else if (!custom) {
     const index = c.examples.findIndex(
@@ -372,7 +376,8 @@ async function ask(
       results,
       total_ms: Math.round(performance.now() - start),
       data_version: c.snapshot.version,
-      plan: { queries: d.queries },
+      plan: { queries: d.queries.map(({generated,...p}:any)=>p) },
+      assumptions:d.assumptions, revision:d.revision,
       sql: results.map((x) => x.sql).join(";\n\n"),
       parameters: results.map((x) => x.parameters),
     };

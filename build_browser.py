@@ -12,6 +12,9 @@ from detail_data import build as build_detail
 
 out = Path("hosted")
 out.mkdir(exist_ok=True)
+from commerce import profile
+profile(out)
+subprocess.run(["bash","cloud/model-build.sh"],check=True)
 (out / "credits.txt").write_text(
     Path("datasets/README.md").read_text()
     + "\n"

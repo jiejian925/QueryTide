@@ -1,0 +1,19 @@
+version: 1
+dataset: delivery
+grain: order_id
+time_column: purchase_date
+dimensions: [state, purchase_month]
+metrics:
+  eligible_orders:
+    op: count
+    description: Delivered orders with both actual and estimated dates.
+  late_orders:
+    op: count_late
+    description: Eligible orders delivered after the estimated calendar date.
+  late_rate:
+    op: ratio
+    description: Share of eligible orders delivered after the promised calendar day.
+    numerator: late_orders
+    denominator: eligible_orders
+    synonyms: [late share, percent late, late delivery rate]
+    format: percent

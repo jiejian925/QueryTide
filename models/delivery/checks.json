@@ -1,0 +1,1 @@
+[{"question":"How many orders arrived late?","sample":{"orders":[{"order_id":1},{"order_id":2}],"shipments":[{"order_id":1,"actual":"2018-09-01","promised":"2018-08-30"},{"order_id":2,"actual":"2018-09-01","promised":"2018-09-01"}]},"reference":"select count(*),sum(actual>promised) from orders join shipments using(order_id)","expected":[[2,1]],"full":[[12000,992]]}]

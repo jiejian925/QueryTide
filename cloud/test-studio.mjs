@@ -1,0 +1,79 @@
+import {generateKeyPair,exportJWK,SignJWT} from "../web/node_modules/jose/dist/webapi/index.js";
+const {privateKey,publicKey}=await generateKeyPair("RS256");
+const jwk=await exportJWK(publicKey);
+const keyServer=globalThis.fetch=async url=>{assert.equal(String(url),"https://gitlab.com/oauth/discovery/keys");return Response.json({keys:[{...jwk,kid:"test"}]})};
+const {default:worker}=await import("../dist/server/index.js");
+import assert from "node:assert/strict";
+import fs from "node:fs";
+const bundle=JSON.parse(fs.readFileSync("hosted/_studio.json"));
+const records=new Map(),token=crypto.randomUUID();
+const env={STUDIO_KEY:btoa(crypto.randomUUID().slice(0,32)),ADMIN_EMAIL:"owner@example.test",BUCKET:{
+ async get(k){const old=records.get(k);return old?{etag:old.tag,json:async()=>JSON.parse(old.raw)}:null},
+ async put(k,raw,{onlyIf:c}){if(c.etagMatches!==records.get(k)?.tag)return null;records.set(k,{raw,tag:crypto.randomUUID()});return true}
+}};
+const origin="https://example.test";
+function call(action,extra={},owner=true,site=origin){
+ return worker.fetch(new Request(origin+"/admin/gitlab",{method:"POST",headers:{Origin:site,"X-QueryTide":"studio",
+ ...(owner?{"oai-authenticated-user-id":"123","oai-authenticated-user-email":env.ADMIN_EMAIL}:{})},body:JSON.stringify({action,db:"commerce",...extra})}),env);
+}
+assert.equal((await call("open",{},false)).status,403);
+assert.equal((await call("connect",{token},true,"https://elsewhere.test")).status,403);
+assert.equal((await worker.fetch(new Request(origin+"/_studio.json"),env)).status,404);
+for(const [db,files] of Object.entries(bundle.files)){
+ const data=await (await call("open",{db})).json();
+ assert.deepEqual(data.files,files);
+ assert.equal((await call("validate",{db,files})).status,200,db);
+ assert.equal((await call("validate",{db,files:{...files,"schema.yml":"broken"}})).status,400);
+}
+let head=bundle.revision,green=false;
+globalThis.fetch=async(url,opts)=>{
+ assert.equal(opts.headers["PRIVATE-TOKEN"],token);
+ assert.equal(new URL(url).origin,"https://gitlab.com");
+ const path=decodeURIComponent(new URL(url).pathname);
+ if(path.endsWith("/self"))return Response.json({name:"studio",active:true,scopes:["api"]});
+ if(path.endsWith("/90796439"))return Response.json({id:90796439,default_branch:"main"});
+ if(path.endsWith("/branches/main"))return Response.json({protected:true,commit:{id:head}});
+ if(path.endsWith("/pipelines"))return Response.json([{sha:head,id:bundle.pipeline+1,status:green?"success":"failed"}]);
+ if(path.endsWith("/jobs"))return Response.json(["schema_contracts","querytide_model"].map(name=>({name,status:"success"})));
+ if(path.includes("/repository/files/")){
+   const [db,f]=path.split("/").slice(-2);
+   return Response.json({content:Buffer.from(bundle.files[db][f]).toString("base64")});
+ }
+ if(path.endsWith("/commits")){
+   const body=JSON.parse(opts.body);assert.equal(body.start_sha,head);
+   assert.equal(body.actions[0].file_path,"querytide/commerce/skills.md");return Response.json({id:"abc"});
+ }
+ if(path.endsWith("/merge_requests"))return Response.json({iid:123});
+ throw Error("Unknown endpoint");
+};
+const result=await call("connect",{token});assert.equal(result.status,200);
+assert(!(await result.text()).includes(token)&&!records.get("integration/gitlab").raw.includes(token));
+const draft={revision:head,files:{...bundle.files.commerce,"skills.md":bundle.files.commerce["skills.md"]+"\nExtra guidance."},title:"Review guidance",branch:"querytide/test"};
+assert.equal((await (await call("push",draft)).json()).merge,123);
+head="a".repeat(40);
+assert.equal((await call("push",draft)).status,400);
+assert.equal((await call("refresh")).status,400);
+green=true;
+const refresh=await (await call("refresh")).json();
+assert.equal(refresh.revision,head);assert.equal(refresh.production,bundle.revision);
+assert.equal((await call("promote",{revision:"stale",expected:bundle.revision})).status,400);
+assert.equal((await call("promote",{revision:head,expected:bundle.revision})).status,200);
+assert.equal((await (await call("open")).json()).production,head);
+assert.equal((await call("disconnect")).status,200);
+assert.equal((await call("refresh")).status,400);
+console.log("Studio passed for four projects, owner isolation, encrypted token, push, stale drafts and CI gates");
+globalThis.fetch=keyServer;
+const revision="b".repeat(40);
+async function signed(mode,ref="main",id=bundle.pipeline+2){
+ const identity=await new SignJWT({ref,ref_type:"branch",ref_protected:"true",project_id:"90796439",sha:revision,pipeline_source:"push",pipeline_id:String(id)})
+ .setProtectedHeader({alg:"RS256",kid:"test"}).setIssuedAt().setExpirationTime("2m").setIssuer("https://gitlab.com").setAudience("https://querytide.vibrantgoldfish3.chatgpt.site").sign(privateKey);
+ return worker.fetch(new Request(origin+"/model-"+mode,{method:"POST",body:JSON.stringify({...bundle,revision,identity})}),env);
+}
+assert.equal((await signed("sync")).status,200);
+assert.equal((await signed("release","feature")).status,403);
+assert.equal((await signed("release","main",bundle.pipeline+1)).status,409);
+assert.equal((await signed("release")).status,200);
+assert.deepEqual((await (await call("open")).json()).history,[head,bundle.revision]);
+assert.equal((await call("restore",{expected:revision,target:bundle.revision})).status,200);
+assert.equal((await (await call("open")).json()).production,bundle.revision);
+console.log("Signed sync, protected release, stale pipeline and rollback passed with test identity");

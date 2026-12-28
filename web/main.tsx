@@ -1,3 +1,5 @@
+import {Workbench} from "./workbench";
+import {Commerce} from "./commerce";
 import { Answer, Results } from "./answer";
 import Studio from "./studio";
 import { useState, useEffect } from "react";
@@ -583,6 +585,7 @@ function App() {
     return () => clearTimeout(timer);
   }, [epoch, cloud?.account.quota?.reset]);
   const navigate = (x: string) => {
+    if(cloud && x==="studio"){location.hash=x;return}
     T(x);
     location.hash = x;
     P("");
@@ -650,6 +653,7 @@ function App() {
                     {names[n]}
                   </option>
                 ))}
+                {cloud && <option value="commerce">Global Commerce</option>}
               </select>
               <ChevronDown />
             </div>
@@ -809,74 +813,12 @@ function App() {
                   </form>
                   <div className="suggest">
                     <div className="kicker">Suggested questions</div>
-                    {cloud && db === "racing" && (
-                      <button
-                        disabled={busy}
-                        onClick={() =>
-                          ask(
-                            "Which Chinese drivers raced in F1, and in which seasons?",
-                            true,
-                            {
-                              action: "query",
-                              queries: [
-                                {
-                                  title: "Entries by season",
-                                  fields: ["season"],
-                                  measures: ["entries", "total_points"],
-                                  where: [
-                                    {
-                                      field: "driver_origin",
-                                      op: "=",
-                                      value: "china",
-                                    },
-                                  ],
-                                  chart: "bar",
-                                },
-                                {
-                                  title: "Drivers",
-                                  fields: ["driver"],
-                                  measures: ["entries", "best_finish"],
-                                  where: [
-                                    {
-                                      field: "driver_origin",
-                                      op: "=",
-                                      value: "china",
-                                    },
-                                  ],
-                                },
-                                {
-                                  title: "Race records",
-                                  fields: [
-                                    "day",
-                                    "driver",
-                                    "grand_prix",
-                                    "constructor",
-                                    "finish",
-                                    "points",
-                                  ],
-                                  where: [
-                                    {
-                                      field: "driver_origin",
-                                      op: "=",
-                                      value: "china",
-                                    },
-                                  ],
-                                },
-                              ],
-                            },
-                          )
-                        }
-                      >
-                        Which Chinese drivers raced in F1, and in which seasons?
-                        <ArrowUpRight />
-                      </button>
-                    )}
                     {c &&
                       choices.map((i) => (
                         <button
                           key={i}
                           disabled={busy}
-                          onClick={() => ask(c.examples[i], !!cloud)}
+                          onClick={() => live ? Q(c.examples[i]) : ask(c.examples[i],true)}
                         >
                           {c.examples[i]}
                           <ArrowUpRight />
@@ -962,7 +904,7 @@ function App() {
                   className="option"
                   key={i}
                   onClick={() =>
-                    ask(
+                    live ? (P(""),Q(x)) : ask(
                       x,
                       !!cloud && x !== "Just SP, same months.",
                       cloud && x === "Just SP, same months." && p
@@ -1014,7 +956,7 @@ function App() {
                 </p>
                 {c.admin ? (
                   <p>
-                    Administrator ·{" "}
+                    <a href="#admin">Admin · GitLab settings</a> ·{" "}
                     {c.ending
                       ? "Tok key ending in " + c.ending
                       : "AI key missing"}{" "}
@@ -1175,4 +1117,15 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+function HostedRoot(){
+  const [route,setRoute]=useState(location.hash);
+  useEffect(()=>{
+    const change=()=>setRoute(location.hash);
+    window.addEventListener("hashchange",change);
+    return ()=>window.removeEventListener("hashchange",change);
+  },[]);
+  if(cloud && ["#studio","#admin"].includes(route))
+    return <Workbench db={selectedDB==="commerce"?"commerce":db} admin={route==="#admin"}/>;
+  return cloud && selectedDB==="commerce" ? <Commerce/> : <App/>;
+}
+createRoot(document.getElementById("root")!).render(<HostedRoot/>);

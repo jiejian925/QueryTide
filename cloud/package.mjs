@@ -1,3 +1,4 @@
+import {buildSync} from "../web/node_modules/esbuild/lib/main.js";
 import fs from "node:fs";
 const types = {
   bin: "application/octet-stream",
@@ -21,9 +22,12 @@ for (const file of fs.readdirSync("hosted")) {
 }
 const path = process.argv[2] || "dist/server";
 fs.mkdirSync(path, { recursive: true });
-fs.writeFileSync(
-  path + "/index.js",
-  fs
-    .readFileSync("cloud/worker.mjs", "utf8")
-    .replace(/JSON.parse\(["']QUERYTIDE_ASSETS["']\)/, JSON.stringify(assets)),
-);
+const concatenate = file => fs.readFileSync(file,"utf8");
+
+const code=[
+  concatenate("web/compiler.mjs"),concatenate("web/analysis.mjs"),
+  concatenate("cloud/intelligence.mjs"),concatenate("cloud/registry.mjs"),
+  concatenate("cloud/worker.mjs").replace('JSON.parse("QUERYTIDE_ASSETS")',()=>JSON.stringify(assets))
+].join("\n");
+const result=buildSync({stdin:{contents:'import {pipeline,studioAPI} from "./web/gitlab.mjs";\n'+code,resolveDir:process.cwd()},bundle:true,platform:'browser',format:'esm',write:false});
+fs.writeFileSync(path+"/index.js",result.outputFiles[0].contents);

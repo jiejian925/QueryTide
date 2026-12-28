@@ -1,0 +1,9 @@
+plan:
+  metric: podium_rate
+  group_by: season
+  start: '2017-01-01'
+  end_exclusive: '2027-01-01'
+  filter_value: null
+expected_groups: 10
+expected_values:
+  '2017': 0.15

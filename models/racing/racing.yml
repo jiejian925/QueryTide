@@ -1,0 +1,20 @@
+dataset: racing
+title: Formula 1
+backend: DuckDB
+version: F1DB v2026.23.0
+grain: One race result (raceId and positionDisplayOrder), including unclassified entries
+coverage: ['1950-01-01','2027-01-01']
+dimensions: [season, circuit_type, pit_band, constructor, driver_origin]
+filter: circuit_type
+values: [RACE, STREET, ROAD]
+metrics:
+  entries: {op: count, description: Grand Prix result rows including nonfinishers and shared drives. Sprints excluded.}
+  podiums: {op: event, description: Result rows with a finishing position of 1 through 3.}
+  podium_rate: {op: ratio, numerator: podiums, denominator: entries, description: Podium result rows divided by all race result rows.}
+skill: Use race dates. Filter only by historical circuit type. Group driver_origin by nationality country ID and constructor by team name. Pit bands use recorded stops per race and driver. No record does not mean zero stops. Count result rows even for shared drives.
+examples:
+  - [Season trend, Show podium rates by season from 2017 through 2026., podium_rate, season, null, '2017-01-01']
+  - [Circuits, Compare podium counts by circuit type across all seasons., podiums, circuit_type, null]
+  - [Pit stops, Show podium rates by recorded pit stop band from 2017 through 2026., podium_rate, pit_band, null, '2017-01-01']
+  - [Teams, Show entry counts by constructor on street circuits in 2026., entries, constructor, STREET, '2026-01-01']
+  - [Nationality, Compare podiums by driver nationality in 2026., podiums, driver_origin, null, '2026-01-01']

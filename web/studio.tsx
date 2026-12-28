@@ -71,7 +71,7 @@ const style = HighlightStyle.define([
   { tag: [tags.punctuation, tags.operator], color: "#8babae" },
   { tag: tags.heading, color: "#85e5c9", fontWeight: "bold" },
 ]);
-function Editor({
+export function Editor({
   file,
   value,
   locked,
@@ -135,7 +135,7 @@ function Editor({
   }, [file, locked]);
   return <div className="codepad" ref={node} />;
 }
-function Patch({ text }: { text: string }) {
+export function Patch({ text }: { text: string }) {
   return (
     <pre className="patch">
       {text
@@ -193,7 +193,7 @@ export default function Studio({ db }: { db: string }) {
   );
   const dirty = changes.length > 0,
     main = s?.branch === "main",
-    linked = !!s?.remote;
+    linked = !(window as any).querytide && !!s?.remote;
   const key = (branch: string, sha: string) =>
     "qt:" + db + ":" + branch + ":" + sha;
   const dialog = (m: string) => {
@@ -317,7 +317,7 @@ export default function Studio({ db }: { db: string }) {
     checked = !!preview?.result;
   const canPush = !main && !dirty && linked && !s.behind && s.credential;
   const synced = s.tracked?.local === s.head;
-  const openGit = () => dialog("GitLab connection");
+  const openGit = () => (window as any).querytide ? (location.hash="admin") : dialog("GitLab connection");
   const branchSelect = (
     <select
       aria-label="Branch"

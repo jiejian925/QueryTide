@@ -1,0 +1,9 @@
+plan:
+  metric: delay_rate
+  group_by: month
+  start: '2013-01-01'
+  end_exclusive: '2014-01-01'
+  filter_value: null
+expected_groups: 12
+expected_values:
+  '2013-01-01': 0.2349041594060156

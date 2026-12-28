@@ -5,12 +5,12 @@
 <p align="center">
   <strong><a href="https://querytide.vibrantgoldfish3.chatgpt.site">Open QueryTide</a></strong> &nbsp; · &nbsp;
   <a href="CLOUD.md">Web edition</a> &nbsp; · &nbsp;
-  <a href="STUDIO.md">Developer Studio</a> &nbsp; · &nbsp;
+  <a href="STUDIO-CICD.md">Developer Studio</a> &nbsp; · &nbsp;
   <a href="BENCHMARK.md">Benchmark report</a> &nbsp; · &nbsp;
   <a href="datasets/README.md">Data sources</a>
 </p>
 
-**QueryTide** turns questions into charts you can audit. Choose a dataset, ask DeepSeek a question or build your own query. The browser checks the plan against a semantic model and runs parameterized SQL over compact SQLite snapshots. Open **Query details** to see the calculation behind a chart.
+**QueryTide** turns questions into charts you can audit. Choose a dataset, ask DeepSeek a question or build your own query. The live model writes SQLite queries from versioned YAML and analysis skills. [Global Commerce](https://querytide.vibrantgoldfish3.chatgpt.site/?dataset=commerce) runs on eight cloud tables. [Read about the architecture and cost comparison](ARCHITECTURE.md). Open **Query details** to see the calculation behind a chart.
 
 > **Try it in your browser**<br>
 > [Open the web app](https://querytide.vibrantgoldfish3.chatgpt.site) without an account. Choose **Build query** to compare metrics and dates without an API key. Select **Benchmarks → Hard** to compare recorded answers with independent calculations. The [standalone demo](Delivery-Lens.html) is also available for offline viewing.
@@ -67,11 +67,13 @@ All **11 cross-engine comparisons** produced identical ordered results on SQLite
 
 ## Review a metric like a code change
 
-Each database has its own Git history. In **Developer → Model Studio**, change a YAML metric or an AI skill on a branch, preview the SQL on local data and compare the result with production. Push the model to GitLab for review. A release checks the exact commit, its CI job and the expected values before the dashboard changes.
+The hosted [Model Studio](https://querytide.vibrantgoldfish3.chatgpt.site/?dataset=commerce#studio) opens four project folders from one protected GitLab main branch. Compare a draft with the merged revision and production, then open a merge request. GitLab runs schema and SQL checks. A separate release promotes AI schemas and skills. [Admin connection and CI/CD guide](STUDIO-CICD.md).
+
+The screenshot below shows the standalone dashboard sandbox.
 
 [![Model Studio with a delivery metric on a feature branch and a simulated GitLab connection](media/studio.png)](STUDIO.md)
 
-[Try the five-minute walkthrough](STUDIO.md) · [Connect GitLab](STUDIO.md#connect-one-project-to-gitlab) · [Workflow research](STUDIO.md#workflow-research)
+[Try the five-minute walkthrough](STUDIO.md) · [Connect hosted GitLab](STUDIO-CICD.md#connect-once) · [Workflow research](STUDIO.md#workflow-research)
 
 ## How the platform works
 
@@ -91,7 +93,7 @@ flowchart LR
     class Y,R,D mint
 ```
 
-The hosted planner receives the question, released context and prior plan. Database rows stay out of the prompt. Visitors share an allowance of ten live requests per IP every six hours across all three datasets. Query builder and saved examples use no AI quota. The standalone HTML contains precomputed answers and makes no model calls.
+The hosted planner receives the question, released context and prior plan. Database rows stay out of the prompt. Visitors share an allowance of ten live requests per IP every six hours across all enabled datasets. Query builder and saved examples use no AI quota. The standalone HTML contains precomputed answers and makes no model calls.
 
 ## How well did the model do?
 
