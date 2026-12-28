@@ -1,4 +1,6 @@
-# QueryTide Model Studio
+# QueryTide Model Studio · standalone walkthrough
+
+For the deployed website, use the [hosted GitLab and release guide](STUDIO-CICD.md).
 
 A metric change should be as easy to review as a code change. Each database in the Developer tab has a separate local Git repository, set of model files, preview query and optional GitLab project. The dashboard uses the released version.
 

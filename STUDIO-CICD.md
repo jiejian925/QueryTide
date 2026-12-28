@@ -20,10 +20,12 @@ STUDIO_KEY is a stable server secret containing 32 random bytes encoded in base6
 
 | Official reference | QueryTide choice and boundary |
 | --- | --- |
+| [Zenlytic Context Manager](https://docs.zenlytic.com/data-modeling/context_manager/branches-and-context-manager.md) | Restrict editing to the administrator and review skills and schema changes on a branch. The owner initiates edits and reviews before publishing. |
+| [Rill cloud editing](https://docs.rilldata.com/developers/deploy/cloud-editing) and [GitLab deployment](https://docs.rilldata.com/developers/deploy/deploy-dashboard/deploy-from-cli) | Browser authoring and exact-commit automation. Use short-lived job identities for delivery. |
 | [Looker CI](https://cloud.google.com/looker/docs/continuous-integration) and [advanced deployment](https://cloud.google.com/looker/docs/advanced-deploy-mode) | Separate join validation, executable SQL examples and revision-specific production promotion. Fixture results cover the examples in checks.json. |
 | [dbt CI](https://docs.getdbt.com/docs/deploy/continuous-integration) | Show which files affect AI, checks or dashboard previews. Run all four projects because the suite is small. There is no inferred downstream dashboard lineage. |
 | [Microsoft Fabric deployment pipelines](https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/understand-the-deployment-process) | Isolate staged files from live context, compare revisions and preserve target credentials and physical database bindings. |
 | [Databricks bundles](https://docs.databricks.com/aws/en/dev-tools/bundles/) and [Metabase serialization](https://www.metabase.com/docs/latest/installation-and-operation/serialization) | Assemble versioned files once per pipeline. Release the same artifact after review. |
-| [Omni documentation](https://docs.omni.co/llms.txt) and [Lightdash validation APIs](https://docs.lightdash.com/llms.txt) | Git-backed editing and validation before review. Chart-level validation and temporary preview warehouses remain outside this implementation. |
+| [Omni documentation](https://docs.omni.co/llms.txt) and [Lightdash validation APIs](https://docs.lightdash.com/workflow/set-up-ci-cd) | Git-backed editing and validation before review. Chart-level validation and temporary preview warehouses remain outside this implementation. |
 
 The comparison uses public documentation. No commercial tenants were tested.
