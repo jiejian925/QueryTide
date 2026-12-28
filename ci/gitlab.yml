@@ -132,24 +132,40 @@ querytide_model:
 
 schema_contracts:
   image: python:3.12-slim
-  stage: test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
   script:
     - pip install --quiet PyYAML==6.0.3
     - python ci/contracts.py querytide
+    - python ci/bundle.py querytide
   artifacts:
-    paths: [release.json]
+    paths: [studio.json]
     expire_in: 1 week
 
-release_models:
+.protected_models:
   image: python:3.12-slim
   stage: deploy
   resource_group: querytide-production
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
-      when: manual
-      allow_failure: true
+  dependencies: [schema_contracts]
   id_tokens:
     MODEL_TOKEN:
       aud: https://querytide.vibrantgoldfish3.chatgpt.site
+
+sync_studio:
+  extends: .protected_models
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
   script:
-    - python ci/release.py
+    - python ci/release.py sync
+
+release_models:
+  extends: .protected_models
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: true
+  script:
+    - python ci/release.py release

@@ -15,3 +15,5 @@ node_modules/
 /hosted/
 /dist/
 /release.json
+
+/studio.json

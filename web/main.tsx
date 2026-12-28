@@ -1,3 +1,4 @@
+import {Workbench} from "./workbench";
 import {Commerce} from "./commerce";
 import { Answer, Results } from "./answer";
 import Studio from "./studio";
@@ -584,6 +585,7 @@ function App() {
     return () => clearTimeout(timer);
   }, [epoch, cloud?.account.quota?.reset]);
   const navigate = (x: string) => {
+    if(cloud && x==="studio"){location.hash=x;return}
     T(x);
     location.hash = x;
     P("");
@@ -954,7 +956,7 @@ function App() {
                 </p>
                 {c.admin ? (
                   <p>
-                    Administrator ·{" "}
+                    <a href="#admin">Admin · GitLab settings</a> ·{" "}
                     {c.ending
                       ? "Tok key ending in " + c.ending
                       : "AI key missing"}{" "}
@@ -1115,4 +1117,15 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(cloud && selectedDB==="commerce" ? <Commerce/> : <App />);
+function HostedRoot(){
+  const [route,setRoute]=useState(location.hash);
+  useEffect(()=>{
+    const change=()=>setRoute(location.hash);
+    window.addEventListener("hashchange",change);
+    return ()=>window.removeEventListener("hashchange",change);
+  },[]);
+  if(cloud && ["#studio","#admin"].includes(route))
+    return <Workbench db={selectedDB==="commerce"?"commerce":db} admin={route==="#admin"}/>;
+  return cloud && selectedDB==="commerce" ? <Commerce/> : <App/>;
+}
+createRoot(document.getElementById("root")!).render(<HostedRoot/>);

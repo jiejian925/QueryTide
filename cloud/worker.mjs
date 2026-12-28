@@ -72,6 +72,7 @@ const bytes = (path) => {
   for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
   return data;
 };
+const studioBase=()=>JSON.parse(decode("/_studio.json"));
 export default {
   async fetch(r, env) {
     try {
@@ -79,13 +80,17 @@ export default {
         path = u.pathname === "/" ? "/index.html" : u.pathname,
         isAdmin = admin(r, env);
       if(path.startsWith("/_"))return fail("Not found",404);
-      if(path.startsWith("/warehouse/")||path==="/model-release")return registry(r,env,path);
+      if(path.startsWith("/warehouse/")||path==="/model-release"||path==="/model-sync")return registry(r,env,path);
       if (
         r.method !== "GET" &&
         (r.headers.get("origin") !== u.origin ||
           r.headers.get("X-QueryTide") !== "studio")
       )
         return fail("Use the same site.", 403);
+      if(path==="/admin/gitlab"&&r.method==="POST"){
+        if(!isAdmin)return fail("Owner access required.",403);
+        return studioAPI(r,env,studioBase());
+      }
       if (path === "/account" && r.method === "GET") {
         const info = await quota(r, env);
         return json({
@@ -144,7 +149,7 @@ export default {
           "X-Content-Type-Options": "nosniff",
           "Referrer-Policy": "no-referrer",
           "Content-Security-Policy":
-            "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://gitlab.com; object-src 'none'; base-uri 'none'; form-action 'self'",
+            "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'",
         },
       });
     } catch {

@@ -1,0 +1,29 @@
+# Model Studio · release guide
+
+[Model Studio](https://querytide.vibrantgoldfish3.chatgpt.site/?dataset=commerce#studio) opens the last validated snapshot. Select Delivery orders, NYC flights, Formula 1 or Global Commerce. Each has its own schema, instructions and SQL checks. The first three also have dashboard sandbox files. The sandbox has separate branches and preview state. Edit GitLab files for a reviewed change.
+
+## Connect once
+
+Sign in as site owner and open [Admin](https://querytide.vibrantgoldfish3.chatgpt.site/?dataset=commerce#admin). Prefer a GitLab project token with Developer access when the plan supports it. Otherwise create a personal token with api scope and an expiry within one year. Personal tokens carry your GitLab permissions across projects. The server fixes project 90796439 and checks token metadata and repository visibility. GitLab enforces write permission on push.
+
+STUDIO_KEY is a stable server secret containing 32 random bytes encoded in base64. Only encrypted token material and display metadata go into the private bucket. Reconnect after replacing the key. Disconnect clears the stored credential. Revoke the token separately at GitLab.
+
+## Review and recovery
+
+1. Refresh from GitLab. A pull requires protected main, the exact commit and a successful push pipeline with both required jobs. Without a token, Studio reads the signed snapshot or packaged baseline.
+2. Compare the draft with main and production. Copy drafts before leaving or discarding. Validate checks syntax, join keys and physical schema compatibility. SQL fixtures run in GitLab.
+3. Push a fresh querytide/ branch. Review the merge request, including changes to expected answers. Main changes block stale pushes. Reapply edits after refreshing. If the merge request API fails after a successful commit, use the branch link.
+4. With the CI template installed, a passing protected main push runs sync_studio. Run release_models manually in that pipeline to update production AI schemas and instructions across all projects. Jobs use GitLab ID tokens independent of the administrator credential. Restrict changes to main and CI scripts. The server trusts authorized jobs on that branch.
+5. If sync fails, inspect the job and retry. A green pipeline alone does not prove promotion. Verify the release job and production revision. To undo a release, choose a previous revision in Studio and confirm. Four previous releases are retained. This restores AI context only. Git history, data and sandbox state remain unchanged.
+
+## CI/CD design review
+
+| Official reference | QueryTide choice and boundary |
+| --- | --- |
+| [Looker CI](https://cloud.google.com/looker/docs/continuous-integration) and [advanced deployment](https://cloud.google.com/looker/docs/advanced-deploy-mode) | Separate join validation, executable SQL examples and revision-specific production promotion. Fixture results cover the examples in checks.json. |
+| [dbt CI](https://docs.getdbt.com/docs/deploy/continuous-integration) | Show which files affect AI, checks or dashboard previews. Run all four projects because the suite is small. There is no inferred downstream dashboard lineage. |
+| [Microsoft Fabric deployment pipelines](https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/understand-the-deployment-process) | Isolate staged files from live context, compare revisions and preserve target credentials and physical database bindings. |
+| [Databricks bundles](https://docs.databricks.com/aws/en/dev-tools/bundles/) and [Metabase serialization](https://www.metabase.com/docs/latest/installation-and-operation/serialization) | Assemble versioned files once per pipeline. Release the same artifact after review. |
+| [Omni documentation](https://docs.omni.co/llms.txt) and [Lightdash validation APIs](https://docs.lightdash.com/llms.txt) | Git-backed editing and validation before review. Chart-level validation and temporary preview warehouses remain outside this implementation. |
+
+The comparison uses public documentation. No commercial tenants were tested.

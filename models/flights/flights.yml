@@ -1,0 +1,21 @@
+dataset: flights
+title: NYC flights
+backend: SQLite
+version: nycflights13
+grain: One scheduled flight (flights.rownames)
+coverage: ['2013-01-01','2014-01-01']
+dimensions: [month, origin, weather, carrier, aircraft, destination_zone]
+filter: origin
+values: [EWR, JFK, LGA]
+metrics:
+  arrivals: {op: count, description: Flights with a recorded arrival delay.}
+  delayed: {op: event, description: Arrivals at least 15 minutes late.}
+  delay_rate: {op: ratio, numerator: delayed, denominator: arrivals, description: Share of recorded arrivals at least 15 minutes late.}
+skill: Use scheduled departure dates. Weather is measured at the origin in the scheduled hour. Keep missing matches as Unknown. Use carrier for airline codes and aircraft for engine types. Filter only by origin.
+examples:
+  - [Monthly trend, Show the monthly arrival delay rate in 2013., delay_rate, month, null]
+  - [By airport, Compare delayed arrival counts by origin in 2013., delayed, origin, null]
+  - [Weather, Compare delay rates by weather at JFK in 2013., delay_rate, weather, JFK]
+  - [Airlines, Show arrivals by airline in 2013., arrivals, carrier, null]
+  - [Aircraft, Show arrival delay rates by engine type in 2013., delay_rate, aircraft, null]
+  - [Time zones, Show recorded arrivals by destination time zone in 2013., arrivals, destination_zone, null]

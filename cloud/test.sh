@@ -3,3 +3,4 @@ node cloud/package.mjs
 web/node_modules/.bin/esbuild web/browser.ts --bundle --platform=browser --format=esm --outfile=hosted/test-engine.mjs
 trap 'rm -f hosted/test-engine.mjs' EXIT
 node cloud/verify.mjs
+node cloud/test-studio.mjs

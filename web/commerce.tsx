@@ -62,6 +62,7 @@ export function Commerce(){
       <div className="row"><select aria-label="Database" value="commerce" onChange={e=>location.href="?dataset="+e.target.value}>
         <option value="commerce">Global Commerce</option><option value="delivery">Delivery orders</option>
         <option value="flights">NYC flights</option><option value="racing">Formula 1</option></select>
+        {account?.admin && <><a href="#studio">Developer</a><a href="#admin">Admin</a></>}
         <button onClick={()=>O(!open)}><History/> History</button>
         <button disabled={busy} onClick={()=>show()}><Plus/> New analysis</button></div>
     </nav></header>

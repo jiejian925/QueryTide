@@ -1,12 +1,6 @@
 async function registry(r,env,path){
-  if(path==="/model-release" && r.method==="POST"){
-    try{
-      const release=await validateRelease(r,baseModels());
-      const {value,etag}=await read(env.BUCKET,"models/active");
-      if(value && release.pipeline<=value.pipeline)return fail("Superseded release",409);
-      if(!await write(env.BUCKET,"models/active",release,etag))return fail("Conflicting release",409);
-      return json({revision:release.revision});
-    }catch{return fail("Protected GitLab release required",403)}
+  if((path==="/model-release"||path==="/model-sync")&&r.method==="POST"){
+    return pipeline(r,env,studioBase(),path==="/model-sync");
   }
   if(path.startsWith("/warehouse/")){
     const db=path.slice(11),inventory=replicas();
