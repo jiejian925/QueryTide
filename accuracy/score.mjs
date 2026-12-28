@@ -1,8 +1,8 @@
 // Compare a query result with an accepted answer. Column names, column order and extra columns do not matter.
-/** The right value shown with fewer decimals, as long as that moves it by less than 1 percent. */
+/** The right value rounded to at least `least` decimals. A number loses its last zeros, so 20 can be 20.0. */
 const rounded = (a, b, least) => {
-  const places = (String(a).split(".")[1] || "").length;
-  return places >= least && Math.abs(a - b) <= 0.5 * 10 ** -places + 1e-9 && Math.abs(a - b) <= Math.abs(b) / 100;
+  const places = Math.max(least, (String(a).split(".")[1] || "").length);
+  return !Number.isInteger(b) && Math.abs(a - b) <= 0.5 * 10 ** -places + 1e-9 && Math.abs(a - b) <= Math.abs(b) / 20;
 };
 const near = (a, b) => {
   if (typeof a === "number" && typeof b === "number")
@@ -11,7 +11,7 @@ const near = (a, b) => {
   const text = (v) => String(v ?? "unknown").trim().toLowerCase().replace(/^(\d{4}-\d\d)-01$/, "$1");
   return text(a) === text(b) || (a !== null && b !== null && a !== "" && b !== "" && Number(a) === Number(b));
 };
-const percent = (a, b) => typeof a === "number" && typeof b === "number" && (near(a / 100, b) || rounded(a, 100 * b, 1));
+const percent = (a, b) => typeof a === "number" && typeof b === "number" && (near(a / 100, b) || (!Number.isInteger(b) && Math.abs(a - 100 * b) <= 0.05 && Math.abs(a - 100 * b) <= 5 * Math.abs(b)));
 function matches(rows, answer, columns, compare, ordered) {
   if (ordered && !answer.every((row, i) => near(rows[i][columns.at(-1)], row.at(-1)) || percent(rows[i][columns.at(-1)], row.at(-1)))) return false;
   const free = new Set(rows.keys());

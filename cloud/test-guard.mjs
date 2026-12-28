@@ -59,6 +59,26 @@ const cases=[
 [0,"commerce",`select count(*) as customers from customer left join orders on o_custkey=c_custkey where o_orderpriority is null`,["customers"]],
 [1,"commerce",`select strftime('%Y',o_orderdate) as year,count(*) as orders from orders where year='1997' group by year`,["orders"]],
 [1,"commerce",`select n_name,group_concat(distinct c_mktsegment) as segments from nation join customer on c_nationkey=n_nationkey group by n_name`,["segments"]],
+[1,"commerce",`select count(*) as customers from customer left join orders on o_custkey=c_custkey where o_orderkey is null`,["customers"]],
+[1,"commerce",`select n_name,count(c.c_custkey) as customers from customer c join nation on n_nationkey=c_nationkey left join orders on o_custkey=c_custkey where o_orderkey is null group by 1`,["customers"]],
+[1,"commerce",`with x as (select distinct c_custkey,c_mktsegment,strftime('%Y',o_orderdate) as y from customer join orders on o_custkey=c_custkey) select y,c_mktsegment,count(c_custkey) as active_customers from x group by 1,2`,["active_customers"]],
+[0,"commerce",`with x as (select distinct c_custkey,c_mktsegment,strftime('%Y',o_orderdate) as y from customer join orders on o_custkey=c_custkey) select c_mktsegment,count(c_custkey) as active_customers from x group by 1`,["active_customers"]],
+[1,"flights",`with x as (select distinct f.carrier,p.tailnum,p.seats from flights f join planes p on p.tailnum=f.tailnum) select carrier,avg(seats) as seats from x group by carrier`,["seats"]],
+[1,"flights",`with x as (select f.carrier,max(p.seats) as largest from flights f join planes p on p.tailnum=f.tailnum group by 1) select avg(largest) as average_largest from x`,["average_largest"]],
+[1,"racing",`with x as (select distinct r.year,d.id,d.dateOfBirth as b from races_race_results f join races r on r.id=f.raceId join drivers d on d.id=f.driverId) select year,count(id) as drivers,avg(year-cast(strftime('%Y',b) as integer)) as age from x group by year`,["drivers"]],
+[0,"commerce",`with t as (select l_orderkey as k,${rev} as rev from lineitem group by 1), x as (select distinct k,l_shipmode,rev from t join lineitem on l_orderkey=k), y as (select k,l_shipmode,rev from x group by 1,2,3) select sum(rev) as revenue from y`,["revenue"]],
+[0,"commerce",`with t as (select l_orderkey as k,${rev} as rev from lineitem group by 1), x as (select k,l_shipmode,max(rev) as rev from t join lineitem on l_orderkey=k group by 1,2) select sum(rev) as revenue from x`,["revenue"]],
+[0,"commerce",`with x as (select distinct l_orderkey as k,l_shipmode,sum(l_extendedprice) over (partition by l_orderkey) as rev from lineitem) select sum(rev) as revenue from x`,["revenue"]],
+[0,"commerce",`with x as (select l_orderkey as k,sum(l_extendedprice) over (partition by l_orderkey) as rev from lineitem) select sum(rev) as revenue from x`,["revenue"]],
+[1,"commerce",`with x as (select distinct l_orderkey as k,sum(l_extendedprice) over (partition by l_orderkey) as rev from lineitem) select sum(rev) as revenue from x`,["revenue"]],
+[1,"commerce",`with x as (select n_name as c,${rev} as v,sum(${rev}) over () as t from ${g} group by 1) select c,v/t as share_rate from x`,["share_rate"]],
+[0,"commerce",`with t as (select l_orderkey as k,${rev} as rev from lineitem group by 1) select avg(coalesce(t.rev,l_extendedprice)) as avg_order_value from lineitem l left join t on t.k=l.l_orderkey`,["avg_order_value"]],
+[0,"commerce",`select count(*) as orders_placed from orders join lineitem on l_orderkey=o_orderkey`,["orders_placed"]],
+[0,"commerce",`select count(*) as orders_shipped from orders join lineitem on l_orderkey=o_orderkey`,["orders_shipped"]],
+[0,"commerce",`select count(*) as order_volume from orders join lineitem on l_orderkey=o_orderkey`,["order_volume"]],
+[0,"commerce",`select count(*) as orderCount from orders join lineitem on l_orderkey=o_orderkey`,["orderCount"]],
+[0,"commerce",`select count(*) as total_orders from orders join lineitem on l_orderkey=o_orderkey`,["total_orders"]],
+[1,"commerce",`select count(*) as lines_per_order,count(*) as urgent_order_items from orders join lineitem on l_orderkey=o_orderkey`,["lines_per_order"]],
 ];
 for(const [runs,db,sql,measures] of cases){
   if(!runs)assert.throws(()=>inspect(models[db],sql,measures),/^Error: (Check|Use) /,sql);
@@ -75,6 +95,7 @@ for(const sql of ["select round(avg(l_receiptdate>l_commitdate)) as v from linei
   "select sum(l_extendedprice*(1-l_discount)) as v from (select distinct l_extendedprice,l_discount from lineitem) x",
   "select sum(l_extendedprice*(1-l_discount)-l_quantity*x.ps_supplycost) as v from lineitem join (select ps_partkey,ps_supplycost from partsupp group by ps_partkey) x on x.ps_partkey=l_partkey"])
   assert.deepEqual(badge("commerce",sql,"v"),{},"A changed formula is not reviewed: "+sql);
+assert.deepEqual(badge("commerce",`select ${rev} as v,count(*) as n from (select l_extendedprice,l_discount from lineitem limit 100) x`,"v","n"),{});
 assert.deepEqual(badge("racing","select avg(coalesce(cast(positionNumber as text) between 1 and 3,0)) as v from races_race_results","v"),{});
 assert.deepEqual(badge("racing","select avg(coalesce(cast(positionNumber as int) between 1 and 3,0)) as v from races_race_results","v"),{v:"podium_rate"});
 let keys=0;

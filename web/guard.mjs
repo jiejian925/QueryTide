@@ -31,6 +31,12 @@ function walk(e, visit) {
   if (visit(e) === false) return;
   for (const x of children(e)) walk(x, visit);
 }
+/** Whether an expression contains a total or a window. */
+const isTotal = (e) => {
+  let found = false;
+  walk(e, (x) => void ((x.over || isAggregate(x)) && (found = true)));
+  return found;
+};
 const leaves = (e) => {
   const out = [];
   walk(e, (x) => void (x.k === "base" && out.push(x)));
@@ -109,29 +115,63 @@ function repeated(scope, value) {
     if (cols.length && !cols.some((c) => once(scope, c))) return cols[0];
   }
 }
-const once = (scope, c) => safeFrom(scope, c.r) && !scope.byId.get(c.r)?.spread?.has(c.c);
+/**
+ * What a value depends on. A column marked in `spread` repeats inside its own table: it depends only on
+ * the columns listed there, not on the whole row.
+ */
+const origin = (scope, cols) => {
+  const rows = [], known = [];
+  for (const c of cols) {
+    const part = scope.byId.get(c.r)?.spread?.get(c.c);
+    if (part) known.push(...part.map((x) => c.r + "." + x));
+    else rows.push(c.r);
+  }
+  return reach(scope, rows, known);
+};
+/** A spread value is counted once when it and the GROUP BY columns together identify one row. */
+const once = (scope, c) => {
+  const part = scope.byId.get(c.r)?.spread?.get(c.c);
+  return part ? reach(scope, [], [...part.map((x) => c.r + "." + x), ...scope.grouped]).whole : safeFrom(scope, c.r);
+};
+/** The columns of each value an expression can return. COALESCE and CASE choose between values. */
+function choices(e) {
+  const join = (a, b) => a.flatMap((x) => b.map((y) => [...x, ...y])).slice(0, 100);
+  switch (e?.k) {
+    case "bin": return e.op === "||" ? [leaves(e)] : join(choices(e.l), choices(e.r));
+    case "un": case "cast": return choices(e.e);
+    case "case": return [...e.whens.map((w) => w[1]), ...(e.other ? [e.other] : [])].flatMap(choices);
+    case "fn":
+      if (["coalesce", "ifnull"].includes(e.n)) return e.args.flatMap(choices);
+      if (e.n === "iif") return e.args.slice(1).flatMap(choices);
+      return e.args.map(choices).reduce(join, [[]]);
+    default: return [leaves(e)];
+  }
+}
 /**
  * Whether a value belongs to the joined row itself, such as the days between an order and its receipt.
  * Its average is meaningful even though one part of it repeats.
  */
 function perRow(scope, value) {
-  const cols = terms(value).flat(), rels = [...new Set(cols.map((c) => c.r))];
-  if (cols.some((c) => scope.byId.get(c.r)?.taint?.has(c.c)) || !grainOf(scope).length) return false;
-  if (cols.some((c) => once(scope, c))) return true;
-  // Two tables that do not determine each other, such as a race and a driver.
-  return rels.length > 1 && !rels.some((r) => rels.every((x) => reach(scope, [r]).done.has(x)));
+  if (!grainOf(scope).length) return false;
+  return choices(value).every((cols) => {
+    if (cols.some((c) => scope.byId.get(c.r)?.taint?.has(c.c))) return false;
+    if (!cols.length || cols.some((c) => once(scope, c))) return true;
+    // Two tables that do not determine each other, such as a race and a driver.
+    return !cols.some((c) => cols.every(origin(scope, [c]).fixed));
+  });
 }
 /** Dates are compared, never added up. */
 const isDate = (e) =>
   e.k === "fn" ? ["julianday", "unixepoch"].includes(e.n)
     : e.k === "lit" || (e.k === "bin" && ["+", "-", "*", "/"].includes(e.op) && isDate(e.l) && isDate(e.r));
 const singular = (w) => w.replace(/ies$/, "y").replace(/s$/, "");
-/** The thing a measure name says it counts: urgent_order_count and number_of_orders both give order. */
+// Words that name one joined row rather than the table it came from: order_lines counts lines.
+const rowWords = new Set(["line", "item", "row", "record", "detail", "entry", "pair", "combination", "result", "delivery"]);
+/** The things a measure name says it counts: urgent_orders, order_volume and ordercount all give order. */
 function counted(name) {
   const words = name.toLowerCase().split(/[^a-z]+/).filter(Boolean);
   const end = words.findIndex((w, i) => i && ["per", "by", "in", "with", "for", "from"].includes(w));
-  const kept = (end < 0 ? words : words.slice(0, end)).filter((w) => !["number", "num", "no", "n", "of", "count", "cnt", "total", "distinct"].includes(w));
-  return kept.length ? singular(kept.at(-1)) : "";
+  return (end < 0 ? words : words.slice(0, end)).map((w) => singular(w.replace(/^(num|total)(?=.{3})|(?<=.{3})(count|total|cnt)$/g, "")));
 }
 
 class Checker {
@@ -176,7 +216,7 @@ class Checker {
         cols: x.cols && new Set(names),
         keys: x.keys?.map((k) => k.map((c) => map.get(c))),
         taint: x.taint && new Set([...x.taint].map((c) => map.get(c))),
-        spread: x.spread && new Set([...x.spread].map((c) => map.get(c))),
+        spread: x.spread && new Map([...x.spread].map(([c, part]) => [map.get(c), part.map((p) => map.get(p))])),
       };
     };
     if (parts.length > 1) {
@@ -191,6 +231,8 @@ class Checker {
     } else if (q.limit?.v === "1") {
       out = { row: true, name: "a single row", out: out.out, within: out.scope || out.within, cols: new Set(out.out.keys()), keys: [[]] };
     }
+    // A limited list is only part of its tables, so its total is not the reviewed one.
+    if (q.limit && out.merge) for (const r of out.scope.rels) r.partial = true;
     return rename(out);
   }
   resolve(e, scope) {
@@ -237,7 +279,7 @@ class Checker {
     }
   }
   core(s, ctes, outer, order) {
-    const scope = { alias: new Map(), rels: [], eqs: [], safe: {}, byId: new Map(), shared: new Set(), absent: new Set(), ctes, outer };
+    const scope = { alias: new Map(), rels: [], eqs: [], safe: {}, byId: new Map(), shared: new Set(), absent: new Set(), grouped: [], ctes, outer };
     for (const src of s.from) {
       const got = this.source(src, ctes, outer);
       const added = new Set();
@@ -296,13 +338,14 @@ class Checker {
       walk(e, (x) => isAggregate(x) && refuse("Use HAVING to filter a total."));
       if (e.k === "bin" && ["=", "is"].includes(e.op)) scope.eqs.push({ l: e.l, r: e.r });
       // A LEFT JOIN kept only where nothing matched adds no rows.
-      if (e.k === "null" && !e.no && e.e.k === "base" && scope.eqs.some((q) => q.only?.size === 1 && q.only.has(e.e.r) && [q.l, q.r].some((x) => same(x, e.e))))
+      if (e.k === "null" && !e.no && e.e.k === "base" && scope.eqs.some((q) => q.only?.size === 1 && q.only.has(e.e.r) && ([q.l, q.r].some((x) => same(x, e.e)) || scope.byId.get(e.e.r).keys.some((k) => k.includes(e.e.c)))))
         scope.absent.add(e.e.r);
     }
     const positional = (e) => (e.k === "lit" && /^\d+$/.test(e.v) ? [...out.values()][e.v - 1] || refuse("Check GROUP BY position " + e.v + ".") : this.resolve(e, scope));
     const group = s.group.map(positional);
     const extra = [s.having && this.resolve(s.having, scope), ...order.map((e) => (e.k === "col" && !e.t && aliases.get(e.c)) || positional(e)), ...s.windows.flatMap((w) => [...w.partition, ...w.order]).map((e) => this.resolve(e, scope))].filter(Boolean);
     const all = [...out.entries(), ...extra.map((e) => [null, e])];
+    scope.grouped = group.filter((e) => e.k === "base").map((e) => e.r + "." + e.c);
     let grouped = group.length > 0;
     for (const [, e] of all) walk(e, (x) => void (isAggregate(x) && (grouped = true)));
     for (const [name, e] of all)
@@ -330,12 +373,30 @@ class Checker {
         }
       if (s.distinct && grouped) keys.push([...out.keys()]);
       // An order total listed once per ship mode repeats. MAX or MIN per group is the way to carry it over.
-      const spread = new Set();
+      const spread = new Map(), byGroup = reach(scope, [], scope.grouped);
+      const perKey = grouped && scope.rels.some((r) => r.table && grainOf(scope).includes(r) && r.keys.some((k) => k.length === group.length && k.every((c) => scope.grouped.includes(r.id + "." + c))));
       for (const [name, v] of out) {
-        let total = false;
-        walk(v, (x) => void ((isAggregate(x) || x.over) && (total = true)));
-        const from = total ? [] : [...new Set(terms(v).flat().map((c) => c.r))];
-        if (from.length && !from.some((r) => identity.every(reach(scope, [r]).fixed))) spread.add(name);
+        let own = false, from = null;
+        const cols = [];
+        walk(v, (x) => {
+          if (x.over) {
+            // A window total is the same on every row of its partition.
+            if (additive.has(x.n) && !x.over.order?.length && !x.over.named) from = reach(scope, [], (x.over.partition || []).flatMap(leaves).map((c) => c.r + "." + c.c));
+            else own = true;
+            return false;
+          }
+          if (isAggregate(x)) {
+            const inner = x.args.flatMap(leaves);
+            // MAX of a value that the group already fixes only carries it over.
+            if (["min", "max"].includes(x.n) && !perKey && inner.length && inner.every(byGroup.fixed)) cols.push(...inner);
+            else own = true;
+            return false;
+          }
+          if (x.k === "base") cols.push(x);
+        });
+        if (own || (!cols.length && !from)) continue;
+        from = cols.length ? origin(scope, cols) : from;
+        if (!identity.every((e) => from.fixed(e) || (leaves(e).length === 0 && !isTotal(e)))) spread.set(name, [...out].filter(([, w]) => !isTotal(w) && from.fixed(w)).map(([n]) => n).concat(name));
       }
       return { ...plain, keys, spread };
     }
@@ -355,13 +416,15 @@ class Checker {
       if (!scope.rels.length) return;
       if (!grain.length && !(value && leaves(value).some((c) => safeFrom(scope, c.r))))
         refuse("Check the joins. " + this.names(scope) + " repeat each other's rows, so this count could be too high. Join on every key column, count a key column of the table you mean, or total one table first in a CTE.");
-      const noun = name && fn.n !== "avg" && counted(name);
-      const named = noun && scope.rels.filter((r) => r.table && !scope.absent.has(r.id) && singular(r.table) === noun);
+      const words = name && fn.n !== "avg" ? counted(name) : [];
+      const ownRow = words.some((w) => rowWords.has(w) || grain.some((r) => r.table && singular(r.table) === w));
+      const named = !ownRow && scope.rels.filter((r) => r.table && !scope.absent.has(r.id) && words.includes(singular(r.table)));
       if (named?.length && !named.some((r) => grain.includes(r)))
         refuse("Check the count called " + name + ". The join repeats each row of " + named[0].table + ". Use COUNT(DISTINCT) with its key, inside CASE for a condition, or name what one joined row is.");
       return;
     }
     const bad = repeated(scope, value);
+    walk(value, (x) => void (x.over && additive.has(x.n) && !x.over.order?.length && refuse("Check the total of a window total. It repeats on every row of its partition. Use GROUP BY in a CTE instead.")));
     if (!bad || ((fn.n === "avg" || isDate(value)) && perRow(scope, value))) return;
     const table = this.describe(scope, bad.r);
     refuse(
@@ -384,7 +447,7 @@ function canonical(e, scope, total = false) {
   switch (e?.k) {
     case "base": {
       const rel = scope.byId.get(e.r);
-      if (rel.table) return rel.table + "." + e.c;
+      if (rel.table) return (total && rel.partial ? "?" : "") + rel.table + "." + e.c;
       // Grouping or DISTINCT may have dropped or changed rows before this total.
       if (total) return "?" + e.r + "." + e.c;
       const from = rel.out?.get(e.c);
@@ -406,8 +469,8 @@ function canonical(e, scope, total = false) {
       if (e.over) return "window";
       if (e.n === "count" && !e.distinct && !e.filter) {
         const x = e.args[0], rel = x?.k === "base" && scope.byId.get(x.r);
-        if (rel?.keys?.some((k) => k.includes(x.c)) && rel.table) return "rows of " + rel.table;
-        const grain = e.star && grainOf(scope).map((r) => r.table).filter(Boolean).sort();
+        if (rel?.keys?.some((k) => k.includes(x.c)) && rel.table && !rel.partial) return "rows of " + rel.table;
+        const grain = e.star && grainOf(scope).map((r) => !r.partial && r.table).filter(Boolean).sort();
         if (grain?.length) return "rows of " + grain[0];
       }
       return e.n + "(" + (e.distinct ? "distinct " : "") + (e.star ? "*" : e.args.map(go).join(",")) + ")" + (e.filter ? " where " + go(e.filter) : "");

@@ -13,9 +13,14 @@ const received = (y) => `l_receiptdate>='${y}-01-01' and l_receiptdate<'${y + 1}
 const ordered = { ordered: true };
 const text = (v) => String(v ?? "").trim().toLowerCase();
 const names = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-/** 2018-06, 2018-06-01, 6, 06 and June are the same month of the one-year Delivery data. */
-const month = (v) => Number(text(v).match(/^2018-(\d\d)(?:-01)?$/)?.[1] ?? text(v).match(/^\d{1,2}(?:\.0)?$/)?.[0] ?? names.indexOf(text(v).slice(0, 3)) + 1);
-const monthly = { same: { 0: (got, want) => month(got) > 0 && month(got) === month(want) } };
+/** 2018-06, 2018-06-01, 6, 06, June and June 2018 are the same month when the question covers one year. */
+const month = (got, want) => {
+  const [year, m] = want.split("-"), v = text(got);
+  if (v.match(/\d{4}/) && !v.includes(year)) return false;
+  const iso = v.match(/^\d{4}-(\d\d)(?:-01)?$/)?.[1] ?? v.match(/^\d{1,2}$/)?.[0];
+  return Number(iso ?? names.indexOf(v.slice(0, 3)) + 1) === Number(m);
+};
+const monthly = { same: { 0: month } };
 /** 2, Q2, 2018-Q2 and 2018-04-01 are the same quarter. */
 const quarter = (got, want) => {
   const start = text(got).match(/^2018-(\d\d)(?:-\d\d)?$/)?.[1];
@@ -34,7 +39,7 @@ const commerce = [
   ["How many customers never placed an order?", "select count(*) from customer where c_custkey not in (select o_custkey from orders)"],
   ["What was the average net order value in 1996, by order date?", `select avg(v) from (select ${revenue} as v from lineitem join orders on o_orderkey=l_orderkey where ${placed(1996)} group by o_orderkey) t`],
   ["Compare net revenue and order count by order priority for orders placed in 1995.", `select o_orderpriority,${revenue},count(distinct o_orderkey) from lineitem join orders on o_orderkey=l_orderkey where ${placed(1995)} group by 1`],
-  ["Show monthly net revenue for orders placed in 1994.", `select strftime('%Y-%m',o_orderdate),${revenue} from lineitem join orders on o_orderkey=l_orderkey where ${placed(1994)} group by 1 order by 1`],
+  ["Show monthly net revenue for orders placed in 1994.", `select strftime('%Y-%m',o_orderdate),${revenue} from lineitem join orders on o_orderkey=l_orderkey where ${placed(1994)} group by 1 order by 1`, monthly],
   ["Which country led SHIP deliveries in 1996, and how many deliveries was that? Use the receipt date.", `select n_name,count(*) from ${geo} where ${received(1996)} and l_shipmode='SHIP' group by 1 order by 2 desc limit 1`],
   ["How many suppliers are in each region?", "select r_name,count(*) from supplier join nation on n_nationkey=s_nationkey join region on r_regionkey=n_regionkey group by 1"],
   ["What is the average supply cost across all part and supplier pairs?", "select avg(ps_supplycost) from partsupp"],

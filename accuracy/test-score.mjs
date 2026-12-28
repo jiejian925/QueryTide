@@ -17,6 +17,12 @@ const cases = [
   [true, [["SP", "2018-Q1", 0.1], ["RJ", "2018-Q2", 0.2]], [["SP", 1, 0.1], ["RJ", 2, 0.2]], like("delivery-13")],
   [false, [["RJ", 1, 0.1], ["SP", 1, 0.2]], [["SP", 1, 0.1], ["RJ", 1, 0.2]], like("delivery-13")],
   ...["2018-06", "2018-06-01", 6, "06", "June"].map((m) => [true, [[m, 0.1]], [["2018-06", 0.1]], like("delivery-02")]),
+  [true, [[10, -0.17]], [[10, -0.16706]]],
+  [true, [["AMERICA", 20], ["ASIA", 19.7]], [["AMERICA", 0.20004], ["ASIA", 0.19695]]],
+  [false, [["AMERICA", 20.2]], [["AMERICA", 0.20004]]],
+  [false, [[0.01]], [[0.0086]]],
+  [true, [[3, 5]], [["1994-03", 5]], like("commerce-11")],
+  [false, [["1995-03", 5]], [["1994-03", 5]], like("commerce-11")],
   [false, [["2018-07", 0.1]], [["2018-06", 0.1]], like("delivery-02")],
 ];
 for (const [want, rows, answer, options] of cases) assert.equal(correct(rows, answer, options), want, JSON.stringify([rows, answer]));
