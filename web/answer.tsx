@@ -146,7 +146,7 @@ function summary(a: any) {
     a.definition.description,
   ];
 }
-export function Answer({ a, busy, msg, question, inspect, retry }: any) {
+export function Answer({ a, busy, msg, question, inspect, retry, again }: any) {
   const [headline, body] = busy
     ? [
         "Working through your question…",
@@ -179,6 +179,7 @@ export function Answer({ a, busy, msg, question, inspect, retry }: any) {
       {body && <p>{body}</p>}
       {!busy&&!msg&&a?.assumptions&&<p><b>Scope</b> · {a.assumptions}</p>}
       {!busy&&!msg&&a?.revision&&<small>Generated SQL · GitLab {a.revision.slice(0,8)} · schema.yml + skills.md</small>}
+      {!busy&&!msg&&a?.cached&&<p>Saved answer from {new Date(a.cached).toLocaleString([],{dateStyle:"medium",timeStyle:"short"})}. No AI question was used. <button onClick={again}>Ask again</button></p>}
       {msg && <button onClick={retry}>Edit question</button>}
     </section>
   );
@@ -472,7 +473,7 @@ function Sheet({ r, inspect }: any) {
       <div className="spread resultFoot">
         <span>
           {r.truncated ? "First " : ""}
-          {r.rows.length} {r.rows.length===1?"row":"rows"} · {r.elapsed} ms
+          {r.rows.length} {r.rows.length===1?"row":"rows"} · {r.elapsed} ms{r.rollup?" · from daily totals":""}
         </span>
         {pages > 1 && (
           <div className="row">

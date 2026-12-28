@@ -35,6 +35,8 @@ If repeated timeouts or row scans justify it, load each source table separately 
 
 Each `schema.yml` lists the unique keys of its tables. Before a query runs, [guard.mjs](web/guard.mjs) reads the SQL and works out whether a join can repeat the rows behind a SUM, AVG or COUNT. An unsafe query goes back to the AI once with the reason. If the second attempt is unsafe too, nothing runs. SQL that the parser cannot read is refused in the same way. CI confirms that every listed key is unique in the real data.
 
+Common Commerce questions run on daily totals instead of 2.7 million order lines. After the join check, [rollup.mjs](web/rollup.mjs) moves a SELECT to a totals table only when the joins, filters, groups and formulas are ones the table stores exactly. Every other query runs unchanged. Inspect SQL shows the query that ran, and the result says "from daily totals". CI compares 11 query shapes with the detailed tables.
+
 Metrics with a `sql` line are exact formulas. A result shows **Reviewed formula** when the query uses one unchanged, or **AI-written formula** otherwise. The label covers the calculation only. The filters, dates and grouping can still be wrong.
 
 The checks do not catch a wrong date column, a wrong filter, a join on an unrelated column, or averages and distinct counts that are added together in a second step. [The accuracy tests](accuracy/README.md) measure those.

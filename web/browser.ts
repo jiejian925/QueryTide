@@ -329,17 +329,19 @@ async function ask(
   previous: any,
   live: boolean,
   custom?: any,
+  fresh = false,
 ) {
   const c = snapshot?.catalog.dataset === db ? snapshot : await catalog(db);
   let d: any = custom?.queries ? custom : { plan: custom },
-    usage;
+    usage,
+    cached;
   if (live && !custom) {
     check(account.live, "AI unavailable. Use Build query.");
 
     const r = await fetch("/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-QueryTide": "studio" },
-      body: JSON.stringify({ dataset: db, question: q, previous }),
+      body: JSON.stringify({ dataset: db, question: q, previous, fresh }),
     });
     const body = await r.json();
     if (body.quota)
@@ -351,6 +353,7 @@ async function ask(
       for(const p of d.queries)p.generated={sql:"SELECT * FROM (\n"+p.sql.trim().replace(/;$/,"")+"\n) AS answer LIMIT 501",args:p.parameters||[],fields:p.fields,measures:p.measures,n:500,lineage:[]};
     }
     usage = body.usage;
+    cached = body.cached;
   } else if (!custom) {
     const index = c.examples.findIndex(
       (v: string) => v.toLowerCase() === q.trim().toLowerCase(),
@@ -365,7 +368,14 @@ async function ask(
   }
   if (d?.action === "query" && Array.isArray(d.queries)) {
     const start = performance.now();
-    const results = await runBatch(db, d.queries, c.catalog.metrics);
+    let results: any;
+    try {
+      results = await runBatch(db, d.queries, c.catalog.metrics);
+    } catch (e) {
+      // This SQL runs only in the browser, so a saved answer may never have worked.
+      if (!cached) throw e;
+      return ask(db, q, previous, live, custom, true);
+    }
     return {
       id: crypto.randomUUID(),
       dataset: db,
@@ -373,6 +383,8 @@ async function ask(
       mode: live ? "live" : "query",
       model: live ? "DeepSeek Flash" : "SQLite",
       usage,
+      cached,
+      previous,
       results,
       total_ms: Math.round(performance.now() - start),
       data_version: c.snapshot.version,

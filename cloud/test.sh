@@ -4,5 +4,6 @@ web/node_modules/.bin/esbuild web/browser.ts --bundle --platform=browser --forma
 trap 'rm -f hosted/test-engine.mjs' EXIT
 node cloud/test-guard.mjs
 node accuracy/test-score.mjs
+node cloud/test-rollup.mjs rules
 node cloud/verify.mjs
 node cloud/test-studio.mjs
