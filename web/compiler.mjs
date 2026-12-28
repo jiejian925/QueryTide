@@ -206,6 +206,7 @@ export function finish({sql, args, fields, measures: ms, n, lineage}, p, rows, s
       chart = "comparison";
     return {
       lineage,
+      reviewed: p.reviewed,
       period,
       split,
       title:

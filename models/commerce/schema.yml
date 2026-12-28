@@ -55,9 +55,29 @@ relationships:
 - supplier.s_nationkey = nation.n_nationkey
 - lineitem.l_partkey = part.p_partkey
 - lineitem.l_partkey = partsupp.ps_partkey AND lineitem.l_suppkey = partsupp.ps_suppkey
+keys:
+  lineitem: [[l_orderkey, l_linenumber]]
+  orders: [[o_orderkey]]
+  customer: [[c_custkey], [c_name]]
+  nation: [[n_nationkey], [n_name]]
+  region: [[r_regionkey], [r_name]]
+  part: [[p_partkey]]
+  supplier: [[s_suppkey], [s_name]]
+  partsupp: [[ps_partkey, ps_suppkey]]
 metrics:
-  revenue: Sum l_extendedprice times (1 minus l_discount), rounded to cents after summing. Exclude tax.
-  orders: Count distinct l_orderkey
-  deliveries: Count delivered line items, grouped by customer nation, dated by l_receiptdate.
-  gross_profit: Net revenue minus sum of l_quantity times ps_supplycost. Use both supplier and part keys.
-  late_rate: Fraction of lines received after l_commitdate.
+  revenue:
+    description: Net sales after discounts, before tax. Round to cents after summing.
+    sql: sum(lineitem.l_extendedprice * (1 - lineitem.l_discount))
+  orders:
+    description: Number of different orders.
+    sql: count(distinct lineitem.l_orderkey)
+    same_as: [count(distinct orders.o_orderkey)]
+  deliveries:
+    description: Delivered line items, grouped by customer nation, dated by l_receiptdate.
+    sql: count(lineitem.l_orderkey)
+  gross_profit:
+    description: Net revenue minus supplier cost. Join partsupp on both its supplier and part keys.
+    sql: sum(lineitem.l_extendedprice * (1 - lineitem.l_discount) - lineitem.l_quantity * partsupp.ps_supplycost)
+  late_rate:
+    description: Fraction of lines received after l_commitdate.
+    sql: avg(lineitem.l_receiptdate > lineitem.l_commitdate)

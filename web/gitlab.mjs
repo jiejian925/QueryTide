@@ -1,4 +1,5 @@
 import {parse} from "yaml";
+import {formulas} from "./guard.mjs";
 import {createRemoteJWKSet,jwtVerify} from "jose";
 const project="90796439", enc=encodeURIComponent;
 const host="https://gitlab.com/api/v4", base=host+"/projects/"+project;
@@ -51,10 +52,15 @@ export function validateFiles(db,files,reference){
       return !extra && Object.hasOwn(model.tables,t)&&model.tables[t].includes(c)
     }),"A join key is missing from the physical schema.");
   }
+  for(const [t,sets] of Object.entries(model.keys||{}))
+    safe(Object.hasOwn(model.tables,t)&&Array.isArray(sets)&&sets.length&&sets.every(k=>Array.isArray(k)&&k.length&&k.every(c=>model.tables[t].includes(c))),"A unique key is missing from the physical schema.");
+  try{formulas(model)}catch{safe(false,"A metric formula does not match the physical schema.")}
   const tests=JSON.parse(files["checks.json"]);
   safe(Array.isArray(tests)&&tests.length&&tests.every(t=>t.question&&t.reference&&Array.isArray(t.expected)),"Include a reviewed test with expected results.");
   for(const n of names.filter(n=>n.endsWith(".yml")&&n!=="schema.yml"))load(files[n]);
-  return {...expected,yaml:files["schema.yml"],skills:files["skills.md"]};
+  return {...expected,yaml:files["schema.yml"],skills:files["skills.md"],
+    // Files written before keys existed use the keys and formulas shipped with this build.
+    ...(model.keys&&{keys:model.keys,metrics:model.metrics})};
 }
 function checked(data,reference){
   const models={};
@@ -188,6 +194,6 @@ export async function studioAPI(request,env,reference){
     }
     return status();
   }catch(e){
-    return respond({detail:/^(GitLab returned|Connect GitLab|Another release|Main has|Required project|Use querytide|A valid api|No changes|A join|Physical columns|Date coverage|Dataset or|Include a reviewed|Missing grain|Keep the model|Enter a short|Production changed)/.test(e.message)?e.message:"Request failed. Check the model syntax, connection and revision."},400);
+    return respond({detail:/^(GitLab returned|Connect GitLab|Another release|Main has|Required project|Use querytide|A valid api|No changes|A join|A unique key|A metric formula|Physical columns|Date coverage|Dataset or|Include a reviewed|Missing grain|Keep the model|Enter a short|Production changed)/.test(e.message)?e.message:"Request failed. Check the model syntax, connection and revision."},400);
   }
 }

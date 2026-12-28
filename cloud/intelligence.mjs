@@ -2,7 +2,7 @@ const system = `You are QueryTide's SQLite analyst. Only use the attached schema
 Return JSON {"action":"query","assumptions":"short plain-language scope and date basis","queries":[{"title":"concise title","sql":"a single SQLite SELECT or WITH ... SELECT","parameters":[],"fields":["dimension_alias"],"measures":["numeric_alias"],"chart":"horizontal"}]}.
 If unsupported or materially ambiguous with no business default, use {"action":"clarify","message":"one focused question or explanation including valid options"}. Check coverage first. No fallback year.
 Use 1 to 4 queries. Use one coherent query for related calculations. Use CTEs, window functions, conditional aggregation, multi-hop joins and prior-period comparisons as appropriate. For top entity plus another metric, return the metric for that same entity, preserving the requested scope, not a separate ranking. If asked for total annual revenue after a filtered ranking compute the total across ALL modes unless restricted. Use only requested metrics. No prewritten SQL exists.
-SQL must use real table and column names. Use plain unquoted identifiers, simple unique snake_case output aliases matching fields and measures exactly, no comments, no semicolon, no star projections except COUNT(*), no recursive or cross joins. Bind filter values via ? placeholders and parameters in occurrence order, including repeats. Use single quotes for date formats and literal constants. Prefer date ranges for indexes. Do not group a single country's answer into multiple unrelated sheets. Order chronologically for time series, highest first for rankings. Use decimals for division. Fractions use suffix _rate. Limit to 500 rows. For line charts use month or year, for categories horizontal, comparisons by time and category comparison, individual details table. Give the actual result only via query output.`;
+SQL must use real table and column names. Use plain unquoted identifiers, simple unique snake_case output aliases matching fields and measures exactly, no comments, no semicolon, no star projections except COUNT(*), no recursive or cross joins. Bind filter values via ? placeholders and parameters in occurrence order, including repeats. Use single quotes for date formats and literal constants. Prefer date ranges for indexes. Do not group a single country's answer into multiple unrelated sheets. Order chronologically for time series, highest first for rankings. Use decimals for division. Fractions use suffix _rate. Copy the sql of a listed metric exactly when it answers the question. The keys list which columns identify one row of a table. Never SUM, AVG or COUNT a column from a table whose rows repeat after a join. Total that table in a CTE first. Limit to 500 rows. For line charts use month or year, for categories horizontal, comparisons by time and category comparison, individual details table. Give the actual result only via query output.`;
 const baseModels=()=>JSON.parse(decode("/_models.json"));
 const replicas=()=>JSON.parse(decode("/_replicas.json"));
 async function activeModels(env){
@@ -39,6 +39,9 @@ async function plan(r, env) {
       if(decision.action==="clarify")return json({decision:{action:"clarify",message:String(decision.message).slice(0,600)},quota:q});
       if(!Array.isArray(decision.queries)||!decision.queries.length||decision.queries.length>4)throw Error("Return 1 to 4 SELECTs.");
       const compiled=decision.queries.map(x=>statement(model,x));
+      // Older releases have no keys or formulas. Those of this build describe the same tables.
+      const rules=model.keys?model:{...baseModels().models[db],tables:model.tables};
+      decision.queries.forEach((x,i)=>{x.reviewed=inspect(rules,x.sql.trim().replace(/;$/,""),compiled[i].measures).reviewed});
       const results=[];
       if(db==="commerce"){
         for(const [i,query] of compiled.entries()){
@@ -56,8 +59,10 @@ async function plan(r, env) {
         message.includes("D1_ERROR")?"The generated SQL did not run in SQLite.":"The model returned an invalid response.";
       console.warn("Query failure",db,attempt,issue,message.match(/no such (?:table|column|function): [\w.]+/i)?.[0]||"");
       if(/timeout|timed out|overloaded|exceeded|reset/i.test(message))break;
-      data.correction={issue:/^(D1_ERROR:|Check |Use |Only |Missing |The query)/.test(message)?message.slice(0,220):"Check SQLite syntax, field names and JSON.",previous:decision?.queries};
+      data.correction={issue:/^(D1_ERROR:|Check |Use |Only |Missing |The query)/.test(message)?message.slice(0,420):"Check SQLite syntax, field names and JSON.",previous:decision?.queries};
     }
   }
-  return json({detail:issue+" Try a shorter date range or rephrase the calculation.",quota:q},422);
+  const detail=/^Check the (joins|count)/.test(issue)?"The generated SQL could have counted some rows more than once, so it was not run. Ask for one total at a time, or name what to count.":
+    issue+" Try a shorter date range or rephrase the calculation.";
+  return json({detail,quota:q},422);
 }

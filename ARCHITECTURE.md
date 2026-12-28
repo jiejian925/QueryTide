@@ -28,8 +28,16 @@ If repeated timeouts or row scans justify it, load each source table separately 
 |---|---|---|
 | [Databricks Genie](https://docs.databricks.com/aws/en/genie-agents/best-practices) | Structured context, narrowly defined business terms and explicit clarification policies improve consistency. | Implemented scope notes and targeted clarification instructions. Date coverage is checked before spending an AI request. Each response includes a revision. |
 | [Snowflake Cortex Analyst](https://docs.snowflake.com/en/user-guide/views-semantic/verified-query-repository) | Reviewed natural-language questions paired with verified SQL provide an accuracy baseline. Snowflake can use verified queries to guide generation. | Adapted as test-only cases. GitLab runs independent small fixtures. The full-data suite runs offline. The planner never receives the reference queries. |
-| [dbt Semantic Layer](https://docs.getdbt.com/docs/use-dbt-semantic-layer/dbt-sl) | Definitions live in one governed project, and automation resolves joins. | Each schema describes physical columns, grain, measures and join keys. The model writes its own joins. Further work could add a static cardinality checker for every generated join and reject unsafe fan-out before execution. |
+| [dbt Semantic Layer](https://docs.getdbt.com/docs/use-dbt-semantic-layer/dbt-sl) | Definitions live in one governed project, and automation resolves joins. | Each schema describes physical columns, grain, measures and join keys. The model writes its own joins. A checker refuses joins that would count a row more than once. See [Query checks](#query-checks). |
 | [Lightdash](https://docs.lightdash.com/llms.txt) | Skills can be downloaded, validated and versioned as code. | One skills.md per database follows the same branch as its YAML. A signed protected-branch release can update guidance without shipping a replacement UI. |
+
+### Query checks
+
+Each `schema.yml` lists the unique keys of its tables. Before a query runs, [guard.mjs](web/guard.mjs) reads the SQL and works out whether a join can repeat the rows behind a SUM, AVG or COUNT. An unsafe query goes back to the AI once with the reason. If the second attempt is unsafe too, nothing runs. SQL that the parser cannot read is refused in the same way. CI confirms that every listed key is unique in the real data.
+
+Metrics with a `sql` line are exact formulas. A result shows **Reviewed formula** when the query uses one unchanged, or **AI-written formula** otherwise. The label covers the calculation only. The filters, dates and grouping can still be wrong.
+
+The checks do not catch a wrong date column, a wrong filter, a join on an unrelated column, or averages and distinct counts that are added together in a second step. [The accuracy tests](accuracy/README.md) measure those.
 
 ### Validation and limitations
 

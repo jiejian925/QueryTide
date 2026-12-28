@@ -38,6 +38,11 @@ export const fmt = (k: string, v: number) =>
     : k === "change_pp"
       ? (v > 0 ? "+" : "") + v.toFixed(2) + " pp"
       : v.toLocaleString("en-US");
+/** Short labels keep large values inside the chart. The table shows every digit. */
+const tag = (k: string, v: number) =>
+  Math.abs(v) < 1e6 || k.endsWith("_rate") || k === "change_pp"
+    ? fmt(k, v)
+    : v.toLocaleString("en-US", { notation: "compact", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const month = (b: string) =>
   /^\d{4}-\d\d-\d\d$/.test(b)
     ? new Date(b).toLocaleDateString("en-US", {
@@ -180,7 +185,7 @@ export function Plot({
                 style={{ width: Math.max(0, (values[i] * 100) / bound) + "%" }}
               />
             </div>
-            <strong>{fmt(k, values[i])}</strong>
+            <strong title={fmt(k, values[i])}>{tag(k, values[i])}</strong>
           </div>
         ))}
       </div>
@@ -277,7 +282,7 @@ export function Plot({
                 />
               )}
               {i === active && (
-                <em style={{ top: y(values[i]) + "%" }}>{fmt(k, values[i])}</em>
+                <em style={{ top: y(values[i]) + "%" }}>{tag(k, values[i])}</em>
               )}
               <span>{month(r.bucket)}</span>
             </div>
