@@ -30,8 +30,8 @@ for dataset in ("delivery","flights","racing"):
         answers[question]=result
     bundle["data"][dataset]=dict(catalog=catalog,answers=answers,followups=followups)
 html=(static/"index.html").read_text().replace('<link rel="stylesheet" href="/studio.css">','')
-font=base64.b64encode((static/"dm.woff2").read_bytes()).decode()
-css=(static/"style.css").read_text().replace("dm.woff2","data:font/woff2;base64,"+font)
+font=base64.b64encode((static/"archivo.woff2").read_bytes()).decode()
+css=(static/"style.css").read_text().replace("archivo.woff2","data:font/woff2;base64,"+font)
 html=html.replace('<link rel="stylesheet" href="/style.css">','<style>'+css+'</style>')
 js="window.PACK="+json.dumps(bundle)+";\n"+(static/"app.js").read_text()
 html=html.replace('<script src="/app.js"></script>',"<script>"+js.replace("</script","<\\/script")+"</script>")

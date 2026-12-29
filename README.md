@@ -10,15 +10,15 @@
   <a href="datasets/README.md">Data sources</a>
 </p>
 
-**QueryTide** turns questions into charts you can audit. Choose a dataset, ask DeepSeek a question or build your own query. The live model writes SQLite queries from versioned YAML and analysis skills. [Global Commerce](https://querytide.vibrantgoldfish3.chatgpt.site/?dataset=commerce) runs on eight cloud tables. [Read about the architecture and cost comparison](ARCHITECTURE.md). Open **Query details** to see the calculation behind a chart.
+**QueryTide** turns questions into charts you can audit. Choose a dataset, ask DeepSeek a question or build your own query. The live model writes SQLite queries from versioned YAML and analysis skills. [Global Commerce](https://querytide.vibrantgoldfish3.chatgpt.site/?dataset=commerce) runs on eight cloud tables. [Read about the architecture and cost comparison](ARCHITECTURE.md). The words of a question such as **Arrival delay rate by month at all airports in 2013** are its controls. Change one and the answer changes. The bar above shows every day or season against the average. Drag over it to choose dates. Press a month or an airport to break it down. **Show SQL** opens the calculation behind a chart.
 
 > **Try it in your browser**<br>
-> [Open the web app](https://querytide.vibrantgoldfish3.chatgpt.site) without an account. Choose **Build query** to compare metrics and dates without an API key. Select **Benchmarks → Hard** to compare recorded answers with independent calculations. The [standalone demo](Delivery-Lens.html) is also available for offline viewing.
+> [Open the web app](https://querytide.vibrantgoldfish3.chatgpt.site) without an account. Change the measure, grouping, filter or dates in the question without an API key. Select **More → Benchmarks → Hard** to compare recorded answers with independent calculations. The [standalone demo](Delivery-Lens.html) is also available for offline viewing.
 
-![Dashboard tour cycling through synthetic delivery orders, NYC flights and Formula 1 race results](media/tour.gif)
+![Tour of the answers for synthetic delivery orders, NYC flights and Formula 1 race results](media/tour.gif)
 
 <details>
-<summary>Prefer still images? Open the dashboard gallery</summary>
+<summary>Prefer still images? Open the gallery</summary>
 
 [Delivery orders](dashboard.png) · [NYC flights](datasets/flights.png) · [Formula 1](datasets/racing.png) · [Mobile](mobile.png)
 
@@ -28,9 +28,9 @@
 
 > Which Chinese drivers raced in F1, and in which seasons?
 
-**Guanyu Zhou raced in 2022, 2023 and 2024.** QueryTide can identify the driver and build a season chart from separate SQL statements in one request. The Formula 1 example also lets you inspect the 68 individual Grand Prix result rows. [Try it in Race performance](https://querytide.vibrantgoldfish3.chatgpt.site/?dataset=racing).
+**Guanyu Zhou raced in 2022, 2023 and 2024.** QueryTide can identify the driver and build a season chart from separate SQL statements in one request. The Formula 1 example also lets you inspect the 68 individual Grand Prix result rows. [Try it in Formula 1](https://querytide.vibrantgoldfish3.chatgpt.site/?dataset=racing).
 
-Use **Build query → Records** to explore individual orders, scheduled flights or race results without using the AI quota.
+Use **More → Records** to explore individual orders, scheduled flights or race results without using the AI quota.
 
 ## One question, all the way to the rows
 
@@ -71,7 +71,7 @@ The hosted [Model Studio](https://querytide.vibrantgoldfish3.chatgpt.site/?datas
 
 The screenshot below shows the standalone dashboard sandbox.
 
-[![Model Studio with a delivery metric on a feature branch and a simulated GitLab connection](media/studio.png)](STUDIO.md)
+[![Model Studio showing the delivery model on the main branch](media/studio.png)](STUDIO.md)
 
 [Try the five-minute walkthrough](STUDIO.md) · [Connect hosted GitLab](STUDIO-CICD.md#connect-once) · [Workflow research](STUDIO.md#workflow-research)
 

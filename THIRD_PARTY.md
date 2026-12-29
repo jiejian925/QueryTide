@@ -1,6 +1,6 @@
 # Third-party notices
 
-The prebuilt application contains the following frontend dependencies. DM Sans is distributed with its [font license](static/font-license.txt). See [dataset credits and licenses](datasets/README.md) for the two open data snapshots.
+The prebuilt application contains the following frontend dependencies. Archivo is distributed with its [font license](static/font-license.txt). See [dataset credits and licenses](datasets/README.md) for the two open data snapshots.
 
 ## react
 

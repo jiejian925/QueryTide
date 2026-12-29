@@ -119,17 +119,17 @@ assert.deepEqual((await ask([[right]],{release:unreadable})).first.warning,["Que
 console.warn=failure;
 
 // The page names the mismatch, and a reviewed formula alone no longer looks like an approval.
-const page=buildSync({stdin:{contents:`import {renderToStaticMarkup as html} from "react-dom/server";import {createElement as h} from "react";import {Answer,Results} from "./answer";
-export const show=a=>[html(h(Answer,{a})),html(h(Results,{a}))].flatMap(x=>[x,x]).map((x,i)=>i%2?x:x.replace(/<svg.*?<\\/svg>/g,"").replace(/<[^>]+>/g," ").replace(/\\s+/g," "))`,resolveDir:"web",loader:"tsx"},
+const page=buildSync({stdin:{contents:`import {renderToStaticMarkup as html} from "react-dom/server";import {createElement as h} from "react";import {Answer} from "./answer";
+export const show=a=>[html(h(Answer,{a}))].flatMap(x=>[x,x]).map((x,i)=>i%2?x:x.replace(/<svg.*?<\\/svg>/g,"").replace(/<[^>]+>/g," ").replace(/\\s+/g," "))`,resolveDir:"web",loader:"tsx"},
   bundle:true,write:false,format:"esm",platform:"browser",jsx:"automatic",define:{"process.env.NODE_ENV":'"production"'}}).outputFiles[0].text;
 const {show}=await import("data:text/javascript;base64,"+Buffer.from(page).toString("base64"));
 const answer=x=>({question:pair.question,dataset:"flights",results:[{...x,rows:[{[pair.measure]:0.25}],filters:[],metric:pair.measure,chart:"table",elapsed:1}]});
-const [warned,warnedHtml,sheet,sheetHtml]=show(answer({...twice.first,reviewed:{[pair.measure]:true}})), [calm]=show(answer(plain.first));
+const [warned,warnedHtml]=show(answer({...twice.first,reviewed:{[pair.measure]:true}})), [calm]=show(answer(plain.first));
 assert(warned.includes("Check this answer")&&warned.includes(twice.first.warning[0]));
 assert(!calm.includes("Check this answer"));
-assert(sheet.includes("Checked by code")&&sheet.includes("Chosen by the AI"));
+assert(warned.includes("Checked by code")&&warned.includes("Chosen by the AI"));
 // The badge was an icon and a chip over the result. The receipt still says which formula a measure uses.
-assert(!/badge-check|· reviewed formula/i.test(warnedHtml+sheetHtml));
+assert(!/badge-check|· reviewed formula/i.test(warnedHtml));
 console.log("Receipt, one retry, warnings, saved answers, follow-ups and older releases passed");
 // The page renderer keeps a message port open, which would hold this process.
 process.exit(0);

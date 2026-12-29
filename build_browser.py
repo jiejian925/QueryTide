@@ -27,7 +27,7 @@ for name in [
     "style.css",
     "studio.css",
     "benchmark.json",
-    "dm.woff2",
+    "archivo.woff2",
     "font-license.txt",
 ]:
     shutil.copyfile(Path("static") / name, out / name)

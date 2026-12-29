@@ -1,297 +1,356 @@
-import { useState, useId } from "react";
-import {
-  ChartLine,
-  ChartColumn,
-  Table2,
-  Download,
-  CodeXml,
-  Lightbulb,
-  ArrowUpRight,
-  Hash,
-  Clock3,
-  Percent,
-  Layers,
-} from "lucide-react";
-export const labels: Record<string, string> = {
-  bucket: "Group",
-  constructor: "constructor",
-  late_rate: "Late delivery rate",
-  eligible_orders: "Eligible orders",
-  late_orders: "Late orders",
-  arrivals: "Recorded arrivals",
-  delayed: "Delayed arrivals",
-  delay_rate: "Arrival delay rate",
-  entries: "Race entries",
-  podiums: "Podium finishes",
-  podium_rate: "Podium rate",
-  change_pp: "Change (pp)",
-  purchase_month: "purchase month",
-  pit_band: "pit stop band",
-  driver_origin: "driver nationality",
-  destination_zone: "destination time zone",
-  circuit_type: "circuit type",
-  aircraft: "engine type",
-};
-export const fmt = (k: string, v: number) =>
-  k.endsWith("_rate")
-    ? (100 * v).toFixed(2) + "%"
-    : k === "change_pp"
-      ? (v > 0 ? "+" : "") + v.toFixed(2) + " pp"
-      : v.toLocaleString("en-US");
-/** Short labels keep large values inside the chart. The table shows every digit. */
-const tag = (k: string, v: number) =>
-  Math.abs(v) < 1e6 || k.endsWith("_rate") || k === "change_pp"
-    ? fmt(k, v)
-    : v.toLocaleString("en-US", { notation: "compact", minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const month = (b: string) =>
-  /^\d{4}-\d\d-\d\d$/.test(b)
-    ? new Date(b).toLocaleDateString("en-US", {
-        month: "short",
-        timeZone: "UTC",
-      })
-    : b;
-const time = (p: any) =>
-  ["month", "purchase_month", "season"].includes(p.group_by);
-const chartOf = (a: any) =>
-  a.analysis?.chart ||
-  (time(a.plan) ? "line" : a.rows.length > 5 ? "horizontal" : "bar");
-export const keyOf = (a: any) =>
-  a.analysis?.operation === "change" ? "change_pp" : a.plan.metric;
-const palette = ["#008778", "#6265d9", "#e4833a"];
-function Spark({ numbers, color }: { numbers: number[]; color: string }) {
-  const id = useId(),
-    lo = Math.min(...numbers),
-    hi = Math.max(...numbers);
-  const path = numbers
-    .map(
-      (v, i) =>
-        (i ? "L" : "M") +
-        (2 + (i * 96) / (numbers.length - 1 || 1)) +
-        "," +
-        (32 - (26 * (v - lo)) / (hi - lo || 1)),
-    )
-    .join(" ");
-  return (
-    <svg className="spark" viewBox="0 0 100 42">
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop stopColor={color} stopOpacity=".22" />
-          <stop offset="1" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={path + " L98 42 H2 Z"} fill={"url(#" + id + ")"} />
-      <path
-        d={path}
-        fill="none"
-        stroke={color}
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
+import { useId, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
+import { useWidth } from "./frame";
+import { useLook } from "./look";
+import { bucket, cap, fmt, isRate, monthName, name, nextMonth, period, tag, value } from "./view";
+import type { View, Wave } from "./view";
+
+/** Orange is above the average and teal below it. A measure without an average gets one color. */
+export const tone = (view: View, v: number) =>
+  view.avg !== undefined && view.rows.length > 1
+    ? v >= view.avg
+      ? "var(--up)"
+      : "var(--down)"
+    : view.k === "change_pp"
+      ? v > 0
+        ? "var(--up)"
+        : "var(--down)"
+      : "var(--flat)";
+
+/** Round axis steps that hold every value and always include zero. */
+export function scale(values: number[]) {
+  let lo = Math.min(0, ...values);
+  let hi = Math.max(0, ...values);
+  if (lo === hi) hi = 1;
+  const raw = (hi - lo) / 4;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((x) => x * p).find((x) => x * 4 >= (hi - lo) * 0.999999)!;
+  const ticks: number[] = [];
+  for (let i = Math.floor(lo / step + 1e-9); i <= Math.ceil(hi / step - 1e-9); i++) ticks.push(i * step);
+  return { ticks, lo: ticks[0], hi: ticks.at(-1)! };
 }
-export function Metrics({
-  a,
-  metric,
-  set,
-}: {
-  a: any;
-  metric: string;
-  set: (k: string) => void;
-}) {
-  const { rows, definition: d, plan: p } = a;
-  if (!rows.length) return null;
-  const sum = (k: string) => rows.reduce((s: number, r: any) => s + r[k], 0);
-  const metrics = d.denominator
-    ? [p.metric, d.denominator, d.numerator]
-    : [p.metric];
-  if (keyOf(a) === "change_pp") return null;
+const axis = (k: string, v: number) =>
+  isRate(k)
+    ? +(100 * v).toFixed(2) + "%"
+    : Math.abs(v) >= 1e4
+      ? v.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 2 })
+      : +v.toFixed(2) + "";
+
+type Marks = { view: View; pick?: string; onPick?: (key: string) => void; hollow?: boolean; small?: boolean };
+/** One stop in the tab order for the whole chart. The arrow keys move between its marks. */
+function useArrows(view: View, pick: string | undefined, onPick?: (key: string) => void) {
+  return (e: KeyboardEvent<Element>) => {
+    if (!onPick) return;
+    const at = view.rows.findIndex((r) => r.key === pick);
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    const next = e.key === "Home" ? 0 : e.key === "End" ? view.rows.length - 1 : step ? at + step : -1;
+    const row = view.rows[next];
+    const mark = row && e.currentTarget.querySelector<HTMLElement>(`[data-mark="${CSS.escape(row.key)}"]`);
+    if (!mark) return;
+    e.preventDefault();
+    onPick(row.key);
+    mark.focus({ preventScroll: true });
+  };
+}
+export function Columns({ view, pick, onPick, hollow, small, line, height }: Marks & { line?: boolean; height: number }) {
+  const [box, width] = useWidth(small ? 320 : 860);
+  const arrows = useArrows(view, pick, onPick);
+  const { rows, k, avg } = view;
+  const { ticks, lo, hi } = scale(rows.map((r) => r.v));
+  const left = small ? 0 : 12 + 7.6 * Math.max(...ticks.map((t) => axis(k, t).length));
+  const right = small ? 0 : 8;
+  const top = 26;
+  const bottom = 24;
+  const X = (width - left - right) / rows.length;
+  const y = (v: number) => top + ((height - top - bottom) * (hi - v)) / (hi - lo);
+  const bar = Math.min(small ? 24 : 34, X * 0.6);
+  const band = Math.min(X - 2, 100);
+  // Months keep three letters, or one where only that fits. Other labels are thinned instead.
+  const months = rows.every((r) => /^[A-Z][a-z]+( \d{4})?$/.test(r.name)) && view.time;
+  const label = (s: string) => (months ? (X < 27 && rows.length <= 12 ? s[0] : s.slice(0, 3) + s.replace(/^\S+/, "")) : s);
+  const every = Math.ceil((Math.max(...rows.map((r) => label(r.name).length)) * 7 + 6) / X);
+  const chosen = rows.find((r) => r.key === pick);
+  const points = rows.map((r, i) => [left + X * (i + 0.5), y(r.v)]);
   return (
-    <div
-      className="metrics"
-      style={{ gridTemplateColumns: "repeat(" + metrics.length + ",1fr)" }}
-    >
-      {metrics.map((k, i) => {
-        let Icon = [d.denominator ? Percent : Hash, Layers, Clock3][i];
-        return (
-          <button
-            key={k}
-            aria-pressed={metric === k}
-            onClick={() => set(k)}
-            className="metric"
-            style={{ "--accent": palette[i] } as any}
-          >
-            <div className="row">
-              <i>
-                <Icon />
-              </i>
-              {labels[k]}
-            </div>
-            <div className="spread">
-              <strong>
-                {fmt(
-                  k,
-                  k === p.metric && d.denominator
-                    ? sum(d.numerator) / sum(d.denominator)
-                    : sum(k),
-                )}
-              </strong>
-              {rows.length > 1 && (
-                <Spark
-                  numbers={rows.map((r: any) => r[k])}
-                  color={palette[i]}
+    <div className="plot" ref={box} onKeyDown={arrows}>
+      <svg viewBox={`0 0 ${width} ${height}`} height={height} role="group" aria-label={name(k) + " by " + name(view.dim || "group")}>
+        {ticks.map((t) =>
+          small && t ? null : (
+            <g key={t}>
+              <path d={`M${left} ${y(t)}H${width - right}`} stroke={t ? "var(--hair)" : "var(--mute)"} strokeOpacity={t ? 1 : 0.6} />
+              {!small && (
+                <text x={left - 8} y={y(t) + 4} textAnchor="end">
+                  {axis(k, t)}
+                </text>
+              )}
+            </g>
+          ),
+        )}
+        {line && (
+          <path
+            d={points.map(([x, v], i) => (i ? "L" : "M") + x.toFixed(1) + " " + v.toFixed(1)).join("")}
+            fill="none"
+            stroke="var(--flat)"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+        )}
+        {rows.map((r, i) => {
+          const [x, v] = points[i];
+          const on = r === chosen;
+          const color = tone(view, r.v);
+          const tall = Math.abs(y(0) - v);
+          const round = Math.min(4, tall, bar / 2);
+          const down = r.v < 0 ? 1 : -1;
+          return (
+            <g
+              key={r.key}
+              className="mk"
+              data-mark={r.key}
+              {...(onPick
+                ? {
+                    tabIndex: on || (!chosen && !i) ? 0 : -1,
+                    role: "button",
+                    "aria-pressed": on,
+                    onClick: () => onPick(r.key),
+                    onKeyDown: (e: KeyboardEvent) => {
+                      if (e.key !== "Enter" && e.key !== " ") return;
+                      e.preventDefault();
+                      onPick(r.key);
+                    },
+                  }
+                : { role: "img" })}
+              aria-label={r.name + ", " + fmt(k, r.v)}
+            >
+              {on && !small && (
+                <rect x={x - band / 2} y={2} width={band} height={height - 4} rx={4} fill="var(--sunk)" />
+              )}
+              <rect
+                className="hit"
+                x={x - X / 2 + Math.min(1, X / 8)}
+                y={2}
+                width={Math.max(1, X - 2)}
+                height={height - 4}
+                rx={4}
+                fill="transparent"
+              />
+              {line ? (
+                (X >= 14 || on) && (
+                  <circle
+                    cx={x}
+                    cy={v}
+                    r={on ? 6 : 4.5}
+                    fill={hollow ? "var(--bg)" : color}
+                    stroke={hollow ? color : "var(--bg)"}
+                    strokeWidth="2"
+                  />
+                )
+              ) : (
+                <path
+                  d={`M${x - bar / 2} ${y(0)}v${down * (tall - round)}q0 ${down * round} ${round} ${down * round}h${bar - 2 * round}q${round} 0 ${round} ${-down * round}v${-down * (tall - round)}z`}
+                  fill={hollow ? "var(--bg)" : color}
+                  stroke={hollow ? color : undefined}
+                  strokeWidth={hollow ? 2 : undefined}
                 />
               )}
-            </div>
-          </button>
-        );
-      })}
+              {(on || (i % every === 0 && Math.abs(i - rows.indexOf(chosen!)) >= (chosen ? every : 0))) && (
+                <text x={x} y={height - 6} textAnchor="middle" className={on ? "on" : undefined}>
+                  {label(r.name)}
+                </text>
+              )}
+            </g>
+          );
+        })}
+        {avg !== undefined && rows.length > 1 && (
+          <path
+            d={`M${left} ${y(avg)}H${width - right}`}
+            stroke="var(--ink)"
+            strokeWidth="1.5"
+            strokeDasharray="6 4"
+            pointerEvents="none"
+          />
+        )}
+        {(small ? rows.filter((r) => r.key === view.peak) : chosen ? [chosen] : []).map((r) => {
+          const [x, v] = points[rows.indexOf(r)];
+          const half = tag(k, r.v).length * 4;
+          return (
+            <text
+              key={r.key}
+              className="v"
+              x={Math.min(width - right - half, Math.max(left + half, x))}
+              y={Math.min(v, y(0)) - 8}
+              textAnchor="middle"
+              pointerEvents="none"
+            >
+              {tag(k, r.v)}
+            </text>
+          );
+        })}
+      </svg>
     </div>
   );
 }
-export function Plot({
-  rows,
-  k,
-  kind,
-}: {
-  rows: any[];
-  k: string;
-  kind: string;
-}) {
-  const [idx, hover] = useState<number | null>(null),
-    id = useId();
-  const values = rows.map((r) => r[k]),
-    max = Math.max(...values),
-    peak = values.indexOf(max),
-    active = idx ?? peak;
-  const bound = Math.max(...values.map(Math.abs)) || 1,
-    neg = kind === "diverging" || Math.min(...values) < 0;
-  const unit = Math.pow(10, Math.floor(Math.log10(bound / 4))),
-    top = Math.ceil(bound / (4 * unit)) * 4 * unit;
-  const y = (v: number) =>
-    neg ? 50 - (47 * v) / bound : 100 - (v * 100) / top;
-  const x = (i: number) => (100 * (i + 0.5)) / rows.length;
-  const path = values
-    .map((v, i) => (i ? "L" : "M") + x(i) + "," + y(v))
-    .join(" ");
-  if (kind === "horizontal")
-    return (
-      <div className="horizontal" data-chart={kind}>
+/** Ranked bars. The first ones open the list, and one press shows the rest. */
+export function Bars({ view, pick, onPick, hollow, small }: Marks) {
+  const [box, width] = useWidth(small ? 320 : 860);
+  const [all, A] = useState(false);
+  const arrows = useArrows(view, pick, onPick);
+  const { k, avg } = view;
+  const phone = width < 560;
+  const limit = small ? 6 : phone ? 8 : 16;
+  const cut = view.rows.length > limit + 2 && !all;
+  const rows = cut ? view.rows.slice(0, limit) : view.rows;
+  const lo = Math.min(0, ...view.rows.map((r) => r.v));
+  const span = Math.max(0, ...view.rows.map((r) => r.v)) - lo || 1;
+  const names = small ? 110 : phone ? 104 : 168;
+  const room = Math.max(...rows.map((r) => tag(k, r.v).length)) * 8 + 12;
+  // Sixteen airlines fit the same height as three airports.
+  const pitch = Math.max(phone ? 28 : 25, Math.min(34, 420 / rows.length));
+  const Tag = onPick ? "button" : "div";
+  const chosen = rows.some((r) => r.key === pick);
+  return (
+    <div className="plot" ref={box} onKeyDown={arrows}>
+      <div
+        className="bars"
+        role="group"
+        aria-label={name(k) + " by " + name(view.dim || "group")}
+        style={{ "--names": names + "px", "--room": room + "px", "--pitch": pitch + "px" } as any}
+      >
         {rows.map((r, i) => (
-          <div key={r.bucket}>
-            <span>{month(r.bucket)}</span>
-            <div>
-              <b
-                style={{ width: Math.max(0, (values[i] * 100) / bound) + "%" }}
+          <Tag
+            key={r.key}
+            className="bar"
+            data-mark={r.key}
+            {...(onPick
+              ? {
+                  type: "button",
+                  "aria-pressed": r.key === pick,
+                  tabIndex: r.key === pick || (!chosen && !i) ? 0 : -1,
+                  onClick: () => onPick(r.key),
+                }
+              : {})}
+            aria-label={onPick ? r.name + ", " + fmt(k, r.v) : undefined}
+          >
+            <span>{r.name}</span>
+            <span className="track">
+              <i
+                style={{
+                  marginLeft: ((Math.min(0, r.v) - lo) / span) * 100 + "%",
+                  width: (Math.abs(r.v) / span) * 100 + "%",
+                  ...(hollow
+                    ? { boxShadow: "inset 0 0 0 2px " + tone(view, r.v) }
+                    : { background: tone(view, r.v) }),
+                }}
               />
-            </div>
-            <strong title={fmt(k, values[i])}>{tag(k, values[i])}</strong>
+              <b>{tag(k, r.v)}</b>
+            </span>
+          </Tag>
+        ))}
+        {avg !== undefined && view.rows.length > 1 && (
+          <div className="avg">
+            <i style={{ left: (100 * (avg - lo)) / span + "%" }} />
+            <em style={{ left: (100 * (avg - lo)) / span + "%" }}>Average {fmt(k, avg)}</em>
           </div>
+        )}
+      </div>
+      {view.rows.length > limit + 2 &&
+        (small ? (
+          <p>{view.rows.length - limit} more in the full answer</p>
+        ) : (
+          <button type="button" className="link" onClick={() => A(!all)}>
+            {all ? "Show the first " + limit : "Show all " + view.rows.length}
+          </button>
+        ))}
+    </div>
+  );
+}
+const lines = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)"];
+/** One line per group over the same periods. */
+export function Comparison({ r, metric, hollow }: { r: any; metric: string; hollow?: boolean }) {
+  const [box, full] = useWidth(860);
+  const times = [...new Set<string>(r.rows.map((v: any) => String(v[r.period])))].sort();
+  const groups = [...new Set<string>(r.rows.map((v: any) => String(v[r.split] ?? "Unknown")))].sort();
+  const values = r.rows.map((v: any) => v[metric]).filter(Number.isFinite);
+  if (!values.length) return null;
+  const { ticks, lo, hi } = scale(values);
+  const width = Math.max(full, times.length * 26 + 60);
+  const height = 286;
+  const left = 12 + 7.6 * Math.max(...ticks.map((t) => axis(metric, t).length));
+  const x = (i: number) => left + 16 + (i * (width - left - 48)) / (times.length - 1 || 1);
+  const y = (v: number) => 14 + ((height - 40) * (hi - v)) / (hi - lo);
+  const label = (s: string) =>
+    /^\d{4}-\d\d/.test(s) && r.period.includes("month") ? monthName(s.slice(0, 7) + "-01", true) + " " + s.slice(0, 4) : s;
+  const every = Math.ceil((Math.max(...times.map((t) => label(t).length)) * 7 + 8) / (x(1) - x(0) || width));
+  return (
+    <div className="plot">
+      <div className="key">
+        {groups.map((g, i) => (
+          <span key={g}>
+            <i style={{ background: lines[i % 6] }} />
+            {bucket(r.split, g)}
+          </span>
         ))}
       </div>
-    );
-  return (
-    <div className="scroll">
-      <div
-        className="plotwrap"
-        style={{
-          minWidth: Math.max(
-            260,
-            rows.length *
-              (kind === "line"
-                ? 21
-                : Math.max(
-                    36,
-                    Math.max(...rows.map((r: any) => month(r.bucket).length)) *
-                      7 +
-                      14,
-                  )),
-          ),
-        }}
-      >
-        <div
-          className="plot"
-          data-chart={kind}
-          onMouseLeave={() => hover(null)}
-        >
-          {[0, 1, 2, 3, 4].map((j) => {
-            const v = neg ? (bound * (2 - j)) / 2 : (top * (4 - j)) / 4;
+      <div className="scroll" ref={box} tabIndex={0} role="group" aria-label={r.title}>
+        <svg viewBox={`0 0 ${width} ${height}`} height={height} style={{ width }}>
+          {ticks.map((t) => (
+            <g key={t}>
+              <path d={`M${left} ${y(t)}H${width}`} stroke="var(--hair)" />
+              <text x={left - 8} y={y(t) + 4} textAnchor="end">
+                {axis(metric, t)}
+              </text>
+            </g>
+          ))}
+          {times.map(
+            (t, i) =>
+              i % every === 0 && (
+                <text textAnchor="middle" x={x(i)} y={height - 5} key={t}>
+                  {label(t)}
+                </text>
+              ),
+          )}
+          {groups.map((g, j) => {
+            const points = times.map(
+              (t) => r.rows.find((v: any) => String(v[r.split] ?? "Unknown") === g && String(v[r.period]) === t)?.[metric],
+            );
             return (
-              <div
-                className="grid"
-                style={{
-                  top: y(v) + "%",
-                  borderTop: neg && v === 0 ? "1px solid #607b75" : undefined,
-                }}
-                key={j}
-              >
-                <span>
-                  {k.endsWith("_rate")
-                    ? +(v * 100).toFixed(2) + "%"
-                    : +v.toFixed(2)}
-                </span>
-              </div>
+              <g key={g}>
+                <path
+                  d={points
+                    .map((v, i) =>
+                      Number.isFinite(v) ? (Number.isFinite(points[i - 1]) ? "L" : "M") + x(i) + " " + y(v) : "",
+                    )
+                    .join(" ")}
+                  fill="none"
+                  stroke={lines[j % 6]}
+                  strokeWidth="2.5"
+                  strokeLinejoin="round"
+                />
+                {points.map(
+                  (v, i) =>
+                    Number.isFinite(v) && (
+                      <circle
+                        key={i}
+                        cx={x(i)}
+                        cy={y(v)}
+                        r="4.5"
+                        fill={hollow ? "var(--bg)" : lines[j % 6]}
+                        stroke={hollow ? lines[j % 6] : "var(--bg)"}
+                        strokeWidth="2"
+                      >
+                        <title>{bucket(r.split, g) + ", " + label(times[i]) + ": " + value(metric, v)}</title>
+                      </circle>
+                    ),
+                )}
+              </g>
             );
           })}
-          {kind === "line" && (
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-              <defs>
-                <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-                  <stop stopColor="#11b196" stopOpacity=".27" />
-                  <stop offset="1" stopColor="#11b196" stopOpacity=".02" />
-                </linearGradient>
-              </defs>
-              <path
-                d={
-                  path + " L" + x(rows.length - 1) + ",100 L" + x(0) + ",100 Z"
-                }
-                fill={"url(#" + id + ")"}
-              />
-              <path
-                d={path}
-                stroke="#008778"
-                strokeWidth="3"
-                fill="none"
-                strokeLinejoin="round"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
-          )}
-          {rows.map((r, i) => (
-            <div
-              className={"point " + (active === i ? "active" : "")}
-              key={r.bucket}
-              tabIndex={0}
-              onMouseEnter={() => hover(i)}
-              onFocus={() => hover(i)}
-              onBlur={() => hover(null)}
-              aria-label={r.bucket + " " + fmt(k, values[i])}
-            >
-              {kind === "line" ? (
-                <>
-                  <div className="guide" />
-                  <i style={{ top: y(values[i]) + "%" }} />
-                </>
-              ) : (
-                <b
-                  style={{
-                    top: Math.min(y(values[i]), y(0)) + "%",
-                    height: Math.abs(y(values[i]) - y(0)) + "%",
-                    background: values[i] < 0 ? "#e68a59" : "#129681",
-                  }}
-                />
-              )}
-              {i === active && (
-                <em style={{ top: y(values[i]) + "%" }}>{tag(k, values[i])}</em>
-              )}
-              <span>{month(r.bucket)}</span>
-            </div>
-          ))}
-        </div>
+        </svg>
       </div>
     </div>
   );
 }
+/** Rows as stored, for the model preview and the benchmark results. */
 export function Grid({ rows }: { rows: any[] }) {
   if (!rows.length) return null;
   const cols = Object.keys(rows[0]);
@@ -301,7 +360,7 @@ export function Grid({ rows }: { rows: any[] }) {
         <thead>
           <tr>
             {cols.map((k) => (
-              <th key={k}>{labels[k] || k}</th>
+              <th key={k}>{name(k)}</th>
             ))}
           </tr>
         </thead>
@@ -318,90 +377,178 @@ export function Grid({ rows }: { rows: any[] }) {
     </div>
   );
 }
-export function Chart({
-  a,
-  k,
-  inspect,
+
+const time = (iso: string) => Date.parse(iso);
+/** What one press or one step of a drag can choose: a month of a year of days, a season, or a month. */
+export function stops(wave: Wave): { from: string; to: string; name: string }[] {
+  if (wave.unit !== "day") return wave.points.map((p) => ({ from: p.from, to: p.to, name: p.from.slice(0, 4) }));
+  const out = [];
+  const end = wave.points.at(-1)!.to;
+  for (let s = wave.points[0].from.slice(0, 8) + "01"; s < end; s = nextMonth(s))
+    out.push({ from: s, to: nextMonth(s), name: monthName(s, true) });
+  return out;
+}
+/** Every day, month or season against the average. Dragging over it chooses dates. */
+export function Sea({
+  wave,
+  chosen,
+  where,
+  onDates,
 }: {
-  a: any;
-  k: string;
-  inspect?: () => void;
+  wave: Wave;
+  chosen: [string, string];
+  where?: string;
+  onDates?: (start: string, end: string) => void;
 }) {
-  const [view, V] = useState("auto"),
-    base = chartOf(a),
-    kind = view === "auto" ? base : view;
-  const { rows, plan: p } = a;
-  if (!rows.length) return <section>No matching rows.</section>;
-  const peak = rows.reduce((a: any, b: any) => (a[k] >= b[k] ? a : b));
-  const csv = [Object.keys(rows[0]), ...rows.map((r: any) => Object.values(r))]
-    .map((row) =>
-      row
-        .map((v: any) => '"' + String(v).replaceAll('"', '""') + '"')
-        .join(","),
-    )
-    .join("\n");
-  const views: any[] = [
-    ["auto", base === "line" ? ChartLine : ChartColumn, "Suggested chart"],
-    ...(time(p) && base === "line" ? [["bar", ChartColumn, "Bars"]] : []),
-    ["table", Table2, "Table"],
-  ];
-  const group = labels[p.group_by] || p.group_by;
+  const [box, width] = useWidth(1392);
+  const { density } = useLook();
+  const id = useId();
+  const drag = useRef<{ a: number; moved: boolean } | null>(null);
+  const [held, H] = useState<[string, string] | null>(null);
+  const phone = width < 688;
+  const height = Math.round((phone ? 78 : 118) * (density === "compact" ? 0.8 : 1));
+  const top = 20;
+  const bottom = 18;
+  const { points, metric, avg, unit } = wave;
+  const first = points[0].from;
+  const last = points.at(-1)!.to;
+  const [start, end] = held || [chosen[0] > first ? chosen[0] : first, chosen[1] < last ? chosen[1] : last];
+  const X = (iso: string) => (width * (time(iso) - time(first))) / (time(last) - time(first));
+  const mid = (p: { from: string; to: string }) => (X(p.from) + X(p.to)) / 2;
+  const values = points.map((p) => p.v);
+  const hi = Math.max(...values, avg);
+  const lo = Math.min(...values, avg);
+  const y = (v: number) => top + ((height - top - bottom) * (hi - v)) / (hi - lo || 1);
+  const area =
+    `M${mid(points[0])} ${y(avg)}` +
+    points.map((p) => "L" + mid(p).toFixed(1) + " " + y(p.v).toFixed(1)).join("") +
+    `L${mid(points.at(-1)!)} ${y(avg)}Z`;
+  const inside = points.filter((p) => p.from >= start && p.to <= end);
+  const peak = inside.length ? inside.reduce((a, b) => (b.v > a.v ? b : a)) : undefined;
+  const whole = start <= first && end >= last;
+  const when = (p: { from: string; to: string }) =>
+    unit === "season"
+      ? p.from.slice(0, 4)
+      : unit === "month"
+        ? monthName(p.from, true) + " " + p.from.slice(0, 4)
+        : period(p.from, p.to).replace(/, \d{4}$/, "");
+  const said = peak && when(peak) + ", " + (isRate(metric) ? (100 * peak.v).toFixed(0) + "%" : tag(metric, peak.v));
+  const room = (said?.length || 0) * 6.8 + 7;
+  const over = peak && Math.max(X(start) + room / 2, Math.min(X(end) - room / 2, mid(peak)));
+  // The label of a short period stands beside its edge lines, never across them.
+  const beside = !peak || whole || X(end) - X(start) > room + 60 ? 0 : X(start) > room ? X(start) - 7 : X(end) + 7;
+  const away = beside && beside < X(start);
+  const choices = stops(wave);
+  const at = (e: { clientX: number; currentTarget: Element }) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * width;
+    const i = choices.findIndex((s) => X(s.to) > x);
+    return i < 0 ? choices.length - 1 : i;
+  };
+  const range = (a: number, b: number): [string, string] => [choices[Math.min(a, b)].from, choices[Math.max(a, b)].to];
+  const labels =
+    unit === "day"
+      ? choices.map((s) => ({ x: (X(s.from) + X(s.to)) / 2, on: s.from < end && s.to > start, name: phone ? s.name[0] : s.name }))
+      : [...new Set(points.map((p) => p.from.slice(0, 4)))]
+          .filter((s) => unit === "month" || (Number(s) % (phone ? 20 : 10) === 0 && +s < +last.slice(0, 4)))
+          .map((s) => ({ x: X(s + (unit === "month" ? "-07-01" : "-01-01")), on: s + "-01-01" < end && s + "-12-31" >= start, name: s }));
+  const each = unit === "day" ? "each day of " + first.slice(0, 4) : unit === "season" ? "each season" : "each month";
   return (
-    <section className="chart">
-      <div className="spread">
-        <h2>
-          {k === "change_pp" ? labels[p.metric] + " change" : labels[k]} by{" "}
-          {group}
-        </h2>
-        <div className="row">
-          <div className="toggle">
-            {views.map(([v, Icon, title]) => (
-              <button
-                key={v}
-                aria-label={title}
-                aria-pressed={v === view}
-                onClick={() => V(v)}
-              >
-                <Icon />
-              </button>
-            ))}
-          </div>
-          <a
-            className="icon"
-            aria-label="Export CSV"
-            download={a.dataset + ".csv"}
-            href={"data:text/csv;charset=utf-8," + encodeURIComponent(csv)}
-          >
-            <Download />
-          </a>
-        </div>
-      </div>
-      {kind === "table" ? (
-        <Grid rows={rows} />
-      ) : (
-        <Plot key={k + kind} rows={rows} k={k} kind={kind} />
-      )}
-      <div className="foot spread">
+    <div className="sea">
+      <div className="cap">
         <span>
-          <Lightbulb />{" "}
-          {k === "change_pp"
-            ? "Largest signed change"
-            : a.analysis?.operation === "lowest"
-              ? "Lowest"
-              : "Peak"}{" "}
-          ·{" "}
-          {month(
-            a.analysis?.operation === "lowest" ? rows[0].bucket : peak.bucket,
-          )}{" "}
-          · {fmt(k, a.analysis?.operation === "lowest" ? rows[0][k] : peak[k])}
+          <b>{cap(name(metric))}</b> {(where ? where + " " : "") + each}
+          {onDates && !phone && (unit === "season" ? ". Drag to choose seasons." : ". Drag to choose months.")}
         </span>
-        {inspect && (
-          <button onClick={inspect}>
-            <CodeXml />
-            Inspect SQL
-          </button>
-        )}
+        <span>
+          {whole || phone ? "Average" : unit === "day" ? "Year’s average" : "Overall average"}{" "}
+          {tag(metric, isRate(metric) ? avg : Math.round(avg))}
+        </span>
       </div>
-    </section>
+      <div
+        className={"wave" + (onDates ? " drag" : "")}
+        ref={box}
+        {...(onDates && {
+          onPointerDown: (e) => {
+            if (e.button) return;
+            drag.current = { a: at(e), moved: false };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          },
+          onPointerMove: (e) => {
+            const d = drag.current;
+            if (!d) return;
+            const b = at(e);
+            if (!d.moved && b === d.a) return;
+            d.moved = true;
+            H(range(d.a, b));
+          },
+          onPointerUp: (e) => {
+            const d = drag.current;
+            drag.current = null;
+            H(null);
+            if (!d) return;
+            const next = range(d.a, d.moved ? at(e) : d.a);
+            // Pressing the chosen month again returns to the whole period.
+            if (!d.moved && next[0] === chosen[0] && next[1] === chosen[1]) return onDates(first, last);
+            onDates(...next);
+          },
+          onPointerCancel: () => {
+            drag.current = null;
+            H(null);
+          },
+        })}
+      >
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          height={height}
+          role="img"
+          aria-label={
+            name(metric) + " " + each + " against the average." + (onDates ? " The Period list below chooses the same dates." : "")
+          }
+        >
+          <defs>
+            <clipPath id={id + "a"}>
+              <rect width={width} height={y(avg)} />
+            </clipPath>
+            <clipPath id={id + "b"}>
+              <rect y={y(avg)} width={width} height={height} />
+            </clipPath>
+          </defs>
+          <path d={area} fill="var(--seaup)" clipPath={`url(#${id}a)`} />
+          <path d={area} fill="var(--seadown)" clipPath={`url(#${id}b)`} />
+          <path d={`M0 ${y(avg)}H${width}`} stroke="#fff" strokeOpacity=".7" />
+          {!whole && (
+            <>
+              <path
+                d={`M0 0H${X(start)}V${height - bottom}H0ZM${X(end)} 0H${width}V${height - bottom}H${X(end)}Z`}
+                fill="var(--sea)"
+                fillOpacity=".78"
+              />
+              <path
+                d={`M${X(start)} 0V${height - bottom}M${X(end)} 0V${height - bottom}`}
+                stroke="var(--glow)"
+                strokeWidth="2"
+              />
+            </>
+          )}
+          {peak && (
+            <text className="on" x={beside || over} y={beside ? Math.max(top, y(peak.v) + 4) : Math.max(14, y(peak.v) - 6)} textAnchor={beside ? (away ? "end" : "start") : "middle"}>
+              {said}
+            </text>
+          )}
+          {labels.map((l) => (
+            <text
+              key={l.name + l.x}
+              x={unit === "day" ? l.x : Math.max(15, Math.min(width - 15, l.x))}
+              y={height - 3}
+              textAnchor="middle"
+              className={l.on ? "on" : undefined}
+            >
+              {l.name}
+            </text>
+          ))}
+        </svg>
+      </div>
+    </div>
   );
 }

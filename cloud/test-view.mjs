@@ -1,0 +1,92 @@
+/*
+ * What the page says about an answer, from the real replicas. cloud/verify.mjs owns the rows themselves.
+ * Source of each rule: the approved interface. The number, the sentence and the wave agree with the counts, a small sample
+ * is named, a next step keeps its month or airport, and an answer that differs from its question is hollow and stays off a board.
+ */
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {DatabaseSync} from "node:sqlite";
+import {buildSync} from "../web/node_modules/esbuild/lib/main.js";
+import worker from "../dist/server/index.js";
+
+globalThis.fetch=async path=>path==="/account"?Response.json({}):path.startsWith("/state/")?Response.json(null)
+  :new Response(readFileSync("hosted"+path),{headers:{"Content-Type":path.endsWith(".wasm")?"application/wasm":"application/octet-stream"}});
+const page=buildSync({stdin:{contents:`import {renderToStaticMarkup} from "react-dom/server";import {createElement as h} from "react";
+import {Answer} from "./answer";import {AddToBoard} from "./board";export * from "./view";export {cloud,query,days} from "./browser";
+const board={tiles:[],has:()=>false,add(){}};
+export const html=(a,more)=>renderToStaticMarkup(h(Answer,{a,tray:item=>h(AddToBoard,{board,item}),...more}));`,resolveDir:"web",loader:"tsx"},
+  bundle:true,write:false,format:"esm",platform:"browser",jsx:"automatic",define:{"process.env.NODE_ENV":'"production"'}}).outputFiles[0].text;
+const v=await import("data:text/javascript;base64,"+Buffer.from(page).toString("base64"));
+const flights=await v.cloud.catalog("flights"), racing=await v.cloud.catalog("racing");
+const year={start:"2013-01-01",end_exclusive:"2014-01-01"}, delay={metric:"delay_rate",group_by:"month",filter_value:null,...year};
+
+// The number is the highest month, and the line across the chart is the rate of the whole year from its counts.
+const months=await v.query(flights,delay), view=v.catalogView(months);
+assert.deepEqual([view.num,view.head,view.body],["33.55%","December had the highest delay rate.","9,064 of 27,020 recorded arrivals were at least 15 minutes late."]);
+assert.equal(v.fmt("delay_rate",view.avg),"24.47%");
+assert.equal(v.catalogView(await v.query(flights,{...delay,metric:"arrivals"})).avg,undefined,"A count has no average line");
+
+// The daily counts add up to the totals of the year, with and without an airport.
+const days=await v.days(flights,delay), wave=v.dailyWave(flights,"delay_rate",days);
+assert.deepEqual(v.totals(flights,delay,days),{arrivals:327346,delayed:80100,delay_rate:80100/327346});
+assert.equal(wave.unit,"day");
+assert.ok(Math.abs(wave.avg-80100/327346)<1e-12);
+const jfk={...delay,filter_value:"JFK"}, atJfk=await v.query(flights,{...jfk,metric:"arrivals"});
+assert.equal(v.totals(flights,jfk,await v.days(flights,jfk)).arrivals,atJfk.rows.reduce((s,r)=>s+r.arrivals,0));
+const races={metric:"podium_rate",group_by:"season",filter_value:null,start:"1950-01-01",end_exclusive:"2027-01-01"};
+const seasons=v.dailyWave(racing,"podium_rate",await v.days(racing,races)), entries=(await v.query(racing,races)).rows;
+assert.equal(seasons.unit,"season");
+assert.deepEqual(seasons.points.map(p=>[p.from.slice(0,4),p.n]),entries.map(r=>[r.bucket,r.entries]));
+
+// Few records, and the answer says what that means.
+const few=v.catalogView(await v.query(racing,{...races,group_by:"constructor",start:"2024-01-01",end_exclusive:"2025-01-01"}));
+assert.ok(few.rows.find(r=>r.key===few.peak).n<100);
+assert.match(few.body,/With so few records, the rate can swing widely\.$/);
+assert.doesNotMatch(view.body,/swing/);
+
+// A next step stays inside its month or airport.
+const december=v.drills(flights,delay,"2013-12-01");
+assert.deepEqual(december[0],{by:"origin",plan:{...delay,group_by:"origin",start:"2013-12-01"}});
+assert.ok(december.every(d=>d.by!=="month"));
+assert.equal(v.drills(flights,{...delay,start:"2013-12-10"},"2013-12-01")[0].plan.start,"2013-12-10","A part of a month stays a part");
+assert.deepEqual(v.drills(flights,{...delay,group_by:"origin"},"JFK")[0].plan,{...jfk,group_by:"month"});
+
+// A generated answer becomes editable only when the builder returns exactly its rows.
+const missing="“JFK” is in your question but not in this query.";
+const generated=(rows,more={})=>({title:"Delay rate",rows,fields:["month"],measures:["rate"],metric:"rate",reviewed:{rate:"delay_rate"},filters:[],chart:"line",sql:"",parameters:[],
+  receipt:[{label:"Measure",text:"delay rate",by:"code"},{label:"Period",text:"all dates",by:"code"}],...more});
+const rows=months.rows.map(r=>({month:+r.bucket.slice(5,7),rate:r.delay_rate}));
+assert.deepEqual((await v.matching(flights,generated(rows),v.query)).plan,delay);
+assert.equal(await v.matching(flights,generated(rows.map((r,i)=>i?r:{...r,rate:r.rate+0.0001})),v.query),undefined);
+assert.deepEqual(v.correction(flights,delay,[missing]),{label:"Limit to JFK",plan:jfk});
+for(const other of ["Your question names Tuesday. The query covers all dates.","QueryTide could not compare this query with your question."])
+  assert.equal(v.correction(flights,delay,[missing,other]),undefined,"Half a correction is not offered");
+
+// The mismatch is named, its number and marks are hollow, and only that result is kept off a board.
+const answer=(...results)=>({question:"What was the delay rate by month at JFK?",dataset:"flights",results});
+const warned=v.html(answer(generated(rows,{warning:[missing]}))), calm=v.html(answer(generated(rows)));
+assert.ok(warned.includes(missing)&&warned.includes("data-hollow")&&warned.includes("Differs from your question"));
+assert.match(warned,/<button[^>]*disabled=""[^>]*>Resolve the check to add/);
+assert.ok(!calm.includes("data-hollow")&&/<button(?![^>]*disabled)[^>]*>(<svg.*?<\/svg>)?Add to board/.test(calm));
+const two=v.html(answer(generated(rows),generated(rows,{title:"Number of flights",warning:[missing]})));
+assert.ok(two.includes(missing)&&!two.includes("data-hollow"),"The result that fits its question keeps its number");
+
+// Commerce months come from the daily totals alone. These are real rows of that table.
+const db=new DatabaseSync(":memory:"), sql=readFileSync("cloud/migrations/0002_rollups.sql","utf8");
+db.exec(sql.match(/CREATE TABLE qt_rollup.*?;/s)[0]+sql.match(/CREATE TABLE rollup_order_day.*?;/s)[0]+"INSERT INTO qt_rollup VALUES(1,1)");
+for(const row of [["1997-01-01","JAPAN","ASIA",1438388.4939,604940.45,1097,53,28,10],["1997-01-02","JAPAN","ASIA",1307100.7753,507915.13,969,38,27,11],
+  ["1997-02-01","JAPAN","ASIA",2560210.5707,851461.92,1857,69,41,13],["1997-01-01","FRANCE","EUROPE",2200854.4468,836358.85,1621,66,37,17],
+  ["1998-08-01","JAPAN","ASIA",826537.3666,311990.32,592,29,17,9]])db.prepare("INSERT INTO rollup_order_day VALUES("+row.map(()=>"?")+")").run(...row);
+const env={BUCKET:{get:async()=>null},DB:{prepare:q=>({bind:(...a)=>({all:async()=>({results:db.prepare(q).all(...a)})})})}};
+const get=async (path,more)=>{const r=await worker.fetch(new Request("https://test.invalid"+path),{...env,...more});return [r.status,await r.json()]};
+const [,asia]=await get("/months?metric=revenue&field=region&value=ASIA");
+assert.deepEqual(asia.points.map(p=>[p.from,p.to,+p.v.toFixed(2),p.n]),[["1997-01-01","1997-02-01",2745489.27,91],["1997-02-01","1997-03-01",2560210.57,69]],"The data ends inside August 1998, so that month is left out");
+assert.equal((await get("/months?metric=revenue"))[1].points[0].n,157);
+assert.equal((await get("/months?metric=sum(1)"))[0],400);
+assert.equal((await get("/months?metric=revenue&field=region&value=x'%20or%201=1"))[0],400);
+
+// Boards stay out of sight until a deployment turns them on.
+assert.equal((await get("/account"))[1].boards,undefined);
+assert.equal((await get("/account",{BOARDS:"1"}))[1].boards,true);
+console.log("Answers, waves, next steps, corrections, hollow marks and Commerce months passed");
+process.exit(0);

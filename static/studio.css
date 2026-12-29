@@ -1,149 +1,208 @@
-.studio {
-  padding-bottom: 48px;
-  --pine: #10383a;
+.qtdev {
+  padding: calc(26px * var(--s)) var(--pad) 40px;
 }
-.studio button,
-.studio a {
-  font-size: 13px;
+.qtdev .bar,
+.qtdev .pair {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.qtdev small {
+  display: block;
+  color: var(--mute);
+}
+.qtdev p {
+  margin: 8px 0;
+  color: var(--mute);
+}
+.qtdev > .status {
+  gap: 10px 56px;
+  margin: 14px 0 calc(20px * var(--s));
+}
+.qtdev .status > :last-child {
+  margin-left: auto;
+}
+.qtdev .layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 268px;
+  gap: 28px;
+  align-items: start;
+  margin-top: calc(18px * var(--s));
+}
+.qtdev .layout > div {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
-.studio .primary {
-  background: var(--teal);
-  color: white;
-  padding: 11px 15px;
-  justify-content: center;
+.qtdev .files h2 {
+  margin: 22px 0 6px;
 }
-.studio .primary:hover {
-  background: #006155;
+.qtdev .files h2:first-child {
+  margin-top: 0;
+}
+.qtdev .files button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 9px;
+  border-radius: 7px;
+}
+.qtdev .files button:not(.primary):hover {
+  background: var(--sunk);
+}
+.qtdev .files button.primary {
+  margin: 10px 0;
+}
+.qtdev .files .sel {
+  background: var(--sunk);
+  font-weight: 650;
+}
+.qtdev .layout .codepad,
+.qtdev .layout .patch {
+  height: 62vh;
+  max-height: none;
+  margin-top: 12px;
+  border-radius: 8px;
+}
+.qtdev form {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+.qtdev .connect {
+  max-width: 650px;
+}
+.qtdev .connect h3 {
+  font-size: 15px;
+}
+.studio .mast {
+  margin-bottom: calc(22px * var(--s));
 }
 .studio .controls {
-  flex-wrap: wrap;
+  gap: 10px;
+  margin-left: auto;
+}
+.fox {
+  width: 20px;
+  height: 20px;
+}
+.qtdev .studio .mast {
+  margin-top: -44px;
 }
 .workbench {
   display: grid;
   grid-template-columns: 218px minmax(0, 1fr) 258px;
-  min-height: 610px;
-  background: white;
-  border-radius: 18px;
-  border: 1px solid var(--line);
-  box-shadow: 0 5px 15px #16332f05;
-  overflow: hidden;
-}
-.studio .tree,
-.studio .rail {
-  padding: 22px 14px;
-  min-width: 0;
+  gap: calc(28px * var(--s));
 }
 .studio .tree {
-  background: #fcfdfd;
-  border-right: 1px solid var(--line);
+  min-width: 0;
 }
-.tree .kicker {
-  padding: 0 10px;
-  margin: 24px 0 10px;
+.tree h2 {
+  margin: 22px 0 6px;
 }
-.tree .kicker:first-child {
+.tree h2:first-child {
   margin-top: 0;
 }
 .tree button {
-  width: 100%;
-  font-weight: 540;
+  display: flex;
+  align-items: center;
   gap: 10px;
-  margin-bottom: 3px;
-  padding: 10px;
+  width: 100%;
+  padding: 8px 9px;
+  border-radius: 7px;
+}
+.tree button:hover:enabled {
+  background: var(--sunk);
 }
 .tree button svg {
-  color: #54817c;
+  color: var(--down);
 }
-.tree button small {
+.tree small {
   display: block;
-  font-size: 11px;
-  margin-top: 1px;
+  color: var(--mute);
 }
-.tree button svg:last-child:not(:first-child),
-.tree button b {
+.tree button > small,
+.tree button > svg:last-child:not(:first-child) {
   margin-left: auto;
 }
 .studio .chosen {
-  background: #e2f6ef;
-  color: #006659;
-  font-weight: 700;
-}
-.tree b {
-  font-size: 9px;
-  color: #e4833a;
+  background: var(--sunk);
+  font-weight: 650;
 }
 .workspace {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-.branchbar {
-  padding: 14px 18px;
-  min-height: 66px;
-  border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
-}
-.branchbar > .row {
+.branchbar .row {
   min-width: 0;
   max-width: 100%;
-  color: var(--teal);
 }
 .branchbar select {
-  border: 0;
-  max-width: 260px;
   min-width: 0;
-  background: #fff;
-  color: var(--teal);
+  max-width: 260px;
 }
-.branchbar button,
-.studio .empty button {
-  color: var(--teal);
-  background: var(--light);
+.workspace button:not(.primary, .filetabs button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--hair);
+  border-radius: 7px;
+  font-weight: 600;
 }
 .filetabs {
-  min-height: 50px;
-  gap: 10px;
-  padding: 0 14px;
+  flex-wrap: nowrap;
+  margin-top: 8px;
 }
 .filetabs button {
-  margin: 0;
-  border-radius: 0;
-  padding: 14px 7px;
-  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 11px 4px;
   border-bottom: 2px solid transparent;
+  color: var(--mute);
+  font-weight: 550;
 }
 .filetabs button[aria-pressed="true"] {
-  color: var(--teal);
-  border-color: var(--teal);
+  border-color: var(--act);
+  color: var(--ink);
 }
 .filetabs small,
 .statusline span {
   margin-left: auto;
-  font-size: 12px;
 }
+.filetabs small {
+  color: var(--mute);
+}
+/* The editor keeps its dark colors in both themes, as its code colors are made for them. */
 .fileline,
 .statusline {
+  padding: 9px 16px;
   background: #17373a;
-  color: #bbd7d4;
-  padding: 10px 20px;
-  font:
-    12px/1.5 ui-monospace,
-    monospace;
+  color: #cfe3e1;
 }
-.fileline span:first-child {
-  color: #f4fffe;
+.fileline {
+  border-radius: 8px 8px 0 0;
+}
+.statusline {
+  border-radius: 0 0 8px 8px;
 }
 .codepad,
 .workspace > .patch,
 .preview,
 .studio .empty {
-  min-height: 425px;
-  height: 53vh;
-  flex: 1;
   position: relative;
+  flex: 1;
   min-width: 0;
+  height: 53vh;
+  min-height: 425px;
+  max-height: none;
   overflow: auto;
+}
+.codepad {
+  background: #10292e;
 }
 .codepad .cm-editor {
   position: absolute;
@@ -155,27 +214,23 @@
   justify-items: center;
   gap: 14px;
   padding: 30px;
+  color: var(--mute);
   text-align: center;
-  color: #587371;
 }
 .studio .empty > svg {
   width: 32px;
   height: 32px;
 }
-.studio .patch {
+.patch {
+  padding: 12px 0;
   background: #10292e;
   color: #e6f1ef;
-  font:
-    12px/1.8 ui-monospace,
-    monospace;
-  margin: 0;
-  padding: 12px 0;
-  border-radius: 0;
+  line-height: 1.8;
 }
 .patch span {
   display: block;
-  padding: 0 18px;
   min-height: 1.8em;
+  padding: 0 18px;
 }
 .patch .add {
   background: #154a3c;
@@ -186,226 +241,133 @@
   color: #ffb9ae;
 }
 .patch .hunk {
-  color: #a7c4f9;
   padding: 8px 18px;
+  color: #a7c4f9;
 }
 .drawer .patch {
   max-height: 40vh;
-  overflow: auto;
 }
 .preview {
-  padding: 16px;
+  padding: 16px 0;
 }
-.preview p,
-.studio p {
-  font-size: 13px;
-  line-height: 1.65;
-  color: #506667;
+.preview p {
+  margin-top: 12px;
+  color: var(--mute);
 }
 .studio .rail {
-  border-left: 1px solid var(--line);
-  padding: 16px 20px;
-}
-.rail h2 {
-  font-size: 16px;
-}
-.studio .gitstate {
-  background: #f5f8f7;
-  border: 1px solid var(--line);
-  padding: 10px 12px;
-  border-radius: 10px;
-  margin: 12px 0;
-  overflow-wrap: anywhere;
-  font-weight: 600;
-  font-size: 13px;
-}
-.rail small,
-.drawer label,
-.rev small,
-.studio .drawer small {
   display: block;
-  font-weight: 450;
-  font-size: 12px;
+}
+.rail .gitstate {
+  margin: 10px 0 24px;
+  overflow-wrap: anywhere;
+}
+.studio .rail small,
+.studio .drawer small,
+.studio .rev small {
+  display: block;
   margin: 6px 0;
+  color: var(--mute);
 }
-.rail .kicker {
-  border-top: 1px solid var(--line);
-  padding-top: 18px;
-  margin: 18px 0 12px;
-  font-size: 10px;
+.studio .rail > h2 {
+  margin: 24px 0 8px;
 }
-.rail > button {
-  margin: 8px 0;
-  width: 100%;
+.studio .rail p:not(.warn) {
+  color: var(--mute);
+}
+.studio .rail > button {
+  display: flex;
+  align-items: center;
   justify-content: center;
-}
-.rail > button.primary {
-  margin-top: 12px;
-}
-.rail .warn,
-.studio .bad {
-  color: #963729;
-  background: #fff0e3;
-}
-.rail .row {
-  font-size: 13px;
-}
-.studio input:not([type="checkbox"]) {
+  gap: 8px;
   width: 100%;
-  padding: 11px 10px;
-  font:
-    13px DM,
-    system-ui;
-  border: 1px solid #cedbd8;
-  color: var(--ink);
-  margin: 10px 0 4px;
-  border-radius: 9px;
-  background: #fff;
+  margin: 8px 0;
+  padding: 9px 12px;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  font-weight: 600;
 }
-.studio input:focus {
-  outline: 2px solid #29a997;
+.studio .rail > button.primary {
+  border: 0;
+}
+.studio .bad {
+  background: var(--badbg);
+  color: var(--bad);
+}
+.studio input:not([type="checkbox"]),
+.qtdev input {
+  width: 100%;
+  min-height: 42px;
+  margin: 8px 0 4px;
 }
 .studio .feedback {
-  padding: 12px 16px;
-  font-size: 13px;
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
   overflow-wrap: anywhere;
 }
 .studio .feedback:not(.bad) {
-  background: var(--light);
-  color: var(--teal);
+  background: var(--sunk);
 }
-.studio .drawer .primary,
-.studio .rev {
-  margin: 18px 0;
+.studio .drawer .primary {
+  margin: 14px 0;
 }
 .studio .drawer label {
-  margin-top: 20px;
-}
-.studio .drawer code {
-  padding: 3px;
-}
-.studio .drawer a {
-  color: var(--teal);
+  display: block;
+  margin-top: 16px;
 }
 .studio .rev {
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  margin: 14px 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--hair);
   overflow-wrap: anywhere;
 }
 .studio .rev button {
-  color: var(--teal);
+  color: var(--act);
+  font-weight: 600;
 }
 @media (max-width: 1120px) {
-  .workbench {
-    grid-template-columns: 190px minmax(0, 1fr) 215px;
+  .qtdev .layout {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .studio .tree,
-  .studio .rail {
-    padding: 14px 9px;
+  .qtdev .files button {
+    display: inline-flex;
+    width: auto;
   }
-  .tree button {
-    font-size: 12px;
-    padding: 9px 5px;
-  }
-  .studio .mast {
-    margin: 18px 0;
-  }
-  .tools > button span {
-    display: none;
-  }
-}
-@media (max-width: 960px) {
   .workbench {
     grid-template-columns: 184px minmax(0, 1fr);
   }
-  .rail {
-    grid-column: 1/-1;
-    border-top: 1px solid var(--line);
-  }
   .studio .rail {
-    padding: 18px;
-  }
-  .tabs {
-    gap: 5px;
-  }
-  nav {
-    gap: 2%;
-  }
-  .tabs button {
-    font-size: 13px;
-  }
-  .db select {
-    width: 166px;
+    grid-column: 1 / -1;
   }
 }
 @media (max-width: 760px) {
+  .qtdev .studio .mast {
+    margin-top: 12px;
+  }
+  .studio .controls {
+    margin-left: 0;
+  }
   .workbench {
-    display: block;
+    grid-template-columns: minmax(0, 1fr);
   }
   .studio .tree {
     display: flex;
     flex-wrap: wrap;
-    gap: 5px;
+    gap: 4px;
   }
-  .tree .kicker,
-  .tree .kicker:first-child,
-  .tree button:has(small) {
-    display: none;
+  .tree h2,
+  .tree h2:first-child {
+    flex-basis: 100%;
+    margin: 10px 0 2px;
   }
   .tree button {
     width: auto;
-    background: #f1f6f5;
-    margin: 0;
-    padding: 6px;
   }
-  .studio .branchbar {
-    padding: 8px 12px;
-    min-height: 52px;
-  }
-  .studio .filetabs {
-    gap: 2px;
-    padding: 0 6px;
-  }
-  .studio .controls button {
-    font-size: 12px;
-    padding: 10px;
-  }
-  .fileline,
-  .statusline {
-    font-size: 11px;
-    padding: 9px 12px;
-  }
-  .studio .mast {
-    gap: 15px;
-  }
-  .studio .filetabs small {
-    font-size: 10px;
-  }
-  .tabs {
-    justify-content: space-between;
-  }
-  .tabs button {
-    font-size: 12px;
-    gap: 4px;
-  }
-  .tabs button svg {
-    width: 14px;
-  }
-  .db select {
-    width: 146px;
-  }
-  .codepad {
-    height: 50vh;
+  .codepad,
+  .workspace > .patch {
     min-height: 320px;
-  }
-  .tree button svg {
-    width: 14px;
-  }
-  .tree button.chosen {
-    background: #d9f5ed;
   }
 }

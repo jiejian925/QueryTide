@@ -179,3 +179,38 @@ async function plan(r, env) {
     issue+" Try a shorter date range or rephrase the calculation.";
   return json({detail,quota:q},422);
 }
+const monthly=new Map();
+const nextMonth=m=>{const d=new Date(m+"-01T00:00:00Z");d.setUTCMonth(d.getUTCMonth()+1);return d.toISOString().slice(0,10)};
+/**
+ * One reviewed Commerce measure for every complete month, with the order lines behind it, for the wave above an answer.
+ * The SQL comes from the active model and runs only on the daily totals. Reading every order line for a drawing would
+ * cost far more than the answer itself, so without the totals there is no wave.
+ */
+async function monthsOf(params,env){
+  const pack=await activeModels(env), model=pack.models.commerce, rules=rulesOf(model,"commerce");
+  const id=params.get("metric"), field=params.get("field"), chosen=params.get("value");
+  const metric=Object.hasOwn(rules.metrics||{},id||"")?rules.metrics[id]:null;
+  const column={region:"region.r_name",country:"nation.n_name"}[field];
+  const known=column&&(rules.scope.values?.[column]||[]).map(v=>[v].flat()[0]);
+  const value=known?.find(v=>v.toLowerCase()===String(chosen).toLowerCase());
+  if(!metric||field&&!value)return fail("Choose a reviewed measure and a stored value.",400);
+  if(!await useTotals(env))return json({points:null});
+  const key=JSON.stringify([pack.revision,id,value]);
+  if(!monthly.has(key)){
+    const date=rules.scope.dates[metric.date], day=date.day[0], costs=metric.sql.includes("partsupp.");
+    const query={title:id,sql:`select substr(${day},1,7) as month, ${metric.sql} as value, count(lineitem.l_orderkey) as records from lineitem
+      join orders on orders.o_orderkey=lineitem.l_orderkey join customer on customer.c_custkey=orders.o_custkey
+      join nation on nation.n_nationkey=customer.c_nationkey join region on region.r_regionkey=nation.n_regionkey
+      ${costs?"join partsupp on partsupp.ps_partkey=lineitem.l_partkey and partsupp.ps_suppkey=lineitem.l_suppkey":""}
+      ${value?"where "+column+" = ?":""} group by 1 order by 1`,parameters:value?[value]:[],fields:["month"],measures:["value","records"],chart:"line"};
+    const compiled=statement(model,query);
+    inspect(rules,query.sql,query.measures,query.fields);
+    const faster=route(model,compiled.sql);
+    if(!faster)return json({points:null});
+    const {results}=await env.DB.prepare(faster).bind(...compiled.args).all();
+    // The data stops inside a month for some dates, and half a month would look like a fall.
+    const through=date.through||model.coverage[1], after=new Date(Date.parse(through)+86400000).toISOString().slice(0,10);
+    monthly.set(key,results.map(x=>({from:x.month+"-01",to:nextMonth(x.month),v:x.value,n:x.records})).filter(x=>x.to<=after));
+  }
+  return json({points:monthly.get(key)});
+}

@@ -1,8 +1,8 @@
 # Delivery Lens
 
-Select **Delivery orders**, **NYC flights** or **Formula 1** from the Database menu. The [open datasets guide](datasets/README.md) describes the included SQLite and DuckDB files, licensing and join checks. Delivery orders contains 12,000 synthetic Brazilian e-commerce deliveries from 2018. Ask about late deliveries, filter to a state, inspect the calculation and export the results. The first screen runs a saved query against the local database. It never sends a request to an LLM on startup.
+Select **Delivery orders**, **NYC flights** or **Formula 1** from the menu beside the QueryTide name. The [open datasets guide](datasets/README.md) describes the included SQLite and DuckDB files, licensing and join checks. Delivery orders contains 12,000 synthetic Brazilian e-commerce deliveries from 2018. Ask about late deliveries, filter to a state, inspect the calculation and export the results. The first screen runs a saved query against the local database. It never sends a request to an LLM on startup.
 
-![Annual late delivery trend](dashboard.png)
+![Late delivery rate by month, with June highest](dashboard.png)
 
 ## Start locally
 
@@ -17,7 +17,7 @@ python run.py
 
 On Windows PowerShell use `.venv\Scripts\Activate.ps1` for activation. Open http://127.0.0.1:8765 in a browser. The delivery database is created automatically. Both open datasets are bundled. The React bundle is included. No Node installation is needed for normal use.
 
-Use **Ask Lens** to run saved questions, click a metric to change the chart and select **Inspect SQL** for the plan. The table and CSV show the underlying values. Open **Benchmarks** to review [30 graded Tok questions](BENCHMARK.md). [Delivery-Lens.html](Delivery-Lens.html) is a self-contained read-only copy with saved answers and all benchmark charts. It cannot make API calls.
+Press the question box to choose a saved question, and select **Show SQL** for the query. **Table** and **Export CSV** show the underlying values. **More** holds the metric catalog, history, theme and spacing. Open **More → Benchmarks** to review [30 graded Tok questions](BENCHMARK.md). [Delivery-Lens.html](Delivery-Lens.html) is a self-contained read-only copy with saved answers and all benchmark charts. It cannot make API calls.
 
 ## Live DeepSeek through Tok
 
@@ -27,7 +27,7 @@ In a [Tok model workspace](https://tok.my/) select `deepseek-v4.1-flash-1214`, c
 python run.py --live --provider tok
 ```
 
-Paste the key into the hidden terminal prompt, or set TOK_API_KEY in a private server environment. Open the app and click **Replay → Live**. Tok uses the fixed HTTPS endpoint https://tok.my/v1/chat/completions with bearer authentication. The key stays on the backend. Questions, catalog definitions, aggregate metadata, analysis guidance and prior approved filters are sent to Tok. No raw table rows are sent. Each live turn can incur a charge. Use a newly issued key if any previous key appeared in chat.
+Paste the key into the hidden terminal prompt, or set TOK_API_KEY in a private server environment. Open the app and select **Ask** and the model name under **More → AI questions**. Tok uses the fixed HTTPS endpoint https://tok.my/v1/chat/completions with bearer authentication. The key stays on the backend. Questions, catalog definitions, aggregate metadata, analysis guidance and prior approved filters are sent to Tok. No raw table rows are sent. Each live turn can incur a charge. Use a newly issued key if any previous key appeared in chat.
 
 Try “Rank the three worst months by late rate in SP during 2018, highest first.” The returned plan must use approved dimensions, metrics and filters. Ranking, minimum sample size for rates, and consecutive-period rate changes are supported by this adapter. Change values use percentage points. The API may return incomplete plans. Failures stop before execution if the decision cannot be validated.
 

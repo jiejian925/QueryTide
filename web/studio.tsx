@@ -36,7 +36,6 @@ import {
   History,
   ShieldCheck,
   CodeXml,
-  X,
   ArrowUpRight,
   RefreshCw,
   Settings2,
@@ -47,6 +46,7 @@ import {
   AlertCircle,
   Database,
 } from "lucide-react";
+import { Dialog } from "./frame";
 import { Grid } from "./charts";
 
 type Files = Record<string, string>;
@@ -161,14 +161,14 @@ export function Patch({ text }: { text: string }) {
 }
 function Fox() {
   return (
-    <svg viewBox="0 0 32 32" aria-hidden="true">
+    <svg className="fox" viewBox="0 0 32 32" aria-hidden="true">
       <path fill="#ed522c" d="M1 17 6 2l4 10h12l4-10 5 15-15 13Z" />
       <path d="M1 17 10 12l6 18 6-18 9 5-15 13Z" fill="#fc9731" />
       <path fill="#de4026" d="M10 12h12l-6 18Z" />
     </svg>
   );
 }
-export default function Studio({ db }: { db: string }) {
+export default function Studio({ db, inner }: { db: string; inner?: boolean }) {
   const [s, S] = useState<any>(),
     [files, F] = useState<Files>({}),
     [file, I] = useState(db + ".yml"),
@@ -335,23 +335,17 @@ export default function Studio({ db }: { db: string }) {
     ? () => call("inspect_release")
     : () => dialog("Publish to workspace");
   const validate = () =>
-    call("preview", { files }, "Checks passed · preview ran on read-only data");
+    call("preview", { files }, "Checks passed. The preview ran on read-only data.");
   return (
     <div className="studio">
       <div className="mast spread">
-        <div>
-          <div className="kicker">
-            <CodeXml />
-            QueryTide / Developer
-          </div>
-          <h1>Model Studio</h1>
-        </div>
+        {!inner && <h1>Model Studio</h1>}
         <div className="row controls">
-          <button className="outline" onClick={openGit}>
+          <button className="quiet" onClick={openGit}>
             <Fox />
             {linked ? s.remote.path : "Connect GitLab"}
           </button>
-          <button className="primary" disabled={!!busy} onClick={validate}>
+          <button className="quiet" disabled={!!busy} onClick={validate}>
             <Play />
             Validate & preview
           </button>
@@ -359,7 +353,7 @@ export default function Studio({ db }: { db: string }) {
       </div>
       <div className="workbench">
         <div className="tree">
-          <div className="kicker">Projects</div>
+          <h2>Projects</h2>
           {Object.entries(projects).map(([slug, label]) => (
             <button
               className={slug === db ? "chosen" : ""}
@@ -377,7 +371,7 @@ export default function Studio({ db }: { db: string }) {
               {slug === db && <ChevronRight />}
             </button>
           ))}
-          <div className="kicker">Model files</div>
+          <h2>Model files</h2>
           {Object.keys(files).map((k) => {
             const Icon = k.endsWith(".md")
               ? FileText
@@ -395,11 +389,11 @@ export default function Studio({ db }: { db: string }) {
               >
                 <Icon />
                 {k}
-                {changes.includes(k) && <b>●</b>}
+                {changes.includes(k) && <small>Edited</small>}
               </button>
             );
           })}
-          <div className="kicker">Versions</div>
+          <h2>Versions</h2>
           <button onClick={() => dialog("Commit history")}>
             <History />
             History
@@ -439,7 +433,7 @@ export default function Studio({ db }: { db: string }) {
               {main
                 ? "Read only"
                 : dirty
-                  ? "Draft · this tab"
+                  ? "Draft in this tab"
                   : s.head.slice(0, 8)}
             </small>
           </div>
@@ -504,7 +498,7 @@ export default function Studio({ db }: { db: string }) {
           <div className="statusline row">
             {main ? <LockKeyhole /> : <GitCommitHorizontal />}
             {main
-              ? "Production · create a branch to edit"
+              ? "Production. Create a branch to edit."
               : changes.length +
                 (changes.length === 1 ? " changed file" : " changed files")}
             <span>{files[file].split("\n").length - 1} lines</span>
@@ -525,7 +519,7 @@ export default function Studio({ db }: { db: string }) {
             </div>
             <small>
               {linked
-                ? "Target · " + s.remote.default
+                ? "Merges into " + s.remote.default
                 : "Independent project history"}
             </small>
           </div>
@@ -534,7 +528,7 @@ export default function Studio({ db }: { db: string }) {
               Main has advanced. Start a new branch from main before publishing.
             </p>
           )}
-          <div className="kicker">01 · Develop</div>
+          <h2>Develop</h2>
           {main ? (
             <>
               <p>Keep dashboards stable while you change the model.</p>
@@ -577,9 +571,9 @@ export default function Studio({ db }: { db: string }) {
               )}
             </>
           )}
-          <div className="kicker">02 · Review</div>
+          <h2>Review</h2>
           {!linked ? (
-            <button className="outline" onClick={openGit}>
+            <button className="quiet" onClick={openGit}>
               <Fox />
               Connect GitLab
             </button>
@@ -589,7 +583,7 @@ export default function Studio({ db }: { db: string }) {
                 <button onClick={openGit}>Reconnect token</button>
               )}
               <button
-                className="outline"
+                className="quiet"
                 disabled={!s.credential || dirty || !!busy}
                 onClick={() => {
                   dialog("Pull branch");
@@ -601,7 +595,7 @@ export default function Studio({ db }: { db: string }) {
                 Pull from GitLab
               </button>
               <button
-                className="outline"
+                className="quiet"
                 disabled={!canPush || !!busy}
                 onClick={() => dialog("Push branch")}
               >
@@ -634,15 +628,15 @@ export default function Studio({ db }: { db: string }) {
                     target="_blank"
                     rel="noreferrer"
                   >
-                    Pipeline · {review.pipeline.status}
+                    Pipeline {review.pipeline.status}
                   </a>
                 </div>
               )}
             </>
           )}
-          <div className="kicker">03 · Release</div>
+          <h2>Release</h2>
           <button
-            className="outline"
+            className="quiet"
             disabled={
               !!busy ||
               dirty ||
@@ -661,18 +655,7 @@ export default function Studio({ db }: { db: string }) {
         </div>
       </div>
       {modal && (
-        <div className="overlay">
-          <div role="dialog" className="drawer">
-            <div className="spread">
-              <h2>{modal}</h2>
-              <button
-                disabled={!!busy}
-                aria-label="Close"
-                onClick={() => dialog("")}
-              >
-                <X />
-              </button>
-            </div>
+        <Dialog title={modal} locked={!!busy} onClose={() => dialog("")}>
             {modal === "Create branch" && (
               <>
                 <p>
@@ -707,7 +690,7 @@ export default function Studio({ db }: { db: string }) {
                 <div className="rev" key={sha}>
                   <strong>{subject}</strong>
                   <small>
-                    {date} · {sha.slice(0, 10)}
+                    {date}, {sha.slice(0, 10)}
                   </small>
                   {!main && sha !== s.head && (
                     <button
@@ -909,9 +892,10 @@ export default function Studio({ db }: { db: string }) {
               <>
                 <p>
                   {release
-                    ? "Successful pipeline · " + release.revision.slice(0, 10)
-                    : s.branch + " → main"}{" "}
-                  · {projects[db]}
+                    ? "Successful pipeline " + release.revision.slice(0, 10)
+                    : s.branch + " → main"}
+                  {" for "}
+                  {projects[db]}
                 </p>
                 <Patch text={release?.diff ?? s.diff} />
                 <p>
@@ -932,8 +916,7 @@ export default function Studio({ db }: { db: string }) {
               </>
             )}
             {feedback}
-          </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );

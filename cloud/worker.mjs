@@ -97,10 +97,13 @@ export default {
           admin: isAdmin,
           live: !!env.TOK_API_KEY && !info.unavailable,
           quota: info,
+          // Boards stay hidden until they can be saved. This is the one switch that shows them.
+          ...(env.BOARDS === "1" ? { boards: true } : {}),
           ...(isAdmin ? { ending: env.TOK_API_KEY?.slice(-4) } : {}),
         });
       }
       if (path === "/plan" && r.method === "POST") return await plan(r, env);
+      if (path === "/months" && r.method === "GET") return await monthsOf(u.searchParams, env);
       if (/^\/state\/(delivery|flights|racing)$/.test(path)) {
         const key = "studio/" + path.split("/")[2];
         if (r.method === "GET") {

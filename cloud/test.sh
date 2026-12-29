@@ -10,5 +10,6 @@ node accuracy/run.mjs pairs
 node cloud/test-rollup.mjs rules
 node cloud/test-scope.mjs
 node cloud/test-receipt.mjs
+node cloud/test-view.mjs
 node cloud/verify.mjs
 node cloud/test-studio.mjs

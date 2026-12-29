@@ -97,9 +97,9 @@ function model(ctx: any, files: any) {
       comparison_skill.enabled === false ? null : comparison_skill,
   };
 }
-export async function query(c: any, p: any, a?: any) {
-  const t = performance.now(),
-    { dataset: db, metrics, dimensions } = c.catalog;
+/** The measure of a plan, after every field of the plan is checked against the catalog. */
+function checked(c: any, p: any) {
+  const { dataset: db, metrics, dimensions } = c.catalog;
   check(
     p &&
       typeof p.metric === "string" &&
@@ -107,9 +107,7 @@ export async function query(c: any, p: any, a?: any) {
       dimensions.includes(p.group_by),
     "Select a catalog metric and dimension",
   );
-  const m = metrics[p.metric],
-    ratio = m.op === "ratio",
-    f = db === "delivery" ? "state" : "filter_value",
+  const f = db === "delivery" ? "state" : "filter_value",
     v = p[f];
   check(
     Object.keys(p).every((k) =>
@@ -133,6 +131,36 @@ export async function query(c: any, p: any, a?: any) {
       p.end_exclusive <= c.snapshot.stop_day,
     "Choose dates within the snapshot",
   );
+  return { db, m: metrics[p.metric], v };
+}
+async function read(db: string, sql: string, parameters: any[]) {
+  const stmt = (await database(db)).prepare(sql);
+  const rows: any[] = [];
+  try {
+    stmt.bind(parameters);
+    while (stmt.step()) rows.push(stmt.getAsObject());
+  } finally {
+    stmt.free();
+  }
+  return rows;
+}
+const daily: Record<string, Promise<any[]>> = {};
+/** The counts of every day behind a plan, over the whole snapshot. Every measure of the catalog comes from them. */
+export function days(c: any, p: any) {
+  const { db, v } = checked(c, p);
+  // Each dimension splits the same records, so any one of them gives the same daily counts.
+  return (daily[db + "/" + (v || "")] ??= read(
+    db,
+    "SELECT day, SUM(events) AS events, SUM(total) AS total\nFROM facts WHERE dimension = ?" +
+      (v ? " AND segment = ?" : "") +
+      "\nGROUP BY day ORDER BY day",
+    [c.catalog.dimensions[0], ...(v ? [v] : [])],
+  ));
+}
+export async function query(c: any, p: any, a?: any) {
+  const t = performance.now(),
+    { db, m, v } = checked(c, p),
+    ratio = m.op === "ratio";
   const cols = ratio
     ? 'SUM(events) AS "' +
       m.numerator +
@@ -151,14 +179,7 @@ export async function query(c: any, p: any, a?: any) {
     (v ? " AND segment = ?" : "") +
     "\nGROUP BY bucket ORDER BY bucket LIMIT 101";
   const parameters = [p.group_by, p.start, p.end_exclusive, ...(v ? [v] : [])];
-  const stmt = (await database(db)).prepare(sql);
-  let rows: any[] = [];
-  try {
-    stmt.bind(parameters);
-    while (stmt.step()) rows.push(stmt.getAsObject());
-  } finally {
-    stmt.free();
-  }
+  let rows = await read(db, sql, parameters);
   check(rows.length <= 100, "Over 100 groups. Narrow the date range.");
   if (a) {
     const { operation: op, limit, minimum, chart } = a;
@@ -336,7 +357,7 @@ async function ask(
     usage = custom?.usage,
     cached = custom?.cached;
   if (live && !custom) {
-    check(account.live, "AI unavailable. Use Build query.");
+    check(account.live, "The AI is unavailable. Change the words of the question instead.");
 
     const r = await fetch("/plan", {
       method: "POST",
@@ -402,7 +423,7 @@ async function ask(
     d?.plan,
     typeof d?.message === "string"
       ? d.message
-      : "Choose an example, use Build query or connect a live model.",
+      : "Choose an example, change the words of the question or connect a live model.",
   );
   const result = await query(c, d.plan, d.analysis);
   return {
@@ -743,4 +764,4 @@ export async function studio(db: string, a: any) {
     diff: patch(versions[refs.main].files, active),
   };
 }
-export const cloud = { ask, catalog, studio, account };
+export const cloud = { ask, catalog, studio, account, query, days };

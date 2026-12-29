@@ -4,9 +4,11 @@
 
 ## Live SQL
 
-Read the [architecture, cost comparison and validation report](ARCHITECTURE.md). Select a database and type your own question. Commerce connects directly to the existing D1 database. For Flights, Delivery and Formula 1 the Worker returns a validated statement and the browser loads a cloud replica into a read-only SQLite worker. The AI path uses the GitLab schema and skill for that dataset. Its output can include up to four SELECTs, CTEs, window functions, calculated columns and multiple joins. Each result is capped at 500 rows, with a truncation indicator. Inspect SQL to see the executed statement and parameters.
+Read the [architecture, cost comparison and validation report](ARCHITECTURE.md). Select a database and type your own question. Commerce connects directly to the existing D1 database. For Flights, Delivery and Formula 1 the Worker returns a validated statement and the browser loads a cloud replica into a read-only SQLite worker. The AI path uses the GitLab schema and skill for that dataset. Its output can include up to four SELECTs, CTEs, window functions, calculated columns and multiple joins. Each result is capped at 500 rows, with a truncation indicator. Choose **Show SQL** to see the executed statement and parameters.
 
-Dashboard summaries and Explore mode on the original three pages remain explicitly separate from live AI. Use Live to generate new SQL. The older personal offline package has different capabilities.
+The words of a question on the original three pages are controls for reviewed metrics. They run in the browser and never call the AI. The question box asks the AI for new SQL. The bar of days above an answer is one more read-only query and is never sent to the AI. For Global Commerce it comes from the monthly route, which reads only the daily totals for a reviewed metric. An answer without such a metric or dates shows no bar.
+
+A board of saved answers is built but hidden. Set BOARDS to 1 on the Worker to show it. Its tiles last only until the page closes.
 
 The Worker exposes a fixed planner endpoint. Only the server sends the provider credential to Tok. The site administrator can check the masked ending in the connection panel. Changing the credential requires access to the hosting provider's secret settings. No full key is returned by the API. Live prompts include the question, schema, skill, dates and prior plan. Keep private information out of questions and published metadata.
 

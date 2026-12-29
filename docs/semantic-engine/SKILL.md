@@ -67,12 +67,12 @@ flowchart TD
 | Daily totals | [web/rollup.mjs](../../web/rollup.mjs), [0002_rollups.sql](../../cloud/migrations/0002_rollups.sql) |
 | Query builder SQL, result shaping | [web/compiler.mjs](../../web/compiler.mjs) |
 | Browser execution | [web/browser.ts](../../web/browser.ts), [web/records.ts](../../web/records.ts), [web/records-worker.ts](../../web/records-worker.ts) |
-| Answer text and labels | [web/answer.tsx](../../web/answer.tsx), [web/commerce.tsx](../../web/commerce.tsx) |
+| Answer text, labels and corrections | [web/view.ts](../../web/view.ts), [web/answer.tsx](../../web/answer.tsx), [web/commerce.tsx](../../web/commerce.tsx) |
 | Local catalog engines | [engine/](../../engine/__init__.py) for delivery, [datasets/analytics.py](../../datasets/analytics.py) for flights and racing |
 | Local planners and API | [planner.py](../../planner.py), [tok.py](../../tok.py), [app.py](../../app.py) |
 | Fixed relationship graph | [relations.py](../../relations.py), [detail_data.py](../../detail_data.py), [commerce.py](../../commerce.py) |
 | Model checks and release | [ci/contracts.py](../../ci/contracts.py), [ci/bundle.py](../../ci/bundle.py), [web/gitlab.mjs](../../web/gitlab.mjs) |
-| Evidence | [cloud/test-guard.mjs](../../cloud/test-guard.mjs), [cloud/test-scope.mjs](../../cloud/test-scope.mjs), [cloud/test-receipt.mjs](../../cloud/test-receipt.mjs), [cloud/live-contracts.mjs](../../cloud/live-contracts.mjs), [accuracy/](../../accuracy/README.md) |
+| Evidence | [cloud/test-guard.mjs](../../cloud/test-guard.mjs), [cloud/test-scope.mjs](../../cloud/test-scope.mjs), [cloud/test-receipt.mjs](../../cloud/test-receipt.mjs), [cloud/test-view.mjs](../../cloud/test-view.mjs), [cloud/live-contracts.mjs](../../cloud/live-contracts.mjs), [accuracy/](../../accuracy/README.md) |
 
 ## 3. Definitions
 
@@ -354,7 +354,7 @@ Any other query runs unchanged on the detailed tables. The totals are used only 
 
 The time fields it recognizes are `day`, `month`, `season`, `year` and `purchase_month`.
 
-**What the person sees.** A headline built by code from the rows, the AI's scope text, any mismatch, the chart, the receipt, the table and the executed SQL. An empty result reads "No matching records." It is not an error and not a zero.
+**What the person sees.** A headline built by code from the rows, the AI's scope text, any mismatch, the chart, the receipt, the table and the executed SQL. A result with a mismatch is drawn hollow, with one press to repair it when a reviewed metric, one filter and dates can. An empty result reads "No matching records." It is not an error and not a zero.
 
 **Saving.** Only a checked `query` answer is saved, for 24 hours, with its receipt and warnings. For Commerce that includes the rows. For the others it is the plan, which runs again in the browser.
 

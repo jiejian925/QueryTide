@@ -1,247 +1,65 @@
-import { useState } from "react";
-import { TriangleAlert, Sparkles, CodeXml, ChartColumn, Table2, Download } from "lucide-react";
-import { Plot, labels, fmt } from "./charts";
-const name = (k: string) =>
-  Object.hasOwn(labels, k) ? labels[k] : k.replaceAll("_", " ");
-const value = (k: string, v: any) =>
-  v == null ? "—" : /(^|_)(year|season|id)$/i.test(k) ? String(v) :
-    typeof v === "number" ? fmt(k, v) : String(v);
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { ChevronLeft, CircleCheck, Download, TriangleAlert } from "lucide-react";
+import { Bars, Columns, Comparison, Sea } from "./charts";
+import { Dialog, Pick, Seg, useWidth } from "./frame";
+import { useLook } from "./look";
+import {
+  cap,
+  catalogView,
+  correction,
+  drills,
+  driverLine,
+  filterDim,
+  filterKey,
+  filterValues,
+  fmt,
+  isRate,
+  isTime,
+  matching,
+  mismatches,
+  name,
+  period,
+  periods,
+  place,
+  resultView,
+  scopeOf,
+  sentence,
+  shift,
+  speak,
+  tag,
+  titles,
+  value,
+} from "./view";
+import type { Scope, View, Wave } from "./view";
+
 const list = (a: any[]) => new Intl.ListFormat("en").format(a.map(String));
-function describe(r: any) {
-  const { fields: f, rows, measures: m, metric: k, truncated } = r;
-  if (!rows.length) return "No matching records.";
-  const first = rows[0];
-  const stats = (row: any) =>
-    m.map((key: string) => name(key) + " " + value(key, row[key])).join(" · ");
-  if (!f.length) return stats(first);
-  if (!m.length)
-    return rows.length === 1
-      ? f.map((x: string) => name(x) + " " + value(x, first[x])).join(" · ")
-      : (truncated ? "First " : "") + rows.length + " matching records";
-  if (rows.length <= 4)
-    return rows
-      .map(
-        (row: any) =>
-          f.map((x: string) => value(x, row[x])).join(" / ") +
-          " · " +
-          stats(row),
-      )
-      .join("  •  ");
-  const valid = rows.filter((v: any) => typeof v[k] === "number");
-  if (!valid.length) return "No recorded values for " + name(k);
-  if (
-    !truncated &&
-    r.period &&
-    f.length === 1 &&
-    valid.length === rows.length &&
-    rows.length > 4
-  ) {
-    const ordered = [...valid].sort((a, b) =>
-      String(a[r.period]).localeCompare(String(b[r.period])),
-    );
-    const a = ordered[0],
-      b = ordered.at(-1);
-    return (
-      name(k) +
-      " went from " +
-      value(k, a[k]) +
-      " in " +
-      a[r.period] +
-      " to " +
-      value(k, b[k]) +
-      " in " +
-      b[r.period] +
-      "."
-    );
-  }
-  const peak = valid.reduce((x: any, y: any) => (x[k] >= y[k] ? x : y));
+/** One fact of the receipt: what it says, and why the query has it. */
+type Fact = { label: string; text: string; note?: string };
+function Facts({ rows }: { rows: Fact[] }) {
   return (
-    "Highest " +
-    name(k).toLowerCase() +
-    " among " +
-    rows.length +
-    " displayed groups was " +
-    value(k, peak[k]) +
-    " for " +
-    f.map((x: string) => value(x, peak[x])).join(" / ") +
-    "."
-  );
-}
-function summary(a: any) {
-  const results = a.results;
-  if (results) {
-    if (a.dataset === "racing") {
-      const byYear = results.find(
-        (r: any) => r.rows.length && r.fields.includes("season"),
-      );
-      const rows = results.flatMap((r: any) => r.rows);
-      const drivers = [
-        ...new Set(rows.map((r: any) => r.driver).filter(Boolean)),
-      ];
-      const seasons = [
-        ...new Set(rows.map((r: any) => r.season).filter(Boolean)),
-      ].sort();
-      const origin = results
-        .map(
-          (r: any) =>
-            r.filters.find(
-              (x: any) =>
-                x.field === "driver_origin" &&
-                ["=", "in"].includes(x.op || "="),
-            )?.value,
-        )
-        .find(Boolean);
-      const consistent = results.every(
-        (r: any) =>
-          JSON.stringify(r.filters) === JSON.stringify(results[0].filters),
-      );
-      if (
-        consistent &&
-        drivers.length === 1 &&
-        seasons.length &&
-        seasons.length <= 10 &&
-        !results.some((r: any) => r.truncated)
-      ) {
-        const sum =
-          byYear?.rows.every((r: any) => typeof r.entries === "number") &&
-          byYear.rows.reduce((n: number, r: any) => n + r.entries, 0);
-        const nationality = origin
-          ? String(origin)
-              .split("-")
-              .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-              .join(" ")
-          : "";
-        return [
-          list(drivers) + " raced in " + list(seasons) + ".",
-          [
-            nationality ? "Driver nationality · " + nationality : "",
-            sum ? sum + " Grand Prix result rows" : "",
-          ]
-            .filter(Boolean)
-            .join("  /  "),
-        ];
-      }
-    }
-    const answers = results.map(describe);
-    return [answers[0], answers.slice(1, 3).join("   ")];
-  }
-  const k = a.plan.metric,
-    rows = a.rows;
-  if (!rows?.length) return ["No matching records.", ""];
-  const peak = rows.reduce((x: any, y: any) => (x[k] >= y[k] ? x : y));
-  const group = /^\d{4}-\d\d-01$/.test(peak.bucket)
-    ? new Date(peak.bucket).toLocaleDateString("en", {
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC",
-      })
-    : peak.bucket;
-  return [
-    name(k) +
-      (rows.length > 1 ? " peaked at " : " was ") +
-      fmt(k, peak[k]) +
-      " in " +
-      group +
-      ".",
-    a.definition.description,
-  ];
-}
-/** What differs from the question, with the results it belongs to. */
-function mismatches(a: any): [string, string[]][] {
-  const found = new Map<string, string[]>();
-  for (const r of a?.results || [])
-    for (const text of r.warning || [])
-      found.set(text, [...(found.get(text) || []), r.title]);
-  return [...found];
-}
-const sides = [
-  ["code", "Checked by code"],
-  ["ai", "Chosen by the AI"],
-];
-function Receipt({ rows }: any) {
-  return (
-    <div className="receipt">
-      <h3>How this answer was scoped</h3>
-      <div className="sides">
-        {sides.map(([by, title]) => {
-          const part = rows.filter((x: any) => x.by === by);
-          return part.length > 0 && (
-            <div key={by}>
-              <h4>{title}</h4>
-              <dl>
-                {part.map((x: any, i: number) => (
-                  <div key={i}>
-                    <dt>{x.label}</dt>
-                    <dd>
-                      {x.text}
-                      {x.note && <small>{x.note}</small>}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-export function Answer({ a, busy, msg, question, inspect, retry, again }: any) {
-  const [headline, body] = busy
-    ? [
-        "Working through your question…",
-        "Choosing the data, checking the query and preparing your answer.",
-      ]
-    : msg
-      ? ["Let’s refine this question", msg]
-      : summary(a);
-  const warnings = busy || msg ? [] : mismatches(a);
-  return (
-    <section
-      className={"responseCard" + (busy ? " working" : warnings.length ? " check" : "")}
-      role="status"
-      aria-live="polite"
-    >
-      <div className="spread">
-        <div className="kicker">
-          {warnings.length ? <TriangleAlert /> : <Sparkles />}
-          {busy ? "Analyzing" : msg ? "Query help" : warnings.length ? "Check this answer" : "Answer"}
+    <dl>
+      {rows.map((x, i) => (
+        <div key={i}>
+          <dt>{x.label}</dt>
+          <dd>
+            {x.text}
+            {x.note && <small>{x.note}</small>}
+          </dd>
         </div>
-        {!msg && !busy && (
-          <button onClick={inspect}>
-            <CodeXml />
-            {a.results?.length || 1} SQL{" "}
-            {a.results?.length > 1 ? "queries" : "query"}
-          </button>
-        )}
-      </div>
-      <div className="asked">{busy || msg ? question : a.question}</div>
-      <h2>{headline}</h2>
-      {body && <p>{body}</p>}
-      {warnings.length > 0 && (
-        <ul>
-          {warnings.map(([text, titles]) => (
-            <li key={text}>
-              {text}
-              {a.results.length > 1 && <small>In {list(titles)}</small>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {!busy&&!msg&&a?.assumptions&&<p><b>The AI’s note:</b> {a.assumptions}</p>}
-      {!busy&&!msg&&a?.revision&&<small>Generated SQL · GitLab {a.revision.slice(0,8)} · schema.yml + skills.md</small>}
-      {!busy&&!msg&&a?.cached&&<p>Saved answer from {new Date(a.cached).toLocaleString([],{dateStyle:"medium",timeStyle:"short"})}. No AI question was used. <button onClick={again}>Ask again</button></p>}
-      {msg && <button onClick={retry}>Edit question</button>}
-    </section>
+      ))}
+    </dl>
   );
 }
-function download(rows: any[], cols: string[]) {
+export function download(rows: any[], file: string) {
+  const cols = Object.keys(rows[0]);
   const csv = [cols, ...rows.map((r) => cols.map((k) => r[k]))]
     .map((row) =>
       row
         .map(
           (v: any) =>
             '"' +
+            // A spreadsheet would run text that starts like a formula.
             (typeof v === "string" && /^[=+@-]/.test(v) ? "'" : "") +
             String(v ?? "").replaceAll('"', '""') +
             '"',
@@ -251,304 +69,560 @@ function download(rows: any[], cols: string[]) {
     .join("\n");
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  link.download = "querytide-results.csv";
+  link.download = file;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
-function Comparison({ r, metric }: any) {
-  const times: string[] = Array.from(
-    new Set<string>(r.rows.map((v: any) => v[r.period])),
-  ).sort();
-  const groups: string[] = Array.from(
-    new Set<string>(r.rows.map((v: any) => String(v[r.split] ?? "Unknown"))),
-  ).sort();
-  const colors = [
-    "#00796e",
-    "#635ad2",
-    "#d67930",
-    "#2577b9",
-    "#bb4779",
-    "#587725",
-  ];
-  const vals = r.rows.map((v: any) => v[metric]).filter(Number.isFinite);
-  if (!vals.length) return null;
-  const lo = Math.min(0, ...vals),
-    hi = Math.max(...vals, 0),
-    width = Math.max(640, times.length * 87);
-  const x = (i: number) => 80 + (i * (width - 138)) / (times.length - 1);
-  const y = (v: number) => 224 - ((v - lo) * 190) / (hi - lo || 1);
+/** The builder's groups with their counts and one total. */
+function Groups({ view, definition, limited }: { view: View; definition: any; limited: boolean }) {
+  const rate = view.avg !== undefined;
+  const l = view.rows.reduce((s, r) => s + (r.l || 0), 0);
+  const n = view.rows.reduce((s, r) => s + (r.n || 0), 0);
+  const counts = view.rows[0]?.n !== undefined;
   return (
-    <div className="comparePlot">
-      <div className="axisName">
-        {name(metric)} by {name(r.period)} and {name(r.split)}
-      </div>
-      <div className="row">
-        {groups.map((v, i) => (
-          <span key={v}>
-            <i style={{ background: colors[i] }} />
-            {v}
-          </span>
-        ))}
-      </div>
-      <div className="scroll">
-        <svg
-          role="img"
-          aria-label={r.title}
-          viewBox={"0 0 " + width + " 270"}
-          style={{ minWidth: width * 0.8, width: "100%", display: "block" }}
-        >
-          {[0, 1, 2, 3, 4].map((i) => {
-            const v = lo + ((hi - lo) * i) / 4;
-            return (
-              <g key={i}>
-                <line
-                  x1={70}
-                  x2={width - 30}
-                  y1={y(v)}
-                  y2={y(v)}
-                  stroke="#dce9e6"
-                />
-                <text x={60} y={y(v) + 4} textAnchor="end">
-                  {value(
-                    metric,
-                    +v.toFixed(2 + (metric.endsWith("_rate") ? 2 : 0)),
-                  )}
-                </text>
-              </g>
-            );
-          })}
-          {times.map((v, i) => (
-            <text textAnchor="middle" x={x(i)} y={251} key={i}>
-              {r.period.includes("month") ? v.slice(0, 7) : v}
-            </text>
+    <div className="scroll" tabIndex={0} role="group" aria-label="Table">
+      <table>
+        <thead>
+          <tr>
+            <th>{cap(name(view.dim || "group"))}</th>
+            <th>{name(view.k)}</th>
+            {counts && <th>{name(definition.numerator)}</th>}
+            {counts && <th>{name(definition.denominator)}</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {view.rows.map((r) => (
+            <tr key={r.key}>
+              <td>{r.name}</td>
+              <td>{fmt(view.k, r.v)}</td>
+              {counts && <td>{fmt("", r.l!)}</td>}
+              {counts && <td>{fmt("", r.n!)}</td>}
+            </tr>
           ))}
-          {groups.map((group, j) => {
-            const points = times.map(
-              (t) =>
-                r.rows.find(
-                  (v: any) =>
-                    String(v[r.split] ?? "Unknown") === group &&
-                    v[r.period] === t,
-                )?.[metric],
-            );
-            return (
-              <g key={group}>
-                <path
-                  d={points
-                    .map((v, i) =>
-                      Number.isFinite(v)
-                        ? (Number.isFinite(points[i - 1]) ? "L" : "M") +
-                          x(i) +
-                          " " +
-                          y(v)
-                        : "",
-                    )
-                    .join(" ")}
-                  fill="none"
-                  stroke={colors[j]}
-                  strokeWidth={3}
-                />
-                {points.map(
-                  (v, i) =>
-                    Number.isFinite(v) && (
-                      <circle
-                        key={i}
-                        cx={x(i)}
-                        cy={y(v)}
-                        r={5}
-                        fill="white"
-                        stroke={colors[j]}
-                        strokeWidth={3}
-                      >
-                        <title>
-                          {group + " · " + times[i] + " · " + value(metric, v)}
-                        </title>
-                      </circle>
-                    ),
-                )}
-              </g>
-            );
-          })}
-        </svg>
-      </div>
+        </tbody>
+        {(rate || !counts) && view.rows.length > 1 && (
+          <tfoot>
+            <tr>
+              <td>{limited ? "Groups shown" : "All"}</td>
+              <td>{fmt(view.k, rate ? view.avg! : view.rows.reduce((s, r) => s + r.v, 0))}</td>
+              {counts && <td>{fmt("", l)}</td>}
+              {counts && <td>{fmt("", n)}</td>}
+            </tr>
+          </tfoot>
+        )}
+      </table>
     </div>
   );
 }
-function Sheet({ r, inspect }: any) {
-  const [key, K] = useState(r.metric),
-    [kind, V] = useState(r.chart),
-    [page, P] = useState(0);
-  if (!r.rows.length)
-    return (
-      <section className="sheet">
-        No records match these filters.{" "}
-        <button onClick={inspect}>Inspect SQL</button>
-        {r.receipt?.length > 0 && <Receipt rows={r.receipt} />}
-      </section>
-    );
-  const cols = Object.keys(r.rows[0]),
-    plottable =
-      r.fields.length === 1 &&
-      r.measures.length &&
-      r.rows.length > 1 &&
-      r.rows.length <= 100;
-  const points = plottable
-    ? r.rows
-        .filter((x: any) => typeof x[key] === "number")
-        .map((row: any) => ({
-          bucket: String(row[r.fields[0]] ?? "Unknown"),
-          [key]: row[key],
-        }))
-    : [];
-  const modes =
-    r.chart === "comparison"
-      ? ["comparison", "table"]
-      : plottable
-        ? ["line", "bar", "horizontal", "table"]
-        : ["table"];
-  const pages = Math.ceil(r.rows.length / 15);
+const PAGE = 15;
+/** The rows of a generated query, as it returned them. */
+function Rows({ r }: { r: any }) {
+  const [page, P] = useState(0);
+  if (!r.rows.length) return null;
+  const cols = Object.keys(r.rows[0]);
+  // The number above the table is the whole answer.
+  if (r.rows.length === 1 && cols.length === 1) return null;
+  const pages = Math.ceil(r.rows.length / PAGE);
   return (
-    <section className="sheet">
-      <div className="spread">
-        <h2>{r.title}</h2>
-        <div className="row">
-          {r.measures.length > 1 && (
-            <select
-              aria-label="Chart metric"
-              value={key}
-              onChange={(e) => K(e.target.value)}
-            >
-              {r.measures.map((m: string) => (
-                <option value={m} key={m}>
-                  {name(m)}
-                </option>
-              ))}
-            </select>
-          )}
-          {plottable || r.chart === "comparison" ? (
-            <select
-              aria-label="Visualization"
-              value={kind}
-              onChange={(e) => V(e.target.value)}
-            >
-              {modes.map((x) => (
-                <option key={x} value={x}>
-                  {x === "comparison"
-                    ? "Compare"
-                    : x === "horizontal"
-                      ? "Ranked bars"
-                      : x === "bar"
-                        ? "Columns"
-                        : x === "line"
-                          ? "Line"
-                          : "Table"}
-                  {x === r.chart ? " · Suggested" : ""}
-                </option>
-              ))}
-            </select>
-          ) : null}
-          <button
-            aria-label="Export CSV"
-            onClick={() => download(r.rows, cols)}
-          >
-            <Download />
-          </button>
-        </div>
-      </div>
-      {r.filters.length > 0 && (
-        <div className="chips">
-          {r.filters.map((w: any, i: number) => (
-            <span key={i}>
-              {name(w.field)} {w.op || "="} {String(w.value ?? "")}
-            </span>
-          ))}
-        </div>
-      )}
-      {kind === "comparison" && <Comparison r={r} metric={key} />}
-      {kind !== "table" && points.length > 0 && (
-        <div className="answerPlot">
-          <div className="axisName">
-            {name(key)} by {name(r.fields[0])}
-          </div>
-          <Plot
-            key={kind + key}
-            k={key}
-            rows={points}
-            kind={
-              kind === "horizontal" && points.some((v: any) => v[key] < 0)
-                ? "diverging"
-                : kind
-            }
-          />
-        </div>
-      )}
-      {r.receipt?.length > 0 && <Receipt rows={r.receipt} />}
-      <div className="scroll">
+    <>
+      <div className="scroll" tabIndex={0} role="group" aria-label="Table">
         <table>
           <thead>
             <tr>
               {cols.map((k) => (
-                <th key={k}>{name(k)}</th>
+                <th key={k}>{cap(name(k))}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {r.rows
-              .slice(page * 15, page * 15 + 15)
-              .map((v: any, i: number) => (
-                <tr key={i}>
-                  {cols.map((k) => (
-                    <td key={k}>{value(k, v[k])}</td>
-                  ))}
-                </tr>
-              ))}
+            {r.rows.slice(page * PAGE, (page + 1) * PAGE).map((v: any, i: number) => (
+              <tr key={i}>
+                {cols.map((k) => (
+                  <td key={k}>{value(k, v[k])}</td>
+                ))}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
-      <div className="spread resultFoot">
-        <span>
-          {r.truncated ? "First " : ""}
-          {r.rows.length} {r.rows.length===1?"row":"rows"} · {r.elapsed} ms{r.rollup?" · from daily totals":""}
-        </span>
-        {pages > 1 && (
-          <div className="row">
-            <button disabled={!page} onClick={() => P(page - 1)}>
-              Previous
-            </button>
-            {page + 1} / {pages}
-            <button disabled={page + 1 === pages} onClick={() => P(page + 1)}>
-              Next
-            </button>
-          </div>
-        )}
-        <button onClick={inspect}>
-          <CodeXml />
-          Inspect SQL
-        </button>
-      </div>
-    </section>
-  );
-}
-export function Results({ a, inspect }: any) {
-  const [index, I] = useState(() =>
-    Math.max(
-      0,
-      a.results.findIndex((r: any) => r.chart !== "table"),
-    ),
-  );
-  return (
-    <div className="answerSheets">
-      {a.results.length > 1 && (
-        <div className="sheetTabs">
-          {a.results.map((r: any, i: number) => (
-            <button aria-pressed={i === index} key={i} onClick={() => I(i)}>
-              {r.warning?.length ? <TriangleAlert aria-label="Check this result" /> : r.chart === "table" ? <Table2 /> : <ChartColumn />}
-              {r.title}
-            </button>
-          ))}
+      {pages > 1 && (
+        <div className="pages">
+          <span>
+            Rows {page * PAGE + 1} to {Math.min(r.rows.length, (page + 1) * PAGE)} of{" "}
+            {r.truncated ? "the first " : ""}
+            {r.rows.length}
+          </span>
+          <button type="button" className="quiet" disabled={!page} onClick={() => P(page - 1)}>
+            Previous
+          </button>
+          <button type="button" className="quiet" disabled={page + 1 === pages} onClick={() => P(page + 1)}>
+            Next
+          </button>
         </div>
       )}
-      <Sheet key={index} r={a.results[index]} inspect={inspect} />
+    </>
+  );
+}
+function Dates({ c, plan, run, close }: any) {
+  const [error, E] = useState("");
+  const last = shift(c.snapshot.stop_day, -1);
+  const field = { type: "date", required: true, min: c.snapshot.first_day, max: last };
+  return (
+    <Dialog title="Exact dates" onClose={close}>
+      <form
+        className="fields"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = new FormData(e.currentTarget);
+          const start = String(form.get("start"));
+          const end = String(form.get("end"));
+          if (start > end) return E("The first day must be on or before the last day.");
+          close();
+          run({ ...plan, start, end_exclusive: shift(end, 1) });
+        }}
+      >
+        <p>{speak(c.catalog.dataset).date}</p>
+        <label>
+          First day
+          <input name="start" {...field} defaultValue={plan.start} />
+        </label>
+        <label>
+          Last day
+          <input name="end" {...field} defaultValue={shift(plan.end_exclusive, -1)} />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button type="submit" className="primary">
+          Show these dates
+        </button>
+      </form>
+    </Dialog>
+  );
+}
+/** The question as a sentence whose words are the builder's own fields. */
+function Scoped({ c, plan, totals, run }: { c: any; plan: any; totals?: Record<string, number>; run: (p: any) => void }) {
+  const [exact, X] = useState(false);
+  const say = speak(c.catalog.dataset);
+  const f = filterKey(c);
+  const now = plan.start + "/" + plan.end_exclusive;
+  const known = periods(c).map(([a, b, t]) => [a + "/" + b, cap(t)] as [string, string]);
+  const text = known.find(([v]) => v === now)?.[1];
+  return (
+    <>
+      <Pick
+        label="Measure"
+        text={name(plan.metric)}
+        value={plan.metric}
+        options={Object.keys(c.catalog.metrics).map((k) => [
+          k,
+          name(k) + (totals && totals[k] !== undefined ? ": " + fmt(k, totals[k]) : ""),
+        ])}
+        onPick={(metric) => run({ ...plan, metric })}
+      />{" "}
+      by{" "}
+      <Pick
+        label="Group by"
+        text={name(plan.group_by)}
+        value={plan.group_by}
+        options={c.catalog.dimensions.map((k: string) => [k, cap(name(k))])}
+        onPick={(group_by) => run({ ...plan, group_by })}
+      />{" "}
+      {say.join}{" "}
+      <Pick
+        label={cap(name(filterDim(c)))}
+        text={place(c, plan[f])}
+        value={plan[f] || ""}
+        options={[["", cap(say.all)], ...filterValues(c).map((v) => [v, place(c, v)] as [string, string])]}
+        onPick={(v) => run({ ...plan, [f]: v || null })}
+      />{" "}
+      {say.when}{" "}
+      <Pick
+        label="Period"
+        text={text ? (text === "All seasons" ? "all seasons" : text) : period(plan.start, plan.end_exclusive)}
+        value={now}
+        options={[
+          ...(text ? [] : [[now, period(plan.start, plan.end_exclusive)] as [string, string]]),
+          ...known,
+          ["exact", "Exact dates…"],
+        ]}
+        onPick={(v) => {
+          if (v === "exact") return X(true);
+          const [start, end_exclusive] = v.split("/");
+          run({ ...plan, start, end_exclusive });
+        }}
+      />
+      {exact && <Dates c={c} plan={plan} run={run} close={() => X(false)} />}
+    </>
+  );
+}
+const kinds: Record<string, string> = { columns: "Columns", line: "Line", bars: "Bars", comparison: "Compare", table: "Table" };
+/** The chart or table of one answer, with the line that reads the chosen mark. */
+export function Figure({ view, table, hollow, tools, file, rows, next, avgLabel }: any) {
+  const [kind, K] = useState<string>(view.kind);
+  const [pick, P] = useState<string>(view.peak);
+  const { density } = useLook();
+  const [box, width] = useWidth(860);
+  const phone = width < 560;
+  const at = view.rows.find((r: any) => r.key === pick);
+  const { avg, k } = view;
+  const height = phone ? 214 : Math.round(286 * (density === "compact" ? 0.84 : 1));
+  return (
+    <div className="figure" ref={box}>
+      <div className="tool">
+        <div className="key">
+          {avg !== undefined && view.rows.length > 1 && kind !== "table" && (
+            <>
+              <span>
+                <i style={{ background: "var(--up)" }} />
+                Above {kind === "bars" ? "average" : fmt(k, avg) + (phone ? "" : avgLabel || " average")}
+              </span>
+              <span>
+                <i style={{ background: "var(--down)" }} />
+                Below
+              </span>
+            </>
+          )}
+        </div>
+        {tools}
+        {view.kinds.length > 1 && (
+          <Seg label="Chart type" value={kind} options={view.kinds.map((x: string) => [x, kinds[x]])} onPick={K} />
+        )}
+        {rows.length > 0 && (
+          <button type="button" className="icon" aria-label="Export CSV" title="Export CSV" onClick={() => download(rows, file)}>
+            <Download />
+          </button>
+        )}
+      </div>
+      {kind === "table" ? (
+        table
+      ) : kind === "comparison" ? (
+        view.comparison
+      ) : kind === "bars" ? (
+        <Bars view={view} pick={pick} onPick={P} hollow={hollow} />
+      ) : (
+        <Columns view={view} pick={pick} onPick={P} hollow={hollow} line={kind === "line"} height={height} />
+      )}
+      {at && kind !== "table" && kind !== "comparison" && (
+        <div className="read">
+          <span>
+            <b>{at.name}</b> {fmt(k, at.v)}
+            {at.n !== undefined && k !== "change_pp" && ", " + fmt("", at.l) + " of " + fmt("", at.n)}
+            {avg !== undefined &&
+              view.rows.length > 1 &&
+              ", " + Math.abs(100 * (at.v - avg)).toFixed(2) + " points " + (at.v >= avg ? "above" : "below") + " average"}
+          </span>
+          {next?.(at)}
+        </div>
+      )}
     </div>
+  );
+}
+function Sql({ sql, parameters, rollup, details }: any) {
+  const [open, O] = useState(false);
+  return (
+    <div className="sql">
+      <div className="row">
+        <button type="button" className="link" aria-expanded={open} onClick={() => O(!open)}>
+          {open ? "Hide" : "Show"} SQL
+        </button>
+      </div>
+      {open && (
+        <>
+          <pre tabIndex={0}>
+            {sql}
+            {parameters?.length > 0 && "\n\n" + JSON.stringify(parameters)}
+          </pre>
+          {rollup && <p>Read from daily totals.</p>}
+          {details && (
+            <button type="button" className="link" onClick={details}>
+              All details
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+/** What a board keeps of an answer. */
+export type Item = { a: any; view: View; title: string; warned: boolean };
+type Props = {
+  a?: any;
+  /** The catalog, where one exists. With `run` it makes the question editable. */
+  c?: any;
+  run?: (plan: any, step?: boolean) => void;
+  query?: (c: any, plan: any) => Promise<any>;
+  daily?: (scope: Scope) => Promise<{ wave?: Wave; totals?: Record<string, number> } | undefined>;
+  busy?: boolean;
+  msg?: string;
+  asked?: string;
+  again?: () => void;
+  retry?: () => void;
+  dismiss?: () => void;
+  back?: () => void;
+  details?: () => void;
+  actions?: ReactNode;
+  tray?: (item: Item) => ReactNode;
+};
+export function Answer(props: Props) {
+  const { a, busy, msg, asked, retry, dismiss } = props;
+  const [index, I] = useState(() => 0);
+  // A new answer opens on its first result that draws a chart.
+  const [last, L] = useState<any>();
+  if (a && a !== last) {
+    L(a);
+    I(Math.max(0, (a.results || []).findIndex((r: any) => r.chart !== "table")));
+  }
+  if (busy || msg)
+    return (
+      <main className="message" role="status">
+        <p className="asked">{asked}</p>
+        <h1>{busy ? "Working through your question…" : "Let’s refine this question"}</h1>
+        <p>{busy ? "Choosing the data, checking the query and preparing your answer." : msg}</p>
+        {!busy && (
+          <div className="row">
+            {retry && asked && (
+              <button type="button" className="quiet" onClick={retry}>
+                Edit question
+              </button>
+            )}
+            {dismiss && a && (
+              <button type="button" className="quiet" onClick={dismiss}>
+                Back to the last answer
+              </button>
+            )}
+          </div>
+        )}
+      </main>
+    );
+  if (!a) return null;
+  const at = a.results ? Math.min(index, a.results.length - 1) : 0;
+  return <Shown key={(a.id || "") + at} {...props} a={a} index={at} pick={I} />;
+}
+/** The same answer in the terms of the page: its view, its dates, and the builder query behind it if there is one. */
+function useShown({ a, c, run, query, daily, index }: any) {
+  const r = a.results?.[index];
+  const [metric, M] = useState(r?.metric);
+  const [match, S] = useState<any>();
+  const [sea, W] = useState<any>();
+  const warnings = mismatches(a);
+  useEffect(() => {
+    if (!r || !c || !run) return;
+    let live = true;
+    matching(c, r, query).then((x) => live && x && S(x));
+    return () => void (live = false);
+  }, []);
+  const exact = match && metric === r.metric ? match : undefined;
+  const plan = run && c ? (r ? exact?.plan : a.analysis ? undefined : a.plan) : undefined;
+  const dates = c ? [c.snapshot.first_day, c.snapshot.stop_day] : ["1992-01-01", "1999-01-01"];
+  const built = r ? exact?.plan : a.plan;
+  const scope: Scope | undefined = built
+    ? {
+        metric: built.metric,
+        start: built.start,
+        end: built.end_exclusive,
+        ...(c && built[filterKey(c)] ? { filter: [filterDim(c), built[filterKey(c)]] } : {}),
+      }
+    : r && scopeOf({ ...r, metric }, dates as [string, string]);
+  const wanted = JSON.stringify(scope);
+  useEffect(() => {
+    if (!daily || !scope) return W(undefined);
+    let live = true;
+    daily(scope).then(
+      (x: any) => live && W(x),
+      () => live && W(undefined),
+    );
+    return () => void (live = false);
+  }, [wanted]);
+  const plain = r ? resultView({ ...r, metric }) : catalogView(a);
+  const view = exact ? catalogView(plain.lowest ? { ...exact, analysis: { operation: "lowest" } } : exact) : plain;
+  return { r, view, plan, scope, sea, metric, setMetric: M, warnings, built, definition: exact?.definition || a.definition };
+}
+function Shown(props: any) {
+  const { a, c, index, pick, run, again, back, details, actions, tray } = props;
+  const shown = useShown(props);
+  const { r, view, plan, scope, sea, metric, warnings, built } = shown;
+  // The notice covers the whole answer. The number and marks turn hollow only on a result it names.
+  const flagged = r?.warning?.length > 0;
+  const fix = plan && flagged ? correction(c, plan, r.warning) : undefined;
+  const line = driverLine(a);
+  const facts: Fact[] = r
+    ? (r.receipt || []).filter((x: any) => x.by === "code")
+    : [
+        { label: "Measure", text: a.definition.description },
+        ...(c ? [{ label: "Date", text: speak(c.catalog.dataset).date }] : []),
+        ...(plan || !c
+          ? []
+          : [
+              { label: "Period", text: period(built.start, built.end_exclusive) },
+              ...(built[filterKey(c)] ? [{ label: cap(name(filterDim(c))), text: place(c, built[filterKey(c)]) }] : []),
+            ]),
+      ];
+  const chosen = (r?.receipt || []).filter((x: any) => x.by === "ai");
+  const notes = [
+    ...(r ? [] : a.warnings || []).map((x: string) => x.replace(/\.?$/, ".")),
+    ...(a.analysis?.limit ? [`Totals cover only the ${a.rows.length} groups shown.`] : []),
+    ...(a.change_pp != null && !a.analysis ? [fmt("change_pp", a.change_pp) + " from the month before."] : []),
+  ];
+  const where =
+    scope?.filter && (c ? speak(c.catalog.dataset).join + " " + place(c, scope.filter[1]) : "in " + scope.filter[1]);
+  const alone =
+    r?.rows.length === 1 &&
+    !r.fields.length &&
+    scope &&
+    cap(name(r.metric)) + (where ? " " + where : "") + ", " + period(scope.start, scope.end);
+  const Comp = r?.chart === "comparison" ? <Comparison r={r} metric={metric} hollow={flagged} /> : undefined;
+  const groups = !r || view.avg !== undefined;
+  return (
+    <>
+      {sea?.wave && scope && (
+        <Sea
+          wave={sea.wave}
+          chosen={[scope.start, scope.end]}
+          where={where}
+          onDates={plan && ((start, end_exclusive) => run({ ...plan, start, end_exclusive }))}
+        />
+      )}
+      <main className="answer" data-hollow={flagged || undefined}>
+        <div className="lead">
+          <div className="scope">
+            {back && (
+              <button type="button" className="back" onClick={back}>
+                <ChevronLeft />
+                Back
+              </button>
+            )}
+            {plan ? (
+              <Scoped c={c} plan={plan} totals={sea?.totals} run={run} />
+            ) : (
+              <span className="asked">{a.question}</span>
+            )}
+            {!plan && run && c && (
+              <button type="button" className="quiet" onClick={() => run(c.plans.find((p: any) => p?.plan).plan)}>
+                Build a question
+              </button>
+            )}
+            {actions}
+          </div>
+          {warnings.length > 0 && (
+            <div className="warn" role="status">
+              <TriangleAlert />
+              <div>
+                <b>Check this answer</b>
+                {warnings.map(([text, results]: any) => (
+                  <p key={text}>
+                    {text}
+                    {a.results.length > 1 && " This is in " + list(results) + "."}
+                  </p>
+                ))}
+              </div>
+              {fix && (
+                <button type="button" onClick={() => run(fix.plan)}>
+                  {fix.label}
+                </button>
+              )}
+            </div>
+          )}
+          {a.results?.length > 1 && (
+            <div className="results" role="group" aria-label="Results">
+              {a.results.map((x: any, i: number) => (
+                <button type="button" aria-pressed={i === index} key={i} onClick={() => pick(i)}>
+                  {x.warning?.length > 0 && <TriangleAlert aria-label="Check this result" />}
+                  {x.title}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="says" aria-live="polite">
+            {view.num && !line && <div className="num">{view.num}</div>}
+            <div>
+              <h1>{line ? line[0] : alone && scope ? alone + "." : view.head}</h1>
+              {(line ? line[1] : view.body) && <p>{line ? line[1] : view.body}</p>}
+            </div>
+          </div>
+          <Figure
+            key={metric + (view.avg !== undefined)}
+            view={{ ...view, comparison: Comp }}
+            hollow={flagged}
+            rows={r ? r.rows : a.rows}
+            file={"querytide-" + a.dataset + ".csv"}
+            avgLabel={isTime(view.dim) ? " average" : undefined}
+            tools={
+              r?.measures.length > 1 && (
+                <select aria-label="Chart measure" value={metric} onChange={(e) => shown.setMetric(e.target.value)}>
+                  {r.measures.map((m: string) => (
+                    <option value={m} key={m}>
+                      {cap(name(m))}
+                    </option>
+                  ))}
+                </select>
+              )
+            }
+            table={
+              groups ? (
+                <Groups view={view} definition={shown.definition} limited={!!a.analysis?.limit} />
+              ) : (
+                <Rows r={r} />
+              )
+            }
+            next={
+              plan && !flagged
+                ? (at: any) => {
+                    const steps = drills(c, plan, at.key);
+                    return (
+                      steps.length > 0 && (
+                        <div className="next">
+                          Open {at.name.replace(/ \(.*/, "")} by
+                          {steps.map((s) => (
+                            <button type="button" className="quiet" key={s.by} onClick={() => run(s.plan, true)}>
+                              {name(s.by)}
+                            </button>
+                          ))}
+                        </div>
+                      )
+                    );
+                  }
+                : undefined
+            }
+          />
+        </div>
+        <aside className="rail">
+          <div className="receipt">
+            {(facts.length > 0 || flagged) && (
+              <h2>
+                {flagged ? <TriangleAlert /> : <CircleCheck />}
+                {flagged ? "Differs from your question" : "Checked by code"}
+              </h2>
+            )}
+            {flagged && facts.length > 0 && <h3>Checked by code</h3>}
+            <Facts rows={facts} />
+            {(chosen.length > 0 || a.assumptions) && (
+              <>
+                <h3>Chosen by the AI</h3>
+                <Facts rows={chosen} />
+                {a.assumptions && (
+                  <p>
+                    <b>The AI’s note:</b> {a.assumptions}
+                  </p>
+                )}
+              </>
+            )}
+            {notes.map((x) => (
+              <p key={x}>{x}</p>
+            ))}
+            {a.cached && (
+              <p>
+                Saved answer from{" "}
+                {new Date(a.cached).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}. No AI question was
+                used.{" "}
+                <button type="button" className="link" onClick={again}>
+                  Ask again
+                </button>
+              </p>
+            )}
+            <Sql sql={r ? r.sql : a.sql} parameters={r ? r.parameters : a.parameters} rollup={r?.rollup} details={details} />
+          </div>
+          {tray?.({ a, view, title: plan ? sentence(c, plan) : r?.title || a.question, warned: flagged })}
+        </aside>
+      </main>
+    </>
   );
 }

@@ -4,7 +4,7 @@ For the deployed website, use the [hosted GitLab and release guide](STUDIO-CICD.
 
 A metric change should be as easy to review as a code change. Each database in the Developer tab has a separate local Git repository, set of model files, preview query and optional GitLab project. The dashboard uses the released version.
 
-[![Editing the delivery model on a feature branch with the example GitLab connection](media/studio.png)](media/studio.png)
+[![The delivery model on the main branch in Model Studio](media/studio.png)](media/studio.png)
 
 *The screenshot uses a simulated GitLab project named team/models. The app starts with local Git.*
 
