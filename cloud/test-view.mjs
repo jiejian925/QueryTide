@@ -12,8 +12,10 @@ import worker from "../dist/server/index.js";
 globalThis.fetch=async path=>path==="/account"?Response.json({}):path.startsWith("/state/")?Response.json(null)
   :new Response(readFileSync("hosted"+path),{headers:{"Content-Type":path.endsWith(".wasm")?"application/wasm":"application/octet-stream"}});
 const page=buildSync({stdin:{contents:`import {renderToStaticMarkup} from "react-dom/server";import {createElement as h} from "react";
-import {Answer} from "./answer";import {AddToBoard} from "./board";export * from "./view";export {cloud,query,days} from "./browser";
+import {Answer} from "./answer";import {Ask,ModelMenu} from "./frame";export {failure,offersDeepSeek} from "./model";import {AddToBoard} from "./board";export * from "./view";export {cloud,query,days} from "./browser";
 const board={tiles:[],has:()=>false,add(){}};
+export const box=(model)=>renderToStaticMarkup(h(Ask,{placeholder:"Ask",examples:[],busy:false,text:"",model}));
+export const menu=(value,states)=>renderToStaticMarkup(h(ModelMenu,{value,states,open:true,set(){},toggle(){}}));
 export const html=(a,more)=>renderToStaticMarkup(h(Answer,{a,tray:item=>h(AddToBoard,{board,item}),...more}));`,resolveDir:"web",loader:"tsx"},
   bundle:true,write:false,format:"esm",platform:"browser",jsx:"automatic",define:{"process.env.NODE_ENV":'"production"'}}).outputFiles[0].text;
 const v=await import("data:text/javascript;base64,"+Buffer.from(page).toString("base64"));
@@ -70,6 +72,52 @@ assert.match(warned,/<button[^>]*disabled=""[^>]*>Resolve the check to add/);
 assert.ok(!calm.includes("data-hollow")&&/<button(?![^>]*disabled)[^>]*>(<svg.*?<\/svg>)?Add to board/.test(calm));
 const two=v.html(answer(generated(rows),generated(rows,{title:"Number of flights",warning:[missing]})));
 assert.ok(two.includes(missing)&&!two.includes("data-hollow"),"The result that fits its question keeps its number");
+
+// The question box: exactly two models, GLM first and chosen, thinking shown at High with nothing to change it.
+const text=html=>html.replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();
+const up={available:true}, both={glm:up,deepseek:up}, closed=v.box({value:"glm",states:both});
+assert.match(closed,/<button[^>]*aria-label="Model: GLM 5\.3, thinking High"[^>]*aria-expanded="false"/);
+assert(!v.box(undefined).includes("Model:"),"The local edition has no model button");
+const menu=v.menu("glm",both);
+assert.equal(text(menu),"GLM 5.3 High GLM 5.3 Default For everyday questions. Free. DeepSeek Advanced For difficult questions. Uses paid credit. Thinking High");
+assert.deepEqual([...menu.matchAll(/<input[^>]*>/g)].map(([x])=>[/type="radio"/.test(x),x.match(/value="(\w+)"/)[1],/checked/.test(x),/disabled/.test(x)]),
+  [[true,"glm",true,false],[true,"deepseek",false,false]]);
+const reset=new Date(2026,11,29,19).getTime(), used={available:false,reason:"used_up",reset};
+const spent=v.menu("glm",{glm:used,deepseek:up});
+assert.match(text(spent),/No free requests left today\. It starts again at 7:00.PM\./);
+assert.deepEqual([...spent.matchAll(/<input[^>]*>/g)].map(([x])=>/disabled/.test(x)),[true,false]);
+
+// The receipt names the model that answered, and an answer without AI names none.
+const by={model:"glm",name:"GLM 5.3",level:"High"}, named=v.html({...answer(generated(rows)),answered_by:by});
+assert.match(text(named),/Answered by GLM 5\.3, High thinking/);
+assert(!text(calm).includes("Answered by"));
+assert.match(text(v.html({...answer(generated(rows)),answered_by:{...by,model:"deepseek",name:"DeepSeek"},cached:reset})),/Ask DeepSeek again/);
+// The wait names the model, counts seconds and shows no progress. The local edition keeps its own words.
+assert.equal(text(v.html(undefined,{busy:true,asked:"Which month?",waiting:"glm"})),"Which month? GLM 5.3 is thinking High thinking takes longer. 0 seconds so far.");
+assert.match(text(v.html(undefined,{busy:true,asked:"Which month?"})),/Working through your question/);
+
+// DeepSeek is offered for GLM alone, and only while a press could reach it.
+const account={models:both,quota:{remaining:4}};
+assert.equal(v.offersDeepSeek("glm",account),true);
+for(const [from,a] of [["deepseek",account],[undefined,account],["glm",undefined],["glm",{...account,quota:{remaining:0}}],["glm",{...account,quota:{unavailable:true}}],["glm",{...account,models:{glm:up,deepseek:{available:false,reason:"unavailable"}}}]])
+  assert.equal(v.offersDeepSeek(from,a),false,JSON.stringify([from,a]));
+assert.equal(v.offersDeepSeek("glm",{models:both,quota:{admin:true}}),true);
+const offer=/<button[^>]*>Ask DeepSeek<\/button>/;
+assert.match(v.html({...answer(generated(rows,{warning:[missing]})),answered_by:by},{deeper(){}}),offer);
+assert.doesNotMatch(v.html({...answer(generated(rows)),answered_by:by},{deeper(){}}),offer,"An answer that fits needs no second model");
+
+// A failure names the model, what happens next and whether the question counted. It never blames the database.
+const failed=(reason,more)=>{const {title,text}=v.failure({model:"glm",reason,detail:"GLM 5.3 is unavailable. Check OPENROUTER_API_KEY and its spending limit.",sent:true,quota:{remaining:3},...more});return title+" | "+text};
+const counted="Your question was sent, so it counts toward your 10.";
+assert.match(failed("used_up",{sent:false,reset}),/^GLM 5\.3 has no free requests left today \| It starts again at 7:00.PM\. Your question was not sent and did not use your allowance\.$/);
+assert.equal(failed("busy"),"GLM 5.3 is busy | Try again in a minute. "+counted);
+assert.equal(failed("slow"),"GLM 5.3 took too long | Try again, or ask a simpler question. "+counted);
+assert.equal(failed("unavailable"),"GLM 5.3 is unavailable | Try again later. "+counted);
+assert.equal(failed("key",{quota:{admin:true}}),"GLM 5.3 is unavailable | Its key or spending limit needs attention.");
+assert.deepEqual(v.failure({detail:"10 questions used."}),{text:"10 questions used."});
+const trouble=v.html(undefined,{msg:"Try again in a minute.",title:"GLM 5.3 is busy",asked:"Which month?",retry(){},deeper(){}});
+assert.match(trouble,offer);
+assert.equal(text(trouble),"Which month? GLM 5.3 is busy Try again in a minute. Ask DeepSeek Edit question");
 
 // Commerce months come from the daily totals alone. These are real rows of that table.
 const db=new DatabaseSync(":memory:"), sql=readFileSync("cloud/migrations/0002_rollups.sql","utf8");

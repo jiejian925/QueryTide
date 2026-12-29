@@ -10,7 +10,7 @@
   <a href="datasets/README.md">Data sources</a>
 </p>
 
-**QueryTide** turns questions into charts you can audit. Choose a dataset, ask DeepSeek a question or build your own query. The live model writes SQLite queries from versioned YAML and analysis skills. [Global Commerce](https://querytide.vibrantgoldfish3.chatgpt.site/?dataset=commerce) runs on eight cloud tables. [Read about the architecture and cost comparison](ARCHITECTURE.md). The words of a question such as **Arrival delay rate by month at all airports in 2013** are its controls. Change one and the answer changes. The bar above shows every day or season against the average. Drag over it to choose dates. Press a month or an airport to break it down. **Show SQL** opens the calculation behind a chart.
+**QueryTide** turns questions into charts you can audit. Choose a dataset, ask GLM 5.3 or DeepSeek a question, or build your own query. The live model writes SQLite queries from versioned YAML and analysis skills. [Global Commerce](https://querytide.vibrantgoldfish3.chatgpt.site/?dataset=commerce) runs on eight cloud tables. [Read about the architecture and cost comparison](ARCHITECTURE.md). The words of a question such as **Arrival delay rate by month at all airports in 2013** are its controls. Change one and the answer changes. The bar above shows every day or season against the average. Drag over it to choose dates. Press a month or an airport to break it down. **Show SQL** opens the calculation behind a chart.
 
 > **Try it in your browser**<br>
 > [Open the web app](https://querytide.vibrantgoldfish3.chatgpt.site) without an account. Change the measure, grouping, filter or dates in the question without an API key. Select **More → Benchmarks → Hard** to compare recorded answers with independent calculations. The [standalone demo](Delivery-Lens.html) is also available for offline viewing.
@@ -93,7 +93,7 @@ flowchart LR
     class Y,R,D mint
 ```
 
-The hosted planner receives the question, released context and prior plan. Database rows stay out of the prompt. Visitors share an allowance of ten live requests per IP every six hours across all enabled datasets. Query builder and saved examples use no AI quota. The standalone HTML contains precomputed answers and makes no model calls.
+The hosted planner receives the question, released context and prior plan. Database rows stay out of the prompt. GLM 5.3 answers by default on a free route, and DeepSeek answers only when you pick it. Visitors share an allowance of ten live requests per IP every six hours across both models and all enabled datasets. Query builder and saved examples use no AI quota. The standalone HTML contains precomputed answers and makes no model calls.
 
 ## How well did the model do?
 

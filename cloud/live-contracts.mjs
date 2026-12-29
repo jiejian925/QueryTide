@@ -9,7 +9,7 @@ for (const sql of ["UPDATE orders SET x=1","SELECT * FROM other","SELECT * FROM 
 let calls=0;
 const origin="https://test.invalid";
 const env={ADMIN_EMAIL:"admin@example.test",TOK_API_KEY:"mock",BUCKET:{get:async()=>null}};
-const ask=(dataset,question)=>worker.fetch(new Request(origin+"/plan",{method:"POST",headers:{Origin:origin,"X-QueryTide":"studio","oai-authenticated-user-id":"owner","oai-authenticated-user-email":env.ADMIN_EMAIL},body:JSON.stringify({dataset,question})}),env);
+const ask=(dataset,question)=>worker.fetch(new Request(origin+"/plan",{method:"POST",headers:{Origin:origin,"X-QueryTide":"studio","oai-authenticated-user-id":"owner","oai-authenticated-user-email":env.ADMIN_EMAIL},body:JSON.stringify({dataset,question,model:"deepseek"})}),env);
 assert.equal((await (await ask("commerce","Which customer led in 2025?")).json()).decision.action,"clarify");
 for(const dataset of Object.keys(models)){
   const db=new DatabaseSync(dataset==="commerce"?".querytide/commerce/commerce.sqlite":".querytide/replicas/"+dataset+".sqlite",{readOnly:true});

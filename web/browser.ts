@@ -351,10 +351,12 @@ async function ask(
   live: boolean,
   custom?: any,
   fresh = false,
-) {
+  model = "glm",
+): Promise<any> {
   const c = snapshot?.catalog.dataset === db ? snapshot : await catalog(db);
   let d: any = custom?.queries ? custom : { plan: custom },
     usage = custom?.usage,
+    answered_by = custom?.answered_by,
     cached = custom?.cached;
   if (live && !custom) {
     check(account.live, "The AI is unavailable. Change the words of the question instead.");
@@ -362,12 +364,20 @@ async function ask(
     const r = await fetch("/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-QueryTide": "studio" },
-      body: JSON.stringify({ dataset: db, question: q, previous, fresh }),
+      body: JSON.stringify({ dataset: db, question: q, previous, fresh, model }),
     });
     const body = await r.json();
     if (body.quota)
       account.quota = { ...body.quota, blocked: body.quota.remaining === 0 };
-    check(r.ok, body.detail || "Planner unavailable");
+    if (!r.ok) {
+      // A model that just failed may be out of use, and the menu then says so.
+      if (body.reason)
+        await fetch("/account", { cache: "no-store" })
+          .then((x) => x.json())
+          .then((x) => Object.assign(account, x))
+          .catch(() => {});
+      throw Object.assign(Error(body.detail || "Planner unavailable"), { reply: body });
+    }
     d = body.decision;
     if(d?.action==="query" && d.queries){
       d.revision=body.revision;
@@ -376,6 +386,7 @@ async function ask(
     }
     usage = body.usage;
     cached = body.cached;
+    answered_by = body.answered_by;
   } else if (!custom) {
     const index = c.examples.findIndex(
       (v: string) => v.toLowerCase() === q.trim().toLowerCase(),
@@ -396,17 +407,27 @@ async function ask(
     } catch (e) {
       // The corrected queries did not run. The first ones still stand, with their warning.
       if (d.fallback)
-        return ask(db, q, previous, live, { ...d.fallback, action: "query", revision: d.revision, usage, cached });
+        return ask(db, q, previous, live, { ...d.fallback, action: "query", revision: d.revision, usage, cached, answered_by });
       // This SQL runs only in the browser, so a saved answer may never have worked.
-      if (!cached) throw e;
-      return ask(db, q, previous, live, undefined, true);
+      if (!cached)
+        throw Object.assign(e as Error, {
+          reply: {
+            detail: (e as Error).message,
+            // Data that did not load is no fault of the model, and another one would not help.
+            model: /^Could not load/.test((e as Error).message) ? undefined : answered_by?.model,
+            sent: true,
+            quota: account.quota,
+          },
+        });
+      return ask(db, q, previous, live, undefined, true, model);
     }
     return {
       id: crypto.randomUUID(),
       dataset: db,
       action: "query",
       mode: live ? "live" : "query",
-      model: live ? "DeepSeek Flash" : "SQLite",
+      model: answered_by?.name || "SQLite",
+      answered_by,
       usage,
       cached,
       previous,
@@ -429,7 +450,7 @@ async function ask(
   return {
     ...result,
     mode: live ? "live" : "query",
-    model: live ? "DeepSeek Flash" : "SQLite",
+    model: "SQLite",
     usage,
   };
 }

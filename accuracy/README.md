@@ -10,7 +10,10 @@ Two sets of 100 questions. The **tuned** set in [questions.mjs](questions.mjs) g
 python build_browser.py && python commerce.py   # commerce.py needs duckdb-extension-tpch, see relational.yml
 node accuracy/run.mjs check                     # accepted answers against the query checks and the receipt, no AI and no cost
 TOK_API_KEY=... node accuracy/run.mjs ai 3 100  # each question three times, spends provider credit
+OPENROUTER_API_KEY=... node accuracy/run.mjs ai 1 20 glm   # the same with GLM 5.3, from its free daily requests
 ```
+
+DeepSeek is asked unless you add `glm`. Both think at High, as on the site. Scores from before the model choice are DeepSeek with thinking off.
 
 The same run is available on GitHub under **Actions → AI accuracy** once the repository has a `TOK_API_KEY` secret. Choose the tuned or the held-out questions there. Start with 20 questions.
 

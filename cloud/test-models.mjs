@@ -1,0 +1,251 @@
+/*
+ * Which model gets a question, and what a reader is told when it cannot answer. Both AI services are scripted here.
+ * Source of each rule: the approved model choice. GLM 5.3 is the default and never costs money. DeepSeek answers only when a
+ * person picks it. Both think at High. Saved answers stay apart. Both keys stay on the server. 10 questions cover both models.
+ */
+import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+import {mkdtempSync,readFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {pairs} from "../accuracy/pairs.mjs";
+
+const origin="https://test.invalid", owner="owner@example.test";
+const openRouter="https://openrouter.ai/api/v1/chat/completions", keyInfo="https://openrouter.ai/api/v1/key", tok="https://tok.my/v1/chat/completions";
+const keys={OPENROUTER_API_KEY:"stand-in-open-router-key-4321",TOK_API_KEY:"stand-in-tok-key-8765"};
+const pair=pairs.find(p=>p.kind==="missing"&&p.dataset==="flights");
+const query=sql=>({title:"Result",sql,parameters:[],fields:[],measures:[pair.measure]});
+const right=[query(pair.right)], broken=[query(pair.broken)];
+// The clock stands at 9 PM UTC and moves by hand, so no run meets a real midnight.
+let ahead=0;
+Date.now=()=>Date.UTC(2026,11,29,21)+ahead;
+const midnight=()=>Date.UTC(2026,11,30);
+const logs=[];
+for(const kind of ["log","warn","error","info"]){const plain=console[kind];console[kind]=(...a)=>{logs.push(a.join(" "));if(kind==="log")plain(...a)}}
+const replies=[];
+
+/** A chat reply with these queries, in the shape that each service documents. */
+const reply=(queries,more={})=>url=>Response.json({
+  ...(url===openRouter?{model:"z-ai/glm-5.3-20260816:free"}:{model:"deepseek-v4.1-flash-1214"}),
+  choices:[{finish_reason:"stop",message:{content:JSON.stringify({action:"query",queries}),reasoning:"private thoughts"}}],
+  usage:{prompt_tokens:900,completion_tokens:500,...(url===openRouter?{cost:0}:{}),completion_tokens_details:{reasoning_tokens:400}},...more});
+const status=(code,headers={},error={message:"Upstream words"})=>()=>Response.json({error:{code,...error}},{status:code,headers});
+const {default:worker}=await import("../dist/server/index.js");
+/**
+ * An empty store, more than a minute later. The server keeps its count of free requests for a minute, so nothing carries over.
+ * One copy of the server serves all cases, because a copy for each took more memory than a small runner has.
+ * `script` answers the model calls in order, and the last entry answers all later ones.
+ */
+async function site(script=[reply(right)],{env={},left=1000,info}={}){
+  ahead+=61000;
+  const sent=[], store=new Map();
+  const all={...keys,ADMIN_EMAIL:owner,IP_SALT:"salt",...env,BUCKET:{
+    get:async k=>store.has(k)?{etag:store.get(k).etag,json:async()=>JSON.parse(store.get(k).body)}:null,
+    put:async(k,body,{onlyIf:c}={})=>{
+      const old=store.get(k);
+      if(c&&(c.etagMatches?c.etagMatches!==old?.etag:old))return null;
+      store.set(k,{body,etag:crypto.randomUUID()});
+      return {};
+    }}};
+  let reads=0;
+  const call=async(path,body,admin)=>{
+    globalThis.fetch=async(url,o={})=>{
+      url=String(url);
+      // Each key goes to its own service only.
+      assert.equal(o.headers.Authorization,"Bearer "+(url===tok?keys.TOK_API_KEY:keys.OPENROUTER_API_KEY));
+      assert.equal(o.redirect,"error");
+      if(url===keyInfo){reads++;return info?info():Response.json({data:{free_model_daily_requests:{used:1000-left,limit:1000,remaining:left}}})}
+      assert([openRouter,tok].includes(url),url);
+      sent.push({url,...JSON.parse(o.body)});
+      return script[Math.min(sent.length,script.length)-1](url);
+    };
+    const response=await worker.fetch(new Request(origin+path,{method:body?"POST":"GET",
+      headers:{Origin:origin,"X-QueryTide":"studio","cf-connecting-ip":"192.0.2.7",...(admin?{"oai-authenticated-user-id":"owner","oai-authenticated-user-email":owner}:{})},
+      ...(body?{body:JSON.stringify({dataset:"flights",question:pair.question,...body})}:{})}),all);
+    const text=await response.text();
+    replies.push(text);
+    return {status:response.status,...JSON.parse(text)};
+  };
+  return {sent,store,to:url=>sent.filter(x=>x.url===url).length,reads:()=>reads,
+    ask:(body={},admin)=>call("/plan",body,admin),account:admin=>call("/account",undefined,admin)};
+}
+
+// With no model named, the question goes to the free route, and every part that keeps it free and private is there.
+{
+  const s=await site(), a=await s.ask();
+  const [{url,messages,...request}]=s.sent;
+  assert.equal(url,openRouter);
+  assert.deepEqual(request,{model:"z-ai/glm-5.3:free",temperature:0,response_format:{type:"json_object"},max_tokens:16000,
+    reasoning:{effort:"high",exclude:true},provider:{max_price:{prompt:0,completion:0},zdr:true,data_collection:"deny",require_parameters:true}});
+  assert.equal(messages.length,2);
+  assert.deepEqual(a.answered_by,{model:"glm",name:"GLM 5.3",level:"High"});
+  assert.equal(a.usage.thinking,true);
+  assert.equal(s.to(tok),0);
+}
+// DeepSeek picked: only Tok, with thinking on.
+{
+  const s=await site(), a=await s.ask({model:"deepseek"});
+  const [{url,messages,...request}]=s.sent;
+  assert.equal(url,tok);
+  assert.deepEqual(request,{model:"deepseek-v4.1-flash-1214",response_format:{type:"json_object"},max_tokens:16000,thinking:{type:"enabled"},reasoning_effort:"high"});
+  assert.deepEqual(a.answered_by,{model:"deepseek",name:"DeepSeek",level:"High"});
+  assert.equal(s.to(openRouter)+s.reads(),0);
+}
+// A name that is not in the table is refused before any call or allowance use.
+{
+  const s=await site();
+  for(const model of ["gpt","z-ai/glm-5.3","constructor","",null,["glm"],{url:"https://example.test"}])assert.equal((await s.ask({model})).status,400,JSON.stringify(model));
+  assert.equal(s.sent.length,0);
+  assert.equal((await s.account()).quota.remaining,10);
+}
+
+// Every way GLM can fail stops there. DeepSeek gets nothing, and the page gets the reason without the service's own words.
+const failures={
+  "limit per day":[status(429,{"X-RateLimit-Reset":String(midnight()+1)}),429,"used_up"],
+  "limit per day inside a 200 reply":[()=>Response.json({error:{code:429,message:"Rate limit exceeded: free-models-per-day"}}),429,"used_up"],
+  // Built when asked for, because the clock moves between cases and this reset must stay just ahead of it.
+  "limit per minute":[()=>status(429,{"X-RateLimit-Reset":String(Date.now()+30000)})(),429,"busy"],
+  "busy host":[status(429),429,"busy"],
+  "no host fits the price and privacy rules":[status(404),502,"unavailable"],
+  "no host free":[status(503),502,"unavailable"],
+  "error inside a 200 reply":[()=>Response.json({error:{code:502,message:"Upstream words"}}),502,"unavailable"],
+  "key refused":[status(401),502,"unavailable","key"],
+  "spending limit":[status(403),502,"unavailable","key"],
+  "negative balance":[status(402),502,"unavailable","key"],
+  "connection lost":[()=>{throw new TypeError("fetch failed")},502,"unavailable"],
+  "too slow":[()=>{throw new DOMException("The operation timed out","TimeoutError")},504,"slow"],
+  "a cost":[reply(right,{usage:{cost:0.0001}}),502,"unavailable"],
+  "no reported cost":[reply(right,{usage:{}}),502,"unavailable"],
+  "the paid flash model":[reply(right,{model:"z-ai/glm-5.3-flash"}),502,"unavailable"],
+  "another model":[reply(right,{model:"deepseek/deepseek-v4"}),502,"unavailable"]
+};
+for(const [name,[answer,code,reason,forOwner=reason]] of Object.entries(failures)){
+  const s=await site([answer]), a=await s.ask();
+  assert.deepEqual([a.status,a.reason,a.model,a.sent],[code,reason,"glm",true],name);
+  assert.equal(s.sent.length,1,name+" is not tried again");
+  assert.equal(s.to(tok),0,name);
+  assert(!/Upstream|database/.test(a.detail),name);
+  assert.equal(a.quota.remaining,9,name+": a question that was sent counts");
+  assert.equal((await (await site([answer])).ask({},true)).reason,forOwner,name+", for the owner");
+  // After a first answer, any failure leaves that answer with its warning.
+  const kept=await site([reply(broken),answer]), first=await kept.ask();
+  assert.equal(first.decision.queries[0].sql,pair.broken,name);
+  assert(first.decision.queries[0].warning.length,name);
+  assert.equal(kept.to(tok),0,name);
+}
+// Queries that never run also stop at three calls to the same model.
+{
+  const s=await site([reply([query("select nothing from flights")])]), a=await s.ask();
+  assert.deepEqual([a.status,a.model,s.to(openRouter),s.to(tok)],[422,"glm",2,0]);
+  const three=await site([reply([query("select nothing from flights")]),reply(broken)]);
+  assert.equal((await three.ask()).status,200);
+  assert.deepEqual([three.to(openRouter),three.to(tok)],[3,0]);
+}
+// A reply that was cut off or left empty may be repaired once.
+for(const choice of [{finish_reason:"length",message:{content:'{"action":"query","quer'}},{finish_reason:"stop",message:{content:"  "}},{finish_reason:"stop",message:{content:null}}]){
+  const mended=await site([reply([],{choices:[choice]}),reply(right)]);
+  assert.equal((await mended.ask()).status,200);
+  assert.match(JSON.parse(mended.sent[1].messages[1].content).correction.issue,/cut off/);
+  const never=await site([reply([],{choices:[choice]})]), a=await never.ask();
+  assert.deepEqual([a.status,never.sent.length],[422,2]);
+  assert.match(a.detail,/incomplete answer/);
+}
+
+// The day limit is found before sending: no call, no allowance used, and the reset is midnight UTC.
+{
+  const s=await site([reply(right)],{left:0}), a=await s.ask();
+  assert.deepEqual([a.status,a.reason,a.sent,a.reset,a.quota.remaining,s.sent.length],[429,"used_up",false,midnight(),10,0]);
+  const {models,live}=await s.account();
+  assert.deepEqual([live,models.glm,models.deepseek],[true,{available:false,reason:"used_up",reset:midnight()},{available:true}]);
+  assert.equal((await s.ask({model:"deepseek"})).status,200,"The other model stays usable");
+  assert.equal(s.reads(),1,"The count is kept for a minute");
+}
+// A day limit that only the service knew is remembered for the menu.
+{
+  const s=await site([failures["limit per day"][0]]);
+  await s.ask();
+  assert.equal((await s.account()).models.glm.reason,"used_up");
+}
+// A count that cannot be read stops nothing.
+for(const info of [status(500),()=>{throw new TypeError("fetch failed")},()=>new Response("<html>"),()=>Response.json({data:{}})])
+  assert.equal((await (await site([reply(right)],{info})).ask()).status,200);
+
+// One missing key takes out one model. Only the owner learns that a key is the reason.
+{
+  const glm=await site([reply(right)],{env:{TOK_API_KEY:undefined}});
+  const a=await glm.ask({model:"deepseek"});
+  assert.deepEqual([a.status,a.reason,a.sent,a.quota.remaining,glm.sent.length],[503,"unavailable",false,10,0]);
+  assert.equal((await glm.ask()).status,200);
+  const deep=await site([reply(right)],{env:{OPENROUTER_API_KEY:undefined}});
+  assert.deepEqual([(await deep.account()).live,(await deep.account()).models.glm.reason,(await deep.account(true)).models.glm.reason],[true,"unavailable","key"]);
+  assert.equal((await deep.ask()).status,503);
+  assert.equal(deep.sent.length,0);
+  assert.equal((await (await site([],{env:{TOK_API_KEY:undefined,OPENROUTER_API_KEY:undefined}})).account()).live,false);
+  assert.equal((await (await site([],{info:status(401)})).account(true)).models.glm.reason,"key");
+}
+// The owner sees the free requests left. Nobody else does.
+{
+  const s=await site([],{left:740});
+  assert.equal((await s.account(true)).models.glm.free_left,740);
+  assert.equal((await s.account()).models.glm.free_left,undefined);
+}
+
+// Each model keeps its own saved answer, which names the model that gave it.
+{
+  const s=await site([reply(right)]);
+  assert.equal((await s.ask()).cached,undefined);
+  const other=await s.ask({model:"deepseek"});
+  assert.deepEqual([other.cached,other.answered_by.model,s.sent.length],[undefined,"deepseek",2]);
+  for(const model of ["glm","deepseek"]){
+    const again=await s.ask({model});
+    assert(again.cached);
+    assert.equal(again.answered_by.model,model);
+  }
+  assert.equal(s.sent.length,2);
+}
+// Ten questions for a visitor, whichever model they go to.
+{
+  const s=await site();
+  for(let i=0;i<10;i++)assert.equal((await s.ask({model:i%2?"glm":"deepseek",fresh:true})).status,200);
+  for(const model of ["glm","deepseek"])assert.equal((await s.ask({model,fresh:true})).status,429);
+  assert.equal(s.sent.length,10);
+}
+
+// 90 seconds for the first call and 150 for the whole question.
+{
+  const {timeout}=AbortSignal, limits=[];
+  AbortSignal.timeout=ms=>{limits.push(ms);return timeout.call(AbortSignal,60000)};
+  const taking=(seconds,answer)=>url=>{ahead+=seconds*1000;return answer(url)};
+  try{
+    const s=await site([taking(80,reply(broken)),taking(30,reply(right))]);
+    assert.equal((await s.ask({model:"deepseek"})).decision.queries[0].sql,pair.right);
+    assert.deepEqual(limits,[90000,70000]);
+    limits.length=0;
+    const late=await site([taking(85,reply([query("select nothing from flights")])),taking(65,reply([query("select nothing from flights")]))]);
+    assert.equal((await late.ask({model:"deepseek"})).status,422);
+    const over=await site([taking(80,reply([query("select nothing from flights")])),taking(70,reply(broken))]);
+    assert.equal((await over.ask({model:"deepseek"})).decision.queries[0].sql,pair.broken,"With no time left the first answer stands");
+    assert.equal(over.sent.length,2);
+  }finally{AbortSignal.timeout=timeout}
+}
+
+// Neither key is in a reply, a log line or a saved answer, nor in a build made where both are set. Thinking text is nowhere either.
+{
+  const s=await site();
+  await s.ask();
+  const folder=mkdtempSync(join(tmpdir(),"querytide-build-"));
+  try{
+    execFileSync(process.execPath,["cloud/package.mjs",folder],{env:{...process.env,...keys}});
+    const places={replies:replies.join("\n"),logs:logs.join("\n"),store:JSON.stringify([...s.store]),build:readFileSync(join(folder,"index.js"),"utf8"),page:readFileSync("hosted/app.js","utf8")};
+    for(const [place,text] of Object.entries(places)){
+      assert(text.length>100,place+" has something to search");
+      for(const secret of [...Object.values(keys),"private thoughts"])assert(!text.includes(secret),place);
+    }
+    assert(!places.logs.includes(pair.question));
+    // The page knows the names of the models and nothing about where they are.
+    assert(!/openrouter\.ai|tok\.my|z-ai\/|OPENROUTER_API_KEY/.test(places.page));
+  }finally{rmSync(folder,{recursive:true})}
+  const mine=await s.account(true);
+  assert.equal(mine.ending,"8765");
+}
+console.log("Model routing, High thinking, failures, saved answers, allowance, time limits and keys passed");

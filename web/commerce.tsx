@@ -3,6 +3,8 @@ import { BookOpen, CodeXml, History, Plus, Settings2 } from "lucide-react";
 import { Answer } from "./answer";
 import { Sea } from "./charts";
 import { Dialog, Frame } from "./frame";
+import { failure, offersDeepSeek, setModel, useModel } from "./model";
+import type { Model } from "./model";
 import { waveOf } from "./view";
 import type { Scope } from "./view";
 
@@ -34,6 +36,9 @@ export function Commerce() {
   const [q, Q] = useState("");
   const [asked, S] = useState("");
   const [msg, M] = useState("");
+  const [failed, F] = useState<any>();
+  const [waiting, N] = useState<Model>();
+  const model = useModel();
   const [sales, W] = useState<any>();
   const clarification = useRef<any>(null);
   const refresh = () =>
@@ -54,11 +59,14 @@ export function Commerce() {
     S(next?.question || "");
     scrollTo({ top: 0 });
   }
-  async function ask(text: string, again?: any) {
+  /** `again` is an earlier question to ask once more, after the same turn as before. `to` is for this question only. */
+  async function ask(text: string, again?: { previous: any }, to: Model = model, fresh = false) {
     text = text.trim();
     if (!text || busy) return;
     B(true);
+    N(to);
     M("");
+    F(undefined);
     S(text);
     P("");
     const previous = again ? again.previous : clarification.current || a?.plan;
@@ -66,14 +74,20 @@ export function Commerce() {
       const response = await fetch("/plan", {
         method: "POST",
         headers: { "X-QueryTide": "studio", "Content-Type": "application/json" },
-        body: JSON.stringify({ dataset: "commerce", question: text, previous, fresh: !!again }),
+        body: JSON.stringify({ dataset: "commerce", question: text, previous, fresh, model: to }),
       });
-      const { decision, results, revision, detail, cached } = await response.json();
+      const body = await response.json();
+      const { decision, results, revision, detail, cached, answered_by } = body;
       if (decision?.action === "clarify") {
         clarification.current = { question: text, clarification: decision.message };
         Q("");
       }
-      if (!response.ok || !results?.length) throw Error(detail || decision?.message || "The query could not run.");
+      if (!response.ok) {
+        const { title, text: words } = failure(body);
+        F({ title, question: text, previous, from: body.model });
+        throw Error(words);
+      }
+      if (!results?.length) throw Error(detail || decision?.message || "The query could not run.");
       const item = {
         id: crypto.randomUUID(),
         dataset: "commerce",
@@ -81,6 +95,7 @@ export function Commerce() {
         results,
         revision,
         cached,
+        answered_by,
         previous,
         plan: { question: text, queries: decision.queries },
         assumptions: decision.assumptions,
@@ -96,6 +111,9 @@ export function Commerce() {
   }
   const left = account?.quota?.remaining;
   const fresh = !a && !busy && !msg;
+  const troubled = msg
+    ? failed
+    : a?.answered_by && { question: a.question, previous: a.previous, from: a.answered_by.model };
   return (
     <Frame
       db="commerce"
@@ -128,6 +146,7 @@ export function Commerce() {
         setText: Q,
         ask: (x) => ask(x),
         example: Q,
+        model: { value: model, set: setModel, states: account?.models },
       }}
     >
       {fresh ? (
@@ -146,8 +165,15 @@ export function Commerce() {
           daily={daily}
           busy={busy}
           msg={msg}
+          title={failed?.title}
           asked={asked}
-          again={() => ask(a.question, a)}
+          waiting={waiting}
+          deeper={
+            troubled && offersDeepSeek(troubled.from, account)
+              ? () => ask(troubled.question, troubled, "deepseek")
+              : undefined
+          }
+          again={() => ask(a.question, a, a.answered_by?.model, true)}
           retry={() => {
             Q(asked);
             document.getElementById("question")?.focus();

@@ -37,7 +37,7 @@ flowchart TD
     Y -->|Yes| C[Clarify, no AI call]
     Y -->|No| S{Saved answer under 24 hours old?}
     S -->|Yes, and it fits this wording| R[Return it]
-    S -->|No| L[Quota, then AI plans SQL]
+    S -->|No| L[Quota, then the chosen model plans SQL]
     L -->|clarify| C2[Return the AI's question]
     L -->|query| A[statement: read-only and shape checks]
     A --> G[inspect: join and total checks]
@@ -59,6 +59,8 @@ flowchart TD
 |---|---|
 | Model files | [querytide/](../../querytide) (`models` links to it): `schema.yml`, `skills.md`, `checks.json` for each dataset |
 | Hosted planner, prompt, cache, retry | [cloud/intelligence.mjs](../../cloud/intelligence.mjs) |
+| The two hosted models, their requests and failures | [cloud/providers.mjs](../../cloud/providers.mjs) |
+| Model choice on the page, and its words | [web/model.ts](../../web/model.ts), [web/frame.tsx](../../web/frame.tsx) |
 | Request entry, quota | [cloud/worker.mjs](../../cloud/worker.mjs) |
 | Statement check, result aliases | [web/analysis.mjs](../../web/analysis.mjs) |
 | SQL parser | [web/sql.mjs](../../web/sql.mjs) |
@@ -164,10 +166,11 @@ Entries without a `sql` line, such as `days_late`, `distance` and `wet`, are gui
 
 In [intelligence.mjs](../../cloud/intelligence.mjs), in this order:
 
-1. Reject an unknown dataset, an empty question or one over 800 characters.
+1. Reject an unknown model, an unknown dataset, an empty question or one over 800 characters. A request that names no model gets GLM 5.3.
 2. Find four-digit years from 1900 to 2099, ignoring numbers after words such as "order", "id" or "top". If **every** year is before coverage, or every year is after it, return a clarification. This costs no AI call and no quota. A mix such as 1997 and 2025 goes on to the AI.
-3. Look for a saved answer. The key covers the system prompt, dataset, model revision, model files, question and previous plan. Case, extra spaces and final punctuation are ignored. `fresh: true` skips the lookup. Because capitals can matter, as in the ship mode SHIP, a saved answer is compared with the question as typed now. It is asked anew when that finds more to check.
-4. Take one use from the visitor's quota. The retries in section 7 do not take another one.
+3. Look for a saved answer. The key covers the system prompt, the chosen model with its thinking level and other request settings, dataset, model revision, model files, question and previous plan. Case, extra spaces and final punctuation are ignored. `fresh: true` skips the lookup. Because capitals can matter, as in the ship mode SHIP, a saved answer is compared with the question as typed now. It is asked anew when that finds more to check.
+4. Stop when the chosen model cannot be used: its key is missing or refused, or GLM 5.3 has no free requests left today. This takes nothing from the quota. The count of free requests is read from OpenRouter at most once a minute. When it cannot be read, the question goes on.
+5. Take one use from the visitor's quota, which covers both models. The retries in section 7 do not take another one.
 
 The year check can misfire. "Which aircraft were built in 2004?" is stopped on flights, although the year describes the aircraft.
 
@@ -176,7 +179,14 @@ The year check can misfire. "Which aircraft were built in 2004?" is stopped on f
 - System message: fixed instructions, plus the dataset's `schema.yml` without its `scope`, and `skills.md`.
 - User message, as JSON: `question`, `previous` if it is under 6,000 characters, and `correction` on a retry. A larger `previous` is dropped without a notice.
 
-It does not receive rows, test questions or reference SQL. The call uses temperature 0, JSON output and at most 4,096 output tokens.
+It does not receive rows, test questions or reference SQL. Both models are asked for JSON, High thinking and at most 16,000 output tokens, thinking included:
+
+| Model | Route | Request |
+|---|---|---|
+| GLM 5.3, the default | `z-ai/glm-5.3:free` through OpenRouter | Temperature 0, High effort, a price cap of zero, and only hosts that keep no prompts and do not train on them. A reply from another model, or one that does not report a cost of 0, is refused |
+| DeepSeek, for difficult questions | `deepseek-v4.1-flash-1214` through Tok, paid | Thinking on at High effort. This model ignores temperature while it thinks |
+
+All calls for one question go to the model that the person chose. The server never moves a question to the other one. The page offers **Ask DeepSeek** on a GLM 5.3 answer with a warning and when GLM 5.3 fails, and only a press sends the question there. The answer returns `answered_by` with the model and the level that was asked for. A reply can show that a model thought, but not at which level.
 
 ### What the AI returns
 
@@ -304,8 +314,9 @@ The hosted planner makes at most **three** AI calls per question: the first, one
 | A check refuses the SQL | Retry once, sending the reason and the previous queries |
 | Invalid JSON, or not 1 to 4 queries | Retry once with a general correction |
 | Commerce SQL fails in the database | Retry once with the database message |
-| The error mentions a timeout, overload or reset | Stop, HTTP 422 |
-| The provider returns an HTTP error | Stop, HTTP 502 |
+| A reply that is empty or cut off | Retry once, asking for the whole JSON |
+| The database error mentions a timeout, overload or reset | Stop, HTTP 422 |
+| The model fails: its limit, its key, no host, too slow, or a cost | Stop, HTTP 429, 502 or 504 with `reason`, `model` and `sent`. No retry and no other model |
 | The try after an error fails too | HTTP 422, and no result is shown |
 | The receipt finds a mismatch | Retry once with the reason |
 | The try after a mismatch fails, or fits less well | Show the first answer with its warning |
@@ -325,10 +336,9 @@ A real correction sent to the AI:
 
 After two unsafe tries the person sees: "The generated SQL could have counted some rows more than once, so it was not run. Ask for one total at a time, or name what to count."
 
-Three limits to know:
+Two limits to know:
 
 - Delivery, flights and racing SQL runs in the browser **after** the planner has replied. A runtime error there is shown to the person and does not go back to the AI. There are two exceptions. When the query was a correction after a mismatch, the first answer is shown with its warning. A saved answer is asked again once.
-- A slow AI provider also matches "timeout", so the message blames the cloud database.
 - The local app never retries.
 
 ## 8. Execution and results
@@ -403,8 +413,9 @@ Code refuses extra fields, unknown IDs and filter values, dates that are not `YY
 |---|---|---|
 | Question length | 800 characters | Hosted and local |
 | AI calls per question | 3 | Hosted |
-| AI timeout | 65 s hosted, 12 s OpenAI, 90 s Tok local | Planners |
-| Visitor quota | 10 per 6 hours per IP address | Hosted. The administrator has none |
+| AI timeout | Hosted: 90 s for the first call, 150 s for all calls of a question. 12 s OpenAI, 90 s Tok local | Planners |
+| Free GLM 5.3 requests | Set by OpenRouter for the whole account: 1,000 a day after buying 10 credits, 50 before, and 20 a minute | Hosted |
+| Visitor quota | 10 per 6 hours per IP address, across both models | Hosted. The administrator has none |
 | Queries per answer | 1 to 4 | Hosted |
 | SQL length, joins, parameters | 6,000 characters, 12, 60 | Statement check |
 | Fields and measures | 1 to 18 | Statement check |

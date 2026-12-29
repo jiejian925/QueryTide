@@ -95,7 +95,8 @@ export default {
         const info = await quota(r, env);
         return json({
           admin: isAdmin,
-          live: !!env.TOK_API_KEY && !info.unavailable,
+          live: !!(env.OPENROUTER_API_KEY || env.TOK_API_KEY) && !info.unavailable,
+          models: await modelStates(env, isAdmin),
           quota: info,
           // Boards stay hidden until they can be saved. This is the one switch that shows them.
           ...(env.BOARDS === "1" ? { boards: true } : {}),

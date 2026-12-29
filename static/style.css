@@ -394,7 +394,7 @@ select {
 .askrow:focus-within {
   border-color: var(--glow);
 }
-.askrow input {
+.askrow > input {
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -404,7 +404,7 @@ select {
   outline: 0;
   text-overflow: ellipsis;
 }
-.askrow button {
+.askrow > button {
   display: grid;
   place-items: center;
   width: 32px;
@@ -413,9 +413,94 @@ select {
   background: var(--glow);
   color: #06282a;
 }
-.askrow button:disabled {
+.askrow > button:disabled {
   background: none;
   color: var(--seamute);
+}
+.model > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.model > button:hover,
+.model > button[aria-expanded="true"] {
+  background: #ffffff1f;
+}
+.model > button i {
+  color: var(--seamute);
+  font-style: normal;
+  font-weight: 500;
+}
+.model > button svg {
+  width: 14px;
+  height: 14px;
+}
+/* .model takes no position, so the menu is placed by the whole question box. */
+.models {
+  position: absolute;
+  z-index: 9;
+  top: 46px;
+  right: 0;
+  width: 348px;
+  padding: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+  box-shadow: 0 14px 34px #0014183d;
+}
+.models label {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  gap: 2px 9px;
+  padding: 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.models label:hover,
+.models label:has(:checked) {
+  background: var(--sunk);
+}
+.models label:has(:disabled) {
+  cursor: default;
+}
+.models input {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--act);
+}
+.models b {
+  font-weight: 650;
+}
+.models em,
+.models span,
+.models p {
+  color: var(--mute);
+  font-size: 13px;
+  font-style: normal;
+}
+.models span {
+  grid-column: 2 / 4;
+}
+.models p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--hair);
+}
+.models p b {
+  color: var(--ink);
 }
 .asklist {
   position: absolute;
@@ -446,7 +531,7 @@ select {
   color: var(--mute);
 }
 /* The lists that open from the bar are drawn on the page's own color. */
-:root[data-theme="light"] :is(.asklist, #more) {
+:root[data-theme="light"] :is(.asklist, .models, #more) {
   --mute: #4c646a;
   --focus: #0b7c84;
 }
@@ -1268,12 +1353,24 @@ a.option:hover {
   .askrow {
     height: 44px;
   }
-  .askrow input {
+  .askrow > input {
     font-size: 16px;
   }
-  .askrow button {
+  .askrow > button {
     width: 36px;
     height: 36px;
+  }
+  .model > button {
+    height: 44px;
+  }
+  .model > button i {
+    display: none;
+  }
+  .models {
+    top: auto;
+    right: var(--pad);
+    bottom: 58px;
+    width: min(348px, 100% - 2 * var(--pad));
   }
   .asklist {
     top: auto;

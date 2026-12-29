@@ -1,6 +1,7 @@
 /*
  * node accuracy/run.mjs check              Run every accepted answer through the query checks. No AI, no cost.
  * node accuracy/run.mjs ai [repeats] [limit]   Ask the real AI. Needs TOK_API_KEY and spends provider credit.
+ * Add "glm" to ask GLM 5.3 instead, which needs OPENROUTER_API_KEY and uses its free daily requests. "deepseek" is the default.
  * Add "unseen" to either for the held-out questions of unseen.mjs. "tuned", the default, names the others.
  * node accuracy/run.mjs pairs              Run the broken and right queries of pairs.mjs. No AI, no cost.
  * Build the databases first with build_browser.py and commerce.py.
@@ -18,10 +19,12 @@ import { statement } from "../web/analysis.mjs";
 
 const words = process.argv.slice(2), isSet = (w) => w === "tuned" || w === "unseen";
 const sets = words.filter(isSet), heldOut = sets[0] === "unseen";
-const [mode = "check", repeats = "1", limit = "100", ...extra] = words.filter((w) => !isSet(w));
+const keys = { deepseek: "TOK_API_KEY", glm: "OPENROUTER_API_KEY" };
+const isModel = (w) => Object.hasOwn(keys, w), chosen = words.filter(isModel), model = chosen[0] || "deepseek";
+const [mode = "check", repeats = "1", limit = "100", ...extra] = words.filter((w) => !isSet(w) && !isModel(w));
 // A typing mistake must never start a paid run, or a paid run of the other questions.
-if (!["check", "pairs", "ai"].includes(mode) || extra.length || sets.length > 1 || ![repeats, limit].every((n) => /^[1-9]\d*$/.test(n)))
-  throw Error("Use check, pairs or ai [repeats] [limit], then tuned or unseen");
+if (!["check", "pairs", "ai"].includes(mode) || extra.length || sets.length > 1 || chosen.length > 1 || ![repeats, limit].every((n) => /^[1-9]\d*$/.test(n)))
+  throw Error("Use check, pairs or ai [repeats] [limit], then tuned or unseen, then deepseek or glm");
 const questions = heldOut ? unseen : tuned;
 const models = JSON.parse(readFileSync("hosted/_models.json")).models;
 const names = JSON.parse(readFileSync("hosted/_names.json"));
@@ -83,14 +86,15 @@ if (mode === "check" && !heldOut) {
   process.exit(failed ? 1 : 0);
 }
 
-if (mode === "ai" && !process.env.TOK_API_KEY) throw Error("Set TOK_API_KEY");
+if (mode === "ai" && !process.env[keys[model]]) throw Error("Set " + keys[model]);
 const { default: worker } = await import("../dist/server/index.js");
 const origin = "https://accuracy.invalid", admin = "accuracy@example.test";
 /** One question through the real Worker, as the site asks it. */
 function plan(q) {
   const env = {
     ADMIN_EMAIL: admin,
-    TOK_API_KEY: process.env.TOK_API_KEY || "none",
+    // Only the key of the model under test is here, so no question can reach the other one.
+    [keys[model]]: process.env[keys[model]] || "none",
     BUCKET: { get: async () => null },
     DB: { prepare: (sql) => ({ bind: (...args) => ({ all: async () => ({ results: await query("commerce", sql, args) }) }) }) },
   };
@@ -98,7 +102,7 @@ function plan(q) {
     new Request(origin + "/plan", {
       method: "POST",
       headers: { Origin: origin, "X-QueryTide": "studio", "oai-authenticated-user-id": "accuracy", "oai-authenticated-user-email": admin },
-      body: JSON.stringify({ dataset: q.dataset, question: q.question }),
+      body: JSON.stringify({ dataset: q.dataset, question: q.question, model }),
     }),
     env,
   );
@@ -107,6 +111,8 @@ function plan(q) {
 // Each call is listed before it is sent, so one that times out still counts. Its entry then has no tokens.
 const calls = [], provider = globalThis.fetch;
 globalThis.fetch = async (...args) => {
+  // Reading the free requests that are left is no call to the model.
+  if (!args[1]?.body) return provider(...args);
   const call = {};
   calls.push(call);
   const response = await provider(...args);
@@ -163,7 +169,7 @@ await Promise.all(
     }
   }),
 );
-const report = summary(runs, calls, "Live AI accuracy" + (heldOut ? ", held-out questions" : ""));
+const report = summary(runs, calls, "Live AI accuracy, " + { deepseek: "DeepSeek", glm: "GLM 5.3" }[model] + " at High thinking" + (heldOut ? ", held-out questions" : ""));
 save("report.md", report);
 save("runs.json", JSON.stringify(runs, null, 1));
 console.log("\n" + report);

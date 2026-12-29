@@ -4,6 +4,8 @@ import { ChevronLeft, CircleCheck, Download, TriangleAlert } from "lucide-react"
 import { Bars, Columns, Comparison, Sea } from "./charts";
 import { Dialog, Pick, Seg, useWidth } from "./frame";
 import { useLook } from "./look";
+import { nameOf } from "./model";
+import type { Model } from "./model";
 import {
   cap,
   catalogView,
@@ -353,7 +355,13 @@ type Props = {
   daily?: (scope: Scope) => Promise<{ wave?: Wave; totals?: Record<string, number> } | undefined>;
   busy?: boolean;
   msg?: string;
+  /** The headline of `msg`, when the model itself failed. */
+  title?: string;
   asked?: string;
+  /** The model at work. The local edition names none. */
+  waiting?: Model;
+  /** Sends the same question to DeepSeek. Given only while the page may offer it. */
+  deeper?: () => void;
   again?: () => void;
   retry?: () => void;
   dismiss?: () => void;
@@ -362,8 +370,19 @@ type Props = {
   actions?: ReactNode;
   tray?: (item: Item) => ReactNode;
 };
+/** Counts the seconds. Nobody can measure how far the model has come. */
+function Waited() {
+  const [seconds, S] = useState(0);
+  useEffect(() => {
+    const start = Date.now();
+    const timer = setInterval(() => S(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  // Inside a status region every second would be read aloud.
+  return <span aria-hidden="true">{seconds + (seconds === 1 ? " second" : " seconds")} so far.</span>;
+}
 export function Answer(props: Props) {
-  const { a, busy, msg, asked, retry, dismiss } = props;
+  const { a, busy, msg, title, asked, waiting, deeper, retry, dismiss } = props;
   const [index, I] = useState(() => 0);
   // A new answer opens on its first result that draws a chart.
   const [last, L] = useState<any>();
@@ -375,10 +394,31 @@ export function Answer(props: Props) {
     return (
       <main className="message" role="status">
         <p className="asked">{asked}</p>
-        <h1>{busy ? "Working through your question…" : "Let’s refine this question"}</h1>
-        <p>{busy ? "Choosing the data, checking the query and preparing your answer." : msg}</p>
+        <h1>
+          {!busy
+            ? title || "Let’s refine this question"
+            : waiting
+              ? nameOf(waiting) + " is thinking"
+              : "Working through your question…"}
+        </h1>
+        <p>
+          {!busy ? (
+            msg
+          ) : waiting ? (
+            <>
+              High thinking takes longer. <Waited />
+            </>
+          ) : (
+            "Choosing the data, checking the query and preparing your answer."
+          )}
+        </p>
         {!busy && (
           <div className="row">
+            {deeper && (
+              <button type="button" className="primary" onClick={deeper}>
+                Ask DeepSeek
+              </button>
+            )}
             {retry && asked && (
               <button type="button" className="quiet" onClick={retry}>
                 Edit question
@@ -437,7 +477,7 @@ function useShown({ a, c, run, query, daily, index }: any) {
   return { r, view, plan, scope, sea, metric, setMetric: M, warnings, built, definition: exact?.definition || a.definition };
 }
 function Shown(props: any) {
-  const { a, c, index, pick, run, again, back, details, actions, tray } = props;
+  const { a, c, index, pick, run, again, deeper, back, details, actions, tray } = props;
   const shown = useShown(props);
   const { r, view, plan, scope, sea, metric, warnings, built } = shown;
   // The notice covers the whole answer. The number and marks turn hollow only on a result it names.
@@ -519,6 +559,11 @@ function Shown(props: any) {
                   {fix.label}
                 </button>
               )}
+              {deeper && (
+                <button type="button" onClick={deeper}>
+                  Ask DeepSeek
+                </button>
+              )}
             </div>
           )}
           {a.results?.length > 1 && (
@@ -594,6 +639,11 @@ function Shown(props: any) {
             )}
             {flagged && facts.length > 0 && <h3>Checked by code</h3>}
             <Facts rows={facts} />
+            {a.answered_by && (
+              <Facts
+                rows={[{ label: "Answered by", text: a.answered_by.name + ", " + a.answered_by.level + " thinking" }]}
+              />
+            )}
             {(chosen.length > 0 || a.assumptions) && (
               <>
                 <h3>Chosen by the AI</h3>
@@ -614,7 +664,8 @@ function Shown(props: any) {
                 {new Date(a.cached).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}. No AI question was
                 used.{" "}
                 <button type="button" className="link" onClick={again}>
-                  Ask again
+                  {/* A saved answer can come from the other model, so the button names the one it will ask. */}
+                  {a.answered_by ? "Ask " + a.answered_by.name + " again" : "Ask again"}
                 </button>
               </p>
             )}

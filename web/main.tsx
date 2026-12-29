@@ -6,6 +6,8 @@ import { AddToBoard, Board, BoardNotice, BoardTray, useBoard } from "./board";
 import { Commerce } from "./commerce";
 import { Dialog, Frame } from "./frame";
 import type { MenuItem } from "./frame";
+import { failure, offersDeepSeek, setModel, useModel } from "./model";
+import type { Model } from "./model";
 import { Benchmark, Benchmarks, Catalog, Details, Records } from "./panels";
 import Studio from "./studio";
 import { dailyWave, filterKey, sentence, titles, totals } from "./view";
@@ -21,7 +23,18 @@ const LAST = "Just SP, same months.";
 const openDataset = (x: string) => {
   location.href = location.href.split(/[?#]/)[0] + "?dataset=" + x + (location.hash === "#board" ? "" : location.hash);
 };
-type Ask = { free?: boolean; plan?: any; records?: any[]; again?: any; step?: boolean };
+type Ask = {
+  free?: boolean;
+  plan?: any;
+  records?: any[];
+  /** An earlier question to ask once more, after the same turn as before. */
+  again?: { previous: any };
+  /** Skips a saved answer. */
+  fresh?: boolean;
+  /** For this question only. The choice in the question box stays. */
+  model?: Model;
+  step?: boolean;
+};
 type Tab = "dashboard" | "tests" | "studio" | "board";
 function App() {
   const [tab, T] = useState<Tab>(
@@ -33,7 +46,10 @@ function App() {
   const [q, Q] = useState("");
   const [asked, S] = useState("");
   const [msg, M] = useState("");
+  const [failed, F] = useState<any>();
   const [busy, B] = useState(false);
+  const [waiting, W] = useState<Model>();
+  const model = useModel();
   const [panel, P] = useState("");
   const [live, L] = useState(false);
   const [epoch, tick] = useState(0);
@@ -58,9 +74,13 @@ function App() {
     const mine = ++turn.current;
     const free = o.free || !!o.plan || !!o.records;
     const useAI = !free && (live || !!o.again);
+    const to = o.model || model;
+    const previous = o.again ? o.again.previous : free && question !== LAST ? null : a?.plan;
     S(question);
     B(useAI);
+    W(cloud && useAI ? to : undefined);
     M("");
+    F(undefined);
     P("");
     T("dashboard");
     try {
@@ -68,10 +88,11 @@ function App() {
         ? await cloud.ask(
             db,
             question,
-            o.again ? o.again.previous : free && question !== LAST ? null : a?.plan,
+            previous,
             useAI,
             o.records ? { action: "query", queries: o.records } : o.plan,
-            !!o.again,
+            !!o.fresh,
+            to,
           )
         : pack
           ? (question === LAST && a && pack.data[db].followups[a.question]) || pack.data[db].answers[question]
@@ -95,8 +116,10 @@ function App() {
       show(next);
       H((h) => [next, ...h.filter((x) => x.question !== next.question)].slice(0, 15));
     } catch (e: any) {
-      if (mine === turn.current)
-        M(cloud ? e.message : "This answer could not load. Check the server and try again.");
+      if (mine !== turn.current) return;
+      const { title, text } = failure(e.reply || { detail: e.message });
+      M(cloud ? text : "This answer could not load. Check the server and try again.");
+      F({ title, question, previous, from: e.reply?.model });
     } finally {
       if (mine === turn.current) B(false);
     }
@@ -162,6 +185,9 @@ function App() {
         return { wave: dailyWave(c, scope.metric, rows), totals: totals(c, plan, rows) };
       }
     : undefined;
+  const troubled = msg
+    ? failed
+    : a?.answered_by && { question: a.question, previous: a.previous, from: a.answered_by.model };
   // Some saved questions only show what QueryTide declines. Typing one still does.
   const examples: string[] = (c?.examples || []).filter((x: string, i: number) =>
     x === LAST ? !!a?.plan?.metric : c.plans ? !!c.plans[i]?.plan : true,
@@ -201,6 +227,7 @@ function App() {
         setText: Q,
         ask: (x) => ask(x),
         example: (x) => ask(x, { free: true }),
+        model: cloud ? { value: model, set: setModel, states: account.models } : undefined,
       }}
     >
       {tab === "studio" ? (
@@ -226,8 +253,15 @@ function App() {
           daily={daily}
           busy={busy}
           msg={msg}
+          title={failed?.title}
           asked={asked}
-          again={() => ask(a.question, { again: a })}
+          waiting={waiting}
+          deeper={
+            troubled && offersDeepSeek(troubled.from, account)
+              ? () => ask(troubled.question, { again: troubled, model: "deepseek" })
+              : undefined
+          }
+          again={() => ask(a.question, { again: a, fresh: true, model: a.answered_by?.model })}
           retry={() => {
             Q(asked);
             document.getElementById("question")?.focus();
@@ -298,7 +332,8 @@ function App() {
 }
 /** Who answers a typed question, and what that costs. */
 function AI({ c, live, set }: { c: any; live: boolean; set: (live: boolean) => void }) {
-  const quota = cloud?.account.quota;
+  const account = cloud?.account;
+  const quota = account?.quota;
   const choice = (on: boolean, text: string, disabled = false) => (
     <button type="button" className="option" aria-pressed={live === on} disabled={disabled} onClick={() => set(on)}>
       {text}
@@ -322,12 +357,18 @@ function AI({ c, live, set }: { c: any; live: boolean; set: (live: boolean) => v
   return (
     <>
       <p>
-        Typed questions go to DeepSeek Flash through Tok, with the metric definitions and the plan before them. Database
-        rows stay in your browser. Examples, records and changes to the question on the page never use the AI.
+        Typed questions go to the model you choose in the question box, with the metric definitions and the plan before
+        them: GLM 5.3 through OpenRouter, or DeepSeek through Tok. Both think at High. Database rows stay in your
+        browser. Examples, records and changes to the question on the page never use the AI.
       </p>
       {c.admin ? (
         <p>
-          {c.ending ? "The Tok key ends in " + c.ending + "." : "The AI key is missing."} You have no question limit.{" "}
+          {c.ending ? "The Tok key ends in " + c.ending + "." : "The Tok key is missing."}{" "}
+          {account.models?.glm.reason === "key"
+            ? "The OpenRouter key is missing or was refused."
+            : account.models?.glm.free_left !== undefined &&
+              "GLM 5.3 has " + account.models.glm.free_left + " free requests left today for everyone."}{" "}
+          You have no question limit.{" "}
           <a href="#admin">GitLab settings</a>
         </p>
       ) : (
@@ -335,7 +376,7 @@ function AI({ c, live, set }: { c: any; live: boolean; set: (live: boolean) => v
           {quota?.unavailable
             ? "The AI is unavailable because your network address could not be verified."
             : (quota?.remaining ?? 10) +
-              " of 10 AI questions left for your network address, across all datasets. The six hours start with the first one."}
+              " of 10 AI questions left for your network address, across both models and all datasets. The six hours start with the first one."}
           {quota?.reset && " They reset " + new Date(quota.reset).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) + "."}
         </p>
       )}

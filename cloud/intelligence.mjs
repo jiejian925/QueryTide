@@ -58,10 +58,10 @@ async function useTotals(env){
   return totalsReady;
 }
 const saved=24*60*60*1000;
-/** The same question, context and model give the same key. The question itself is not stored in it. */
-async function answerKey(db,pack,context,data){
+/** The same question, context, model and level give the same key. The question itself is not stored in it. */
+async function answerKey(id,db,pack,context,data){
   const question=data.question.toLowerCase().replace(/\s+/g," ").replace(/[\s?.!]+$/,"");
-  const text=JSON.stringify([2,system,db,pack.revision,context,question,data.previous||null]);
+  const text=JSON.stringify([3,system,id,providers[id].request,db,pack.revision,context,question,data.previous||null]);
   const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
   return "answers/"+Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
 }
@@ -72,8 +72,8 @@ async function savedAnswer(env,key){
   }catch{return null}
 }
 async function plan(r, env) {
-  if(!env.TOK_API_KEY)return fail("The AI provider is unavailable.",503);
-  const input=await r.json(), db=input?.dataset;
+  const input=await r.json(), db=input?.dataset, id=input?.model===undefined?"glm":input.model, owner=admin(r,env);
+  if(typeof id!=="string"||!Object.hasOwn(providers,id))return fail("Choose GLM 5.3 or DeepSeek.",400);
   const pack=await activeModels(env);
   if(typeof db!=="string"||!Object.hasOwn(pack.models,db)||typeof input.question!=="string"||
      !input.question.trim()||input.question.length>800)return fail("Check your question.",400);
@@ -87,14 +87,18 @@ async function plan(r, env) {
   const data={question};
   const previous=input.previous&&typeof input.previous==="object"?{...input.previous,...(input.previous.queries&&{queries:bare(input.previous.queries)})}:null;
   if(previous && JSON.stringify(previous).length<6000)data.previous=previous;
-  const key=await answerKey(db,pack,context,data);
+  const key=await answerKey(id,db,pack,context,data);
   const rules=rulesOf(model,db);
   const hit=input.fresh===true?null:await savedAnswer(env,key);
   if(hit&&stillFits(hit.body))return json({...hit.body,cached:hit.at,quota:await quota(r,env)});
+  // Checked before the allowance, so a question that cannot be sent costs the reader nothing.
+  const blocked=await obstacle(id,env);
+  if(blocked)return failed(id,blocked,owner,await quota(r,env));
   const q=await quota(r,env,true);
   if(q.unavailable)return fail("Cannot verify the AI quota.",503);
   if(q.blocked)return json({detail:"10 questions used. Your allowance resets at "+new Date(q.reset).toISOString(),quota:q},429,{"Retry-After":String(Math.ceil((q.reset-Date.now())/1000))});
   let usage,decision,issue="",kept=null,compared=false,mended=false;
+  const until=Date.now()+wholeQuestion;
   /**
    * The key ignores capitals, but SHIP is a way to ship and "ship" is not. So a saved answer is compared with this
    * spelling of the question, and it is asked anew when that finds more to check.
@@ -124,26 +128,21 @@ async function plan(r, env) {
         results.push(finish(query,decision.queries[i],rows,now));
       }
     }
-    const answer={decision:{action:"query",queries:decision.queries,assumptions:String(decision.assumptions||"").slice(0,480)},results,revision:pack.revision,usage};
+    const answer={decision:{action:"query",queries:decision.queries,assumptions:String(decision.assumptions||"").slice(0,480)},results,revision:pack.revision,usage,answered_by:{model:id,name:providers[id].name,level}};
     // The other datasets run in the browser, so only the browser learns that a corrected query fails.
     if(first&&db!=="commerce")answer.fallback={queries:first.decision.queries,assumptions:String(first.decision.assumptions||"").slice(0,480)};
     // A failed save must not lose the answer.
     try{await env.BUCKET.put(key,JSON.stringify({at:Date.now(),body:answer}))}catch{}
     return json({...answer,quota:q});
   }
-  // At most three calls: the first, one after an error and one after a mismatch with the question.
+  // At most three calls, all to the chosen model: the first, one after an error and one after a mismatch with the question.
   for(let attempt=0;attempt<3;attempt++){
     try{
-      const upstream=await fetch("https://tok.my/v1/chat/completions",{method:"POST",redirect:"error",headers:{Authorization:"Bearer "+env.TOK_API_KEY,"Content-Type":"application/json"},
-        body:JSON.stringify({model:"deepseek-v4.1-flash-1214",messages:[{role:"system",content:system+"\n"+JSON.stringify(context)},{role:"user",content:JSON.stringify(data)}],
-          temperature:0,response_format:{type:"json_object"},max_tokens:4096,thinking:{type:"disabled"}}),signal:AbortSignal.timeout(kept?30000:65000)});
-      if(!upstream.ok){
-        if(kept)throw Error("AI provider unavailable.");
-        return json({detail:"AI provider unavailable.",quota:q},502);
-      }
-      const body=await upstream.json();
-      usage={input_tokens:body.usage?.prompt_tokens,output_tokens:body.usage?.completion_tokens};
-      decision=JSON.parse(body.choices[0].message.content);
+      const left=until-Date.now();
+      if(left<1000)throw new ModelFailure("slow");
+      const reply=await complete(id,env,[{role:"system",content:system+"\n"+JSON.stringify(context)},{role:"user",content:JSON.stringify(data)}],attempt?left:firstCall);
+      usage=reply.usage;
+      decision=JSON.parse(reply.content);
       if(decision.action==="clarify")return json({decision:{action:"clarify",message:String(decision.message).slice(0,600)},quota:q});
       if(!Array.isArray(decision.queries)||!decision.queries.length||decision.queries.length>4)throw Error("Return 1 to 4 SELECTs.");
       const {compiled,mismatches}=examine(model,rules,db,question,data.previous||null,decision.queries);
@@ -165,19 +164,20 @@ async function plan(r, env) {
         kept=null;
         try{return await deliver(first)}catch(x){e=x;decision=first.decision}
       }
-      const message=String(e.message||"");
-      issue=/^(Use |Check |Only |Missing |The query)/.test(message)?message:
+      if(e instanceof ModelFailure)return failed(id,e,owner,q);
+      const message=String(e.message||""), cut=e instanceof CutOff;
+      issue=cut?"The model returned an incomplete answer.":/^(Use |Check |Only |Missing |The query)/.test(message)?message:
         /timeout|timed out|overloaded|exceeded|reset/i.test(message)?"This query exceeded the cloud database time limit.":
         message.includes("D1_ERROR")?"The generated SQL did not run in SQLite.":"The model returned an invalid response.";
       console.warn("Query failure",db,attempt,issue,message.match(/no such (?:table|column|function): [\w.]+/i)?.[0]||"");
       if(mended||/timeout|timed out|overloaded|exceeded|reset/i.test(message))break;
       mended=true;
-      data.correction={issue:/^(D1_ERROR:|Check |Use |Only |Missing |The query)/.test(message)?message.slice(0,420):"Check SQLite syntax, field names and JSON.",previous:bare(decision?.queries)};
+      data.correction={issue:cut?"Your last reply was empty or cut off. Return the whole JSON.":/^(D1_ERROR:|Check |Use |Only |Missing |The query)/.test(message)?message.slice(0,420):"Check SQLite syntax, field names and JSON.",previous:bare(decision?.queries)};
     }
   }
   const detail=/^Check the (joins|count)/.test(issue)?"The generated SQL could have counted some rows more than once, so it was not run. Ask for one total at a time, or name what to count.":
     issue+" Try a shorter date range or rephrase the calculation.";
-  return json({detail,quota:q},422);
+  return json({detail,model:id,sent:true,quota:q},422);
 }
 const monthly=new Map();
 const nextMonth=m=>{const d=new Date(m+"-01T00:00:00Z");d.setUTCMonth(d.getUTCMonth()+1);return d.toISOString().slice(0,10)};

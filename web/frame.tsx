@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { ArrowUp, ChevronDown, LayoutDashboard, MessageSquareText, X } from "lucide-react";
 import { titles } from "./view";
 import { setLook, useLook } from "./look";
+import { models, nameOf, why } from "./model";
+import type { Model } from "./model";
 
 export function Mark() {
   return (
@@ -111,6 +113,104 @@ export function Dialog({
     </dialog>
   );
 }
+export type ModelChoice = {
+  value: Model;
+  set: (v: Model) => void;
+  /** What the server says about each model. */
+  states?: Record<string, any>;
+};
+/** The model a typed question goes to. Both think at High, which nobody can change. */
+export function ModelMenu({ value, set, states, open, toggle }: ModelChoice & { open: boolean; toggle: (open: boolean) => void }) {
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const pointer = useRef(false);
+  const close = () => {
+    toggle(false);
+    button.current?.focus();
+  };
+  useEffect(() => {
+    if (!open) return;
+    const at = (which: string) => box.current?.querySelector<HTMLElement>("input" + which);
+    (at(":checked:enabled") || at(":enabled"))?.focus();
+    const outside = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) toggle(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+  return (
+    <div
+      className="model"
+      ref={box}
+      onBlur={(e) => {
+        if (e.relatedTarget && !box.current?.contains(e.relatedTarget)) toggle(false);
+      }}
+      onKeyDown={(e) => {
+        if (open && e.key === "Escape") {
+          e.preventDefault();
+          close();
+        }
+      }}
+    >
+      <button
+        type="button"
+        ref={button}
+        aria-label={"Model: " + nameOf(value) + ", thinking High"}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => toggle(!open)}
+      >
+        {nameOf(value)}
+        <i>High</i>
+        <ChevronDown aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          id={id}
+          className="models"
+          onPointerDown={() => void (pointer.current = true)}
+          onKeyDown={(e) => {
+            pointer.current = false;
+            // Enter would send the question of the form around this menu.
+            if (e.key === "Enter") {
+              e.preventDefault();
+              close();
+            }
+          }}
+        >
+          <div role="radiogroup" aria-label="Model">
+            {models.map((m) => {
+              const reason = why(states?.[m.id]);
+              return (
+                <label key={m.id}>
+                  <input
+                    type="radio"
+                    name={id}
+                    value={m.id}
+                    checked={m.id === value}
+                    disabled={!!reason}
+                    onChange={() => {
+                      set(m.id);
+                      // Arrow keys also change the choice, and there the menu stays open to move on.
+                      if (pointer.current) close();
+                    }}
+                  />
+                  <b>{m.name}</b>
+                  <em>{m.tag}</em>
+                  <span>{reason || m.text}</span>
+                </label>
+              );
+            })}
+          </div>
+          <p>
+            Thinking <b>High</b>
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
 export type AskProps = {
   placeholder: string;
   examples: string[];
@@ -120,9 +220,12 @@ export type AskProps = {
   setText: (v: string) => void;
   ask: (v: string) => void;
   example: (v: string) => void;
+  /** Absent in the local edition, which has one provider. */
+  model?: ModelChoice;
 };
-export function Ask({ placeholder, examples, note, busy, text, setText, ask, example }: AskProps) {
+export function Ask({ placeholder, examples, note, busy, text, setText, ask, example, model }: AskProps) {
   const [open, O] = useState(false);
+  const [choosing, C] = useState(false);
   const [at, A] = useState(-1);
   const id = useId();
   const found = examples.filter((x) => x.toLowerCase().includes(text.trim().toLowerCase()));
@@ -138,6 +241,7 @@ export function Ask({ placeholder, examples, note, busy, text, setText, ask, exa
         e.preventDefault();
         if (!text.trim() || busy) return;
         close();
+        C(false);
         // On a phone the open keyboard would cover the answer.
         if (matchMedia("(pointer: coarse)").matches) (document.activeElement as HTMLElement)?.blur();
         ask(text);
@@ -157,7 +261,10 @@ export function Ask({ placeholder, examples, note, busy, text, setText, ask, exa
           maxLength={800}
           value={text}
           placeholder={placeholder}
-          onFocus={() => O(true)}
+          onFocus={() => {
+            O(true);
+            C(false);
+          }}
           onBlur={close}
           onChange={(e) => {
             setText(e.target.value);
@@ -180,6 +287,17 @@ export function Ask({ placeholder, examples, note, busy, text, setText, ask, exa
             }
           }}
         />
+        {model && (
+          <ModelMenu
+            {...model}
+            open={choosing}
+            toggle={(x) => {
+              // Only one list is open at a time.
+              if (x) close();
+              C(x);
+            }}
+          />
+        )}
         <button type="submit" aria-label="Ask" disabled={busy || !text.trim()}>
           <ArrowUp />
         </button>
