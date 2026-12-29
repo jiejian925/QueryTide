@@ -156,3 +156,7 @@ python -m datasets.verify
 Built by [Jie Jian](https://github.com/jiejian925) · Python · FastAPI · React · TypeScript · DuckDB · SQLite
 
 [Third-party notices](THIRD_PARTY.md)
+
+## Where to work
+
+Branches and merge requests live on GitLab. Each merge to `main` is copied to GitHub by `ci/publish.sh`. Do not merge on GitHub. Model files are in `querytide/`, and `models` is a link to it.
