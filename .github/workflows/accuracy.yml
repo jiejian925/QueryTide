@@ -42,8 +42,11 @@ jobs:
           REPEATS: ${{ inputs.repeats }}
           QUESTIONS: ${{ inputs.questions }}
           EXAM: ${{ inputs.exam }}
-      - run: cat .querytide/accuracy/report.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      # The run fails when the score misses a limit. Its report has been paid for by then, so it is kept either way.
+      - if: ${{ !cancelled() && hashFiles('.querytide/accuracy/report.md') != '' }}
+        run: cat .querytide/accuracy/report.md >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !cancelled() && hashFiles('.querytide/accuracy/report.md') != '' }}
+        uses: actions/upload-artifact@v4
         with:
           name: ai-accuracy
           path: .querytide/accuracy

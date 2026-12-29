@@ -3,10 +3,52 @@ Return JSON {"action":"query","assumptions":"short plain-language scope and date
 If unsupported or materially ambiguous with no business default, use {"action":"clarify","message":"one focused question or explanation including valid options"}. Check coverage first. No fallback year.
 Use 1 to 4 queries. Use one coherent query for related calculations. Use CTEs, window functions, conditional aggregation, multi-hop joins and prior-period comparisons as appropriate. For top entity plus another metric, return the metric for that same entity, preserving the requested scope, not a separate ranking. If asked for total annual revenue after a filtered ranking compute the total across ALL modes unless restricted. Use only requested metrics. No prewritten SQL exists.
 SQL must use real table and column names. Use plain unquoted identifiers, simple unique snake_case output aliases matching fields and measures exactly, no comments, no semicolon, no star projections except COUNT(*), no recursive or cross joins. Bind filter values via ? placeholders and parameters in occurrence order, including repeats. Use single quotes for date formats and literal constants. Prefer date ranges for indexes. Do not group a single country's answer into multiple unrelated sheets. Order chronologically for time series, highest first for rankings. Use decimals for division. Fractions use suffix _rate. Copy the sql of a listed metric exactly when it answers the question. The keys list which columns identify one row of a table. Never SUM, AVG or COUNT a column from a table whose rows repeat after a join. Total that table in a CTE first. Limit to 500 rows. For line charts use month or year, for categories horizontal, comparisons by time and category comparison, individual details table. Give the actual result only via query output.`;
-const baseModels=()=>JSON.parse(decode("/_models.json"));
+let shippedModels,spellings;
+const baseModels=()=>shippedModels??=JSON.parse(decode("/_models.json"));
+// Spellings of stored names. They explain a value in a receipt and are never sent to the AI.
+const names=db=>(spellings??=JSON.parse(decode("/_names.json")))[db]||[];
 const replicas=()=>JSON.parse(decode("/_replicas.json"));
 async function activeModels(env){
   return (await read(env.BUCKET,"models/active")).value || baseModels();
+}
+/** Older releases have no keys, formulas or scope. Those of this build describe the same tables. */
+function rulesOf(model,db){
+  if(model.keys&&model.scope)return model;
+  const shipped=baseModels().models[db];
+  return {...model,keys:model.keys||shipped.keys,scope:model.scope||shipped.scope,metrics:dated(model.keys?model.metrics:shipped.metrics,shipped.metrics)};
+}
+// What code adds to a query is for the reader. The AI gets its own query back without it.
+const bare=queries=>Array.isArray(queries)?queries.map(q=>{
+  if(!q||typeof q!=="object")return q;
+  const {receipt,warning,reviewed,rollup,...rest}=q;
+  return rest;
+}):queries;
+/** Compile the queries of an answer, and add the receipt and warnings to each. Returns the mismatches worth a second try. */
+function examine(model,rules,db,question,previous,queries){
+  const compiled=queries.map(x=>statement(model,x));
+  const checks=queries.map((x,i)=>inspect(rules,x.sql.trim().replace(/;$/,""),compiled[i].measures,compiled[i].fields));
+  // Names that the SQL does not return would be replaced once the rows are in, and the receipt would describe others.
+  checks.forEach(({fields,measures},i)=>{
+    if([...fields,...measures].every(k=>/^[a-z][a-z0-9_]{0,59}$/i.test(k)))for(const x of [queries[i],compiled[i]])Object.assign(x,{fields,measures});
+  });
+  return {compiled,mismatches:addReceipts(rules,db,question,previous,queries,checks)};
+}
+function addReceipts(rules,db,question,previous,queries,checks){
+  let found;
+  try{found=receipts(rules,names(db),question,previous,queries.map((x,i)=>({sql:x.sql,parameters:x.parameters,measures:checks[i].measures,reviewed:checks[i].reviewed,read:checks[i].read})))}
+  catch(e){
+    // An answer that could not be compared must not look like one that was.
+    console.warn("Receipt failure",db,String(e.message).slice(0,120));
+    queries.forEach((x,i)=>{x.reviewed=checks[i].reviewed;x.receipt=[];x.warning=["QueryTide could not compare this query with your question."]});
+    return [];
+  }
+  queries.forEach((x,i)=>{
+    x.reviewed=checks[i].reviewed;
+    x.receipt=found[i].rows;
+    if(found[i].warnings.length)x.warning=found[i].warnings.map(w=>w.text);
+    else delete x.warning;
+  });
+  return [...new Set(queries.flatMap(x=>x.warning||[]))];
 }
 // Totals are ready only after the migration has checked them against the order lines.
 let totalsReady=false;
@@ -19,7 +61,7 @@ const saved=24*60*60*1000;
 /** The same question, context and model give the same key. The question itself is not stored in it. */
 async function answerKey(db,pack,context,data){
   const question=data.question.toLowerCase().replace(/\s+/g," ").replace(/[\s?.!]+$/,"");
-  const text=JSON.stringify([1,system,db,pack.revision,context,question,data.previous||null]);
+  const text=JSON.stringify([2,system,db,pack.revision,context,question,data.previous||null]);
   const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
   return "answers/"+Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
 }
@@ -41,60 +83,96 @@ async function plan(r, env) {
   if(years.length && years.every(y=>y<start.slice(0,4)) || years.length && years.every(y=>y>end.slice(0,4))){
     return json({decision:{action:"clarify",message:"This dataset covers "+start+" through "+end+". "+(db==="commerce"?"Orders end on 1998-08-02. Receipts continue through 1998-12-31. Try 1997 for a complete year. ":"")+"No data exists for the requested year. No AI credit was used."}});
   }
-  const context={"schema.yml":model.yaml,"skills.md":model.skills};
+  const context={"schema.yml":guidance(model.yaml),"skills.md":model.skills};
   const data={question};
-  if(input.previous && JSON.stringify(input.previous).length<6000)data.previous=input.previous;
+  const previous=input.previous&&typeof input.previous==="object"?{...input.previous,...(input.previous.queries&&{queries:bare(input.previous.queries)})}:null;
+  if(previous && JSON.stringify(previous).length<6000)data.previous=previous;
   const key=await answerKey(db,pack,context,data);
+  const rules=rulesOf(model,db);
   const hit=input.fresh===true?null:await savedAnswer(env,key);
-  if(hit)return json({...hit.body,cached:hit.at,quota:await quota(r,env)});
+  if(hit&&stillFits(hit.body))return json({...hit.body,cached:hit.at,quota:await quota(r,env)});
   const q=await quota(r,env,true);
   if(q.unavailable)return fail("Cannot verify the AI quota.",503);
   if(q.blocked)return json({detail:"10 questions used. Your allowance resets at "+new Date(q.reset).toISOString(),quota:q},429,{"Retry-After":String(Math.ceil((q.reset-Date.now())/1000))});
-  let usage,decision,issue="";
-  for(let attempt=0;attempt<2;attempt++){
+  let usage,decision,issue="",kept=null,compared=false,mended=false;
+  /**
+   * The key ignores capitals, but SHIP is a way to ship and "ship" is not. So a saved answer is compared with this
+   * spelling of the question, and it is asked anew when that finds more to check.
+   */
+  function stillFits({decision,results}){
+    const count=()=>decision.queries.flatMap(x=>x.warning||[]).length, before=count();
+    try{examine(model,rules,db,question,data.previous||null,decision.queries)}catch{return false}
+    results.forEach((x,i)=>{x.receipt=decision.queries[i].receipt;x.warning=decision.queries[i].warning});
+    return count()<=before;
+  }
+  /** Run the queries where the data is here, and return the answer. `first` is the answer that this one corrects. */
+  async function deliver({decision,compiled},first){
+    const results=[];
+    if(db==="commerce"){
+      for(const [i,query] of compiled.entries()){
+        const now=performance.now();
+        const faster=route(model,query.sql);
+        const run=async sql=>(await env.DB.prepare(sql).bind(...query.args).all()).results;
+        let rows;
+        if(faster&&await useTotals(env)){
+          // The totals can be taken away for a reload while this Worker keeps running.
+          try{rows=await run(faster);query.sql=faster;decision.queries[i].rollup=true}
+          catch(e){if(!/no such table: rollup_/i.test(e.message))throw e;totalsReady=false}
+        }
+        rows??=await run(query.sql);
+        resultShape(query,rows);
+        results.push(finish(query,decision.queries[i],rows,now));
+      }
+    }
+    const answer={decision:{action:"query",queries:decision.queries,assumptions:String(decision.assumptions||"").slice(0,480)},results,revision:pack.revision,usage};
+    // The other datasets run in the browser, so only the browser learns that a corrected query fails.
+    if(first&&db!=="commerce")answer.fallback={queries:first.decision.queries,assumptions:String(first.decision.assumptions||"").slice(0,480)};
+    // A failed save must not lose the answer.
+    try{await env.BUCKET.put(key,JSON.stringify({at:Date.now(),body:answer}))}catch{}
+    return json({...answer,quota:q});
+  }
+  // At most three calls: the first, one after an error and one after a mismatch with the question.
+  for(let attempt=0;attempt<3;attempt++){
     try{
       const upstream=await fetch("https://tok.my/v1/chat/completions",{method:"POST",redirect:"error",headers:{Authorization:"Bearer "+env.TOK_API_KEY,"Content-Type":"application/json"},
         body:JSON.stringify({model:"deepseek-v4.1-flash-1214",messages:[{role:"system",content:system+"\n"+JSON.stringify(context)},{role:"user",content:JSON.stringify(data)}],
-          temperature:0,response_format:{type:"json_object"},max_tokens:4096,thinking:{type:"disabled"}}),signal:AbortSignal.timeout(65000)});
-      if(!upstream.ok) return json({detail:"AI provider unavailable.",quota:q},502);
+          temperature:0,response_format:{type:"json_object"},max_tokens:4096,thinking:{type:"disabled"}}),signal:AbortSignal.timeout(kept?30000:65000)});
+      if(!upstream.ok){
+        if(kept)throw Error("AI provider unavailable.");
+        return json({detail:"AI provider unavailable.",quota:q},502);
+      }
       const body=await upstream.json();
       usage={input_tokens:body.usage?.prompt_tokens,output_tokens:body.usage?.completion_tokens};
       decision=JSON.parse(body.choices[0].message.content);
       if(decision.action==="clarify")return json({decision:{action:"clarify",message:String(decision.message).slice(0,600)},quota:q});
       if(!Array.isArray(decision.queries)||!decision.queries.length||decision.queries.length>4)throw Error("Return 1 to 4 SELECTs.");
-      const compiled=decision.queries.map(x=>statement(model,x));
-      // Older releases have no keys or formulas. Those of this build describe the same tables.
-      const rules=model.keys?model:{...baseModels().models[db],tables:model.tables};
-      decision.queries.forEach((x,i)=>{x.reviewed=inspect(rules,x.sql.trim().replace(/;$/,""),compiled[i].measures).reviewed});
-      const results=[];
-      if(db==="commerce"){
-        for(const [i,query] of compiled.entries()){
-          const now=performance.now();
-          const faster=route(model,query.sql);
-          const run=async sql=>(await env.DB.prepare(sql).bind(...query.args).all()).results;
-          let rows;
-          if(faster&&await useTotals(env)){
-            // The totals can be taken away for a reload while this Worker keeps running.
-            try{rows=await run(faster);query.sql=faster;decision.queries[i].rollup=true}
-            catch(e){if(!/no such table: rollup_/i.test(e.message))throw e;totalsReady=false}
-          }
-          rows??=await run(query.sql);
-          resultShape(query,rows);
-          results.push(finish(query,decision.queries[i],rows,now));
-        }
+      const {compiled,mismatches}=examine(model,rules,db,question,data.previous||null,decision.queries);
+      let draft={decision,compiled,warnings:decision.queries.flatMap(x=>x.warning||[]).length};
+      if(mismatches.length&&!compared){
+        compared=true;
+        kept=draft;
+        data.correction={issue:"Code compared your query with the question. "+mismatches.join(" ").slice(0,900)+" Correct the query where this is right. Return it unchanged if it already answers the question. Clarify if the data cannot answer it.",previous:bare(decision.queries)};
+        continue;
       }
-      const answer={decision:{action:"query",queries:decision.queries,assumptions:String(decision.assumptions||"").slice(0,480)},results,revision:pack.revision,usage};
-      // A failed save must not lose the answer.
-      try{await env.BUCKET.put(key,JSON.stringify({at:Date.now(),body:answer}))}catch{}
-      return json({...answer,quota:q});
-    }catch(e){
+      // A second try that fits the question less well is no improvement.
+      if(kept&&draft.warnings>kept.warnings){draft=kept;kept=null}
+      return await deliver(draft,kept);
+    }catch(failure){
+      let e=failure;
+      if(kept){
+        // The second try failed. The first answer still stands, with its warning.
+        const first=kept;
+        kept=null;
+        try{return await deliver(first)}catch(x){e=x;decision=first.decision}
+      }
       const message=String(e.message||"");
       issue=/^(Use |Check |Only |Missing |The query)/.test(message)?message:
         /timeout|timed out|overloaded|exceeded|reset/i.test(message)?"This query exceeded the cloud database time limit.":
         message.includes("D1_ERROR")?"The generated SQL did not run in SQLite.":"The model returned an invalid response.";
       console.warn("Query failure",db,attempt,issue,message.match(/no such (?:table|column|function): [\w.]+/i)?.[0]||"");
-      if(/timeout|timed out|overloaded|exceeded|reset/i.test(message))break;
-      data.correction={issue:/^(D1_ERROR:|Check |Use |Only |Missing |The query)/.test(message)?message.slice(0,420):"Check SQLite syntax, field names and JSON.",previous:decision?.queries};
+      if(mended||/timeout|timed out|overloaded|exceeded|reset/i.test(message))break;
+      mended=true;
+      data.correction={issue:/^(D1_ERROR:|Check |Use |Only |Missing |The query)/.test(message)?message.slice(0,420):"Check SQLite syntax, field names and JSON.",previous:bare(decision?.queries)};
     }
   }
   const detail=/^Check the (joins|count)/.test(issue)?"The generated SQL could have counted some rows more than once, so it was not run. Ask for one total at a time, or name what to count.":

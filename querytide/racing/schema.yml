@@ -792,7 +792,88 @@ keys:
 metrics:
   podium_rate:
     description: Fraction of all result rows with integer positionNumber between 1 and 3. Unclassified results count as no podium.
+    date: race date
     sql: avg(coalesce(cast(races_race_results.positionNumber as integer) between 1 and 3, 0))
   wins:
     description: Results with positionNumber numerically equal to 1.
+    date: race date
     sql: sum(cast(races_race_results.positionNumber as integer) = 1)
+scope:
+  default_date: race date
+  dates:
+    race date: {year: ['*.year'], day: [races.date], words: [race dates, held, raced, season]}
+    qualifying date: {day: [races.qualifyingDate, races.qualifying1Date, races.qualifying2Date], words: [qualifying dates]}
+    sprint date: {day: [races.sprintRaceDate, races.sprintQualifyingDate], words: [sprint dates]}
+    birth date: {day: [drivers.dateOfBirth], from: '1890-01-01', through: '2010-12-31', words: [born, birthday, birth, age, aged, oldest, youngest]}
+    death date: {day: [drivers.dateOfDeath], words: [died, death, dead]}
+  roles:
+    countries:
+      drivers.nationalityCountryId: [driver, nationality, nationalities, national]
+      circuits.countryId: [circuit, held, host, hosted, hosting, grand prix, grands prix, race, venue]
+      grands_prix.countryId: [grand prix, grands prix, held, host, hosted, race]
+      constructors.countryId: [constructor, team]
+      drivers.countryOfBirthCountryId: [born, birth, birthplace]
+      drivers.secondNationalityCountryId: [second nationality, dual]
+  numbers: {win: [1], won: [1], winner: [1], winning: [1], victory: [1], podium: [1, 3], pole: [1], champion: [1], title: [1], runner: [2], margin: [2]}
+  words:
+    lacks: [lead, led]
+    any: [scheduled, formula, F1, world, race, racing, season, career, driver, start, started, ever]
+    races: [grand prix, grands prix, race, event, round, weekend, host, held, calendar]
+    races_race_results: [grand prix, grands prix, race, score, scored, result, finish, finished, finisher, classified, start, started, entry, compete]
+    races_pit_stops: [grand prix, grands prix, pit stop, pitted, box]
+    races_qualifying_results: [grand prix, grands prix, qualifying, qualify, pole, session]
+    races_starting_grid_positions: [grand prix, grands prix, starting grid, pole]
+    races_fastest_laps: [grand prix, grands prix, fastest lap]
+    races_sprint_race_results: [sprint, finish]
+    races_driver_of_the_day_results: [grand prix, grands prix, driver of the day]
+    seasons_driver_standings: [championship, champion, title, standing, crown, finish]
+    seasons_constructor_standings: [championship, champion, title, standing, crown, finish]
+    '*.championshipWon': [championship, champion, title, win, won]
+    '*.positionNumber': [position, place, placed, champion, title, runner-up, up, margin, finish, finished, classified, unclassified, win, won, winner, victory, podium, pole]
+    '*.positionText': [win, won, winner, victory, podium, champion, title, position, disqualified, classified, retired, finish]
+    '*.positionDisplayOrder': [win, won, winner, victory, podium, champion, title, position, place]
+    '*.gridPositionNumber': [grid, start, started, starting, pole, front row]
+    '*.positionsGained': [gain, gained, grid, flag, place, overtake, lost]
+    '*.reasonRetired': [retire, retired, retirement, reason, fail, failure, cause, dnf, crash]
+    '*.polePosition': [pole]
+    '*.points': [point, earn, earned, score, scored, championship]
+    '*.fastestLap': [fastest lap]
+    '*.pitStops': [pit stop]
+    '*.timeMillis': [time, second, duration, fastest, millisecond]
+    '*.gapMillis': [gap, margin]
+    '*.totalRaceWins': [grand prix, grands prix, win, won, victory]
+    '*.totalRaceStarts': [grand prix, grands prix, start, race]
+    '*.totalRaceEntries': [grand prix, grands prix, entry, enter]
+    '*.totalRacesHeld': [grand prix, grands prix, race, host, held]
+    '*.totalPodiums': [podium]
+    '*.totalChampionshipWins': [championship, champion, title, win, won]
+    '*.driverId': [driver]
+    '*.constructorId': [constructor, team]
+    '*.engineManufacturerId': [engine]
+    '*.tyreManufacturerId': [tyre, tire]
+    drivers: [driver]
+    drivers.name: [driver]
+    constructors.name: [constructor]
+    circuits.name: [circuit]
+    grands_prix.name: [grand prix]
+    countries.name: [country]
+    continents.name: [continent]
+    engine_manufacturers.name: [engine manufacturer]
+    tyre_manufacturers.name: [tyre manufacturer]
+    drivers.nationalityCountryId: [nationality, from, country, national]
+    drivers.gender: [women, woman, female, male, men]
+    constructors: [constructor, team]
+    circuits: [circuit, track, venue]
+    '*.circuitType': [street, road, circuit, track, permanent]
+    '*.courseLength': [length, kilometer, km]
+    '*.distance': [distance, kilometer, km, length]
+    '*.length': [length, kilometer, km]
+    countries: [country, nation, nationality, host]
+    continents: [continent]
+    engine_manufacturers: [engine]
+    tyre_manufacturers: [tyre, tire]
+  values:
+    races.circuitType: [[STREET, street circuit], [ROAD, road circuit], [RACE, race circuit, permanent circuit]]
+    circuits.type: [[STREET, street circuit], [ROAD, road circuit], [RACE, race circuit, permanent circuit]]
+    '*.direction': [[CLOCKWISE], [ANTI_CLOCKWISE, anti-clockwise, anticlockwise, counterclockwise]]
+    drivers.gender: [[FEMALE, women, woman, female], [MALE, men, male]]

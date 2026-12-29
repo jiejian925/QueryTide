@@ -1,4 +1,5 @@
-import {parse} from "yaml";
+import {parse,parseDocument} from "yaml";
+import {expression} from "./sql.mjs";
 import {formulas} from "./guard.mjs";
 import {createRemoteJWKSet,jwtVerify} from "jose";
 const project="90796439", enc=encodeURIComponent;
@@ -35,6 +36,44 @@ function client(token){
   };
 }
 const clean=text=>typeof text==="string"&&text.length<=65536&&!!text.trim()&&!/glpat-|github_pat_|sk-[a-z0-9]{16}|PRIVATE KEY/i.test(text);
+/** The schema as the AI reads it. The scope lists words for the checks after a query, and its dates and roles are in skills.md. */
+export function guidance(yaml){
+  const doc=parseDocument(yaml), pairs=doc.contents?.items||[], at=pairs.findIndex(p=>String(p.key)==="scope");
+  if(at<0)return yaml;
+  if(!doc.contents.flow){
+    // Cut the text itself, so that the rest keeps its layout.
+    const from=pairs[at].key.range[0], to=pairs[at+1]?pairs[at+1].key.range[0]:yaml.length;
+    return yaml.slice(0,from)+yaml.slice(to);
+  }
+  doc.delete("scope");
+  return String(doc);
+}
+/** Files written before metrics had dates use the dates shipped with this build. */
+export const dated=(metrics,shipped)=>Object.fromEntries(Object.entries(metrics).map(([k,m])=>[k,m?.sql&&shipped[k]?.date?{date:shipped[k].date,...m}:m]));
+const isList=(x,ok)=>Array.isArray(x)&&x.length>0&&x.every(ok);
+const isMap=(x,ok)=>!!x&&typeof x==="object"&&!Array.isArray(x)&&Object.values(x).every(ok);
+const isWord=x=>typeof x==="string"&&!!x.trim();
+const isDay=x=>typeof x==="string"&&/^\d{4}-\d\d-\d\d$/.test(x)&&new Date(x+"T00:00:00Z").toJSON()?.startsWith(x);
+/**
+ * Every part of the scope has the shape that the checks read, every column in it exists, and every date that is named
+ * is declared and has days. A metric without a date uses the default one.
+ */
+function scoped({scope,tables,metrics,coverage}){
+  const {default_date:first,dates,roles={},words={},values={},numbers={},sides={},filters=[]}=scope;
+  const spans=isMap(dates,d=>isMap(d,x=>!!x)&&["day","year","month","monthday"].some(k=>k in d)&&
+    ["day","year","month","monthday","words"].every(k=>!(k in d)||isList(d[k],isWord))&&
+    isDay(d.from??coverage[0])&&isDay(d.through??coverage[1])&&(d.from??coverage[0])<=(d.through??coverage[1]));
+  const text=x=>isWord(x)||typeof x==="number";
+  if(!spans||!isMap(roles,r=>isMap(r,x=>isList(x,isWord)))||!isMap(words,x=>isList(x,isWord))||!isMap(sides,x=>isList(x,isWord))||
+    !isMap(numbers,x=>isList(x,Number.isFinite)&&x.length<3)||!isMap(values,x=>isList(x,v=>text(v)||isList(v,text)))||!Array.isArray(filters)||!filters.every(isWord))return false;
+  try{filters.forEach(expression)}catch{return false}
+  const columns=[...Object.values(dates).flatMap(d=>["day","year","month","monthday"].flatMap(k=>d[k]||[])),
+    ...Object.keys(roles),...Object.values(roles).flatMap(Object.keys),...Object.keys(values),...Object.keys(sides),...Object.keys(words).filter(k=>!["any","lacks"].includes(k))];
+  return [first,...Object.values(metrics).flatMap(m=>m?.date||[])].every(d=>Object.hasOwn(dates,d))&&columns.every(ref=>{
+    const [t,c]=ref.split(".");
+    return Object.entries(tables).some(([name,list])=>(t==="*"||t===name)&&(!c||list.includes(c)));
+  });
+}
 export function validateFiles(db,files,reference){
   const names=Object.keys(reference.files[db]);
   safe(names.length===Object.keys(files).length && names.every(n=>clean(files[n])),"Keep the model files complete and free of credentials.");
@@ -54,13 +93,14 @@ export function validateFiles(db,files,reference){
   }
   for(const [t,sets] of Object.entries(model.keys||{}))
     safe(Object.hasOwn(model.tables,t)&&Array.isArray(sets)&&sets.length&&sets.every(k=>Array.isArray(k)&&k.length&&k.every(c=>model.tables[t].includes(c))),"A unique key is missing from the physical schema.");
+  if(model.scope)safe(scoped(model),"A date, role or word of the scope is missing from the physical schema.");
   try{formulas(model)}catch{safe(false,"A metric formula does not match the physical schema.")}
   const tests=JSON.parse(files["checks.json"]);
   safe(Array.isArray(tests)&&tests.length&&tests.every(t=>t.question&&t.reference&&Array.isArray(t.expected)),"Include a reviewed test with expected results.");
   for(const n of names.filter(n=>n.endsWith(".yml")&&n!=="schema.yml"))load(files[n]);
   return {...expected,yaml:files["schema.yml"],skills:files["skills.md"],
     // Files written before keys existed use the keys and formulas shipped with this build.
-    ...(model.keys&&{keys:model.keys,metrics:model.metrics})};
+    ...(model.keys&&{keys:model.keys,metrics:model.scope?model.metrics:dated(model.metrics,expected.metrics)}),...(model.scope&&{scope:model.scope})};
 }
 function checked(data,reference){
   const models={};

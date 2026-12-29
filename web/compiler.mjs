@@ -207,6 +207,8 @@ export function finish({sql, args, fields, measures: ms, n, lineage}, p, rows, s
     return {
       lineage,
       reviewed: p.reviewed,
+      receipt: p.receipt,
+      warning: p.warning,
       rollup: p.rollup,
       period,
       split,

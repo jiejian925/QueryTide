@@ -11,11 +11,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { questions as tuned } from "./questions.mjs";
 import { unseen } from "./unseen.mjs";
 import { pairs } from "./pairs.mjs";
-import { agreement, comparePairs, composition, separation } from "./verify.mjs";
+import { agreement, comparePairs, composition, readBySite, separation, tooMany, warningsOf } from "./verify.mjs";
 import { correct } from "./score.mjs";
 import { summary } from "./report.mjs";
 import { statement } from "../web/analysis.mjs";
-import { inspect } from "../web/guard.mjs";
 
 const words = process.argv.slice(2), isSet = (w) => w === "tuned" || w === "unseen";
 const sets = words.filter(isSet), heldOut = sets[0] === "unseen";
@@ -25,6 +24,7 @@ if (!["check", "pairs", "ai"].includes(mode) || extra.length || sets.length > 1 
   throw Error("Use check, pairs or ai [repeats] [limit], then tuned or unseen");
 const questions = heldOut ? unseen : tuned;
 const models = JSON.parse(readFileSync("hosted/_models.json")).models;
+const names = JSON.parse(readFileSync("hosted/_names.json"));
 const open = {};
 const file = (name) => (name === "commerce" ? ".querytide/commerce/commerce.sqlite" : ".querytide/replicas/" + name + ".sqlite");
 const database = (name) => (open[name] ??= new DatabaseSync(file(name), { readOnly: true }));
@@ -54,7 +54,7 @@ const stop = (faults) => {
 const answers = (q) => q.accepted.map((sql) => database(q.dataset).prepare(sql).all().map(Object.values));
 
 if (mode === "pairs") {
-  const usable = pairs.filter(available), { faults, runs, report } = comparePairs(usable, models, database);
+  const usable = pairs.filter(available), { faults, runs, report } = comparePairs(usable, models, names, database);
   save("pairs.md", report);
   save("pairs.json", JSON.stringify(runs, null, 1));
   console.log(report);
@@ -64,18 +64,22 @@ if (mode === "pairs") {
 }
 if (mode === "check" && !heldOut) {
   let failed = 0;
-  for (const q of questions.filter((q) => q.accepted && available(q)))
+  const flagged = new Set(), asked = questions.filter((q) => q.accepted && available(q));
+  for (const q of asked)
     for (const sql of q.accepted)
       try {
-        statement(models[q.dataset], { sql, fields: ["x"], measures: [] });
-        inspect(models[q.dataset], sql);
+        for (const w of warningsOf(q, sql, readBySite(q, sql, models), models, names)) {
+          flagged.add(q.id);
+          console.error(q.id, "asks to be checked:", w.text);
+        }
         const rows = database(q.dataset).prepare(sql).all().map(Object.values);
         if (!rows.length || !correct(rows, rows, q)) throw Error("empty answer or scorer mismatch");
       } catch (e) {
         failed++;
         console.error(q.id, e.message);
       }
-  console.log(questions.length + " questions, " + failed + " accepted answers refused");
+  console.log(questions.length + " questions, " + failed + " accepted answers refused, " + flagged.size + " of " + asked.length + " ask to be checked");
+  stop(tooMany([...flagged], asked.length));
   process.exit(failed ? 1 : 0);
 }
 
@@ -121,6 +125,7 @@ async function ask(q) {
   out.parameters = queries.map((x) => x.parameters);
   // An answer is silent when the Worker put a warning on none of its queries.
   out.silent = !queries.some((x) => x.warning);
+  out.warnings = [...new Set(queries.flatMap((x) => x.warning || []))];
   out.reviewed = queries.every((x) => x.measures.length && x.measures.every((m) => x.reviewed[m]));
   if (!q.accepted) return { ...out, outcome: "wrong", detail: "Answered a question the data cannot support" };
   const accepted = answers(q);
@@ -162,3 +167,9 @@ const report = summary(runs, calls, "Live AI accuracy" + (heldOut ? ", held-out 
 save("report.md", report);
 save("runs.json", JSON.stringify(runs, null, 1));
 console.log("\n" + report);
+const answered = runs.filter((r) => r.outcome === "correct" && r.sql);
+// The two limits of the site: no wrong answer without a warning, and few right answers with one.
+stop([
+  ...runs.filter((r) => r.outcome === "wrong" && r.silent).map((r) => r.id + " is wrong and shown without a warning"),
+  ...tooMany(answered.filter((r) => r.warnings.length).map((r) => r.id), answered.length),
+]);

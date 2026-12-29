@@ -13,7 +13,7 @@ const additive = new Set(["sum", "avg", "total", "count", "group_concat", "strin
 const refuse = (message) => {
   throw Error(message);
 };
-const isAggregate = (e) =>
+export const isAggregate = (e) =>
   e.k === "fn" && !e.over && (additive.has(e.n) || (["min", "max"].includes(e.n) && e.args.length < 2));
 function children(e) {
   switch (e?.k) {
@@ -28,7 +28,7 @@ function children(e) {
     default: return [];
   }
 }
-function walk(e, visit) {
+export function walk(e, visit) {
   if (visit(e) === false) return;
   for (const x of children(e)) walk(x, visit);
 }
@@ -38,13 +38,13 @@ const isTotal = (e) => {
   walk(e, (x) => void ((x.over || isAggregate(x)) && (found = true)));
   return found;
 };
-const leaves = (e) => {
+export const leaves = (e) => {
   const out = [];
   walk(e, (x) => void (x.k === "base" && out.push(x)));
   return out;
 };
-const conjuncts = (e) => (!e ? [] : e.k === "bin" && e.op === "and" ? [...conjuncts(e.l), ...conjuncts(e.r)] : [e]);
-const spell = (e) => JSON.stringify(e, (k, v) => (k === "at" ? undefined : v));
+export const conjuncts = (e) => (!e ? [] : e.k === "bin" && e.op === "and" ? [...conjuncts(e.l), ...conjuncts(e.r)] : [e]);
+const spell = (e) => JSON.stringify(e, (k, v) => (["at", "arg"].includes(k) ? undefined : v));
 const same = (a, b) => spell(a) === spell(b);
 
 /** Split a value into added terms, each a list of the columns it multiplies. Conditions only choose rows. */
@@ -77,7 +77,7 @@ function terms(e) {
  * A LEFT JOIN condition holds only where the right side matched. It then works in both directions.
  * `matched` says the starting rows exist, which is true for the rows a SUM adds up but not for COUNT(*).
  */
-function reach(scope, rows, columns = [], matched = true) {
+export function reach(scope, rows, columns = [], matched = true) {
   const done = new Set(rows), known = new Set(columns), present = new Set(matched ? rows : []);
   const fixed = (e) => leaves(e).every((x) => done.has(x.r) || known.has(x.r + "." + x.c));
   for (let more = true; more; ) {
@@ -178,7 +178,7 @@ function namedPer(scope, value, name) {
 const isDate = (e) =>
   e.k === "fn" ? ["julianday", "unixepoch"].includes(e.n)
     : e.k === "lit" || (e.k === "bin" && ["+", "-", "*", "/"].includes(e.op) && isDate(e.l) && isDate(e.r));
-const singular = (w) => w.replace(/ies$/, "y").replace(/s$/, "");
+export const singular = (w) => w.replace(/ies$/, "y").replace(/s$/, "");
 // Words that name one joined row rather than the table it came from: order_lines counts lines.
 const rowWords = new Set(["line", "item", "row", "record", "detail", "entry", "pair", "combination", "result", "delivery"]);
 /**
@@ -194,7 +194,7 @@ function counted(name) {
   return kept.filter((w, i) => i === kept.length - 1 || singular(w) !== w).map(singular);
 }
 
-class Checker {
+export class Checker {
   constructor(model) {
     this.tables = new Map(
       Object.entries(model.tables).map(([name, columns]) => [
@@ -207,6 +207,14 @@ class Checker {
     );
     this.next = 0;
     this.work = 0;
+    // What the query read, for the receipt.
+    this.rels = new Map();
+    this.scopes = [];
+    // The scopes inside each subquery, by its list of outer columns, and those whose rows an EXCEPT takes away.
+    this.inside = new Map();
+    this.removed = [];
+    this.used = new Set();
+    this.limits = [];
   }
   describe(scope, id) {
     return scope.byId.get(id)?.name || "a table";
@@ -222,8 +230,12 @@ class Checker {
     if (++this.work > 300) refuse("Use fewer nested queries.");
     const scope = new Map(ctes);
     for (const c of q.ctes) scope.set(c.name, { q: c.q, cols: c.cols, scope: new Map(scope) });
-    const parts = q.cores.map((c, i) => this.core(c, scope, outer, i === 0 && q.cores.length === 1 ? q.order : []));
-    if (q.limit) this.resolve(q.limit, { alias: new Map(), rels: [], outer });
+    const parts = q.cores.map((c, i) => {
+      const first = this.scopes.length, part = this.core(c, scope, outer, i === 0 && q.cores.length === 1 ? q.order : []);
+      if (q.ops[i - 1] === "except") this.removed.push(this.scopes.slice(first));
+      return part;
+    });
+    if (q.limit) this.limits.push(this.resolve(q.limit, { alias: new Map(), rels: [], outer }));
     let out = parts[0];
     const rename = (x) => {
       if (!names) return x;
@@ -271,6 +283,10 @@ class Checker {
           }
           if (hits.length > 1) refuse("Use a table alias with column " + e.c + ".");
           if (hits.length) {
+            for (const x of leaves(hits[0])) {
+              const table = this.rels.get(x.r)?.table;
+              if (table) this.used.add(table + "." + x.c);
+            }
             if (!away) return hits[0];
             // A correlated value is fixed for each outer row.
             for (let o = scope; o !== s; o = o.outer) o.refs?.push(...leaves(hits[0]));
@@ -290,8 +306,9 @@ class Checker {
       }
       case "in": case "sub": case "exists": {
         if (!e.q) return { ...e, e: go(e.e), list: e.list.map(go) };
-        const refs = [];
+        const refs = [], first = this.scopes.length;
         const inner = this.query(e.q, scope.ctes || new Map(), { alias: new Map(), rels: [], refs, outer: scope });
+        this.inside.set(refs, this.scopes.slice(first));
         const { q, ...rest } = e;
         return { ...rest, e: go(e.e), refs, id: e.k === "sub" ? inner.name : undefined };
       }
@@ -299,12 +316,16 @@ class Checker {
     }
   }
   core(s, ctes, outer, order) {
-    const scope = { alias: new Map(), rels: [], eqs: [], safe: {}, byId: new Map(), shared: new Set(), absent: new Set(), grouped: [], ctes, outer };
+    const scope = { alias: new Map(), rels: [], eqs: [], safe: {}, byId: new Map(), shared: new Set(), absent: new Set(), grouped: [], ctes, outer, joins: [], where: [], having: [], parts: [] };
+    this.scopes.push(scope);
     for (const src of s.from) {
-      const got = this.source(src, ctes, outer);
-      const added = new Set();
+      const first = this.scopes.length, got = this.source(src, ctes, outer);
+      const added = new Set(), join = { left: !!src.left, ids: added, on: [], scopes: this.scopes.slice(first) };
+      scope.joins.push(join);
       let columns;
       if (got.merge) {
+        got.scope.merged = true;
+        scope.parts.push(got.scope);
         for (const r of got.scope.rels) {
           scope.rels.push(r);
           scope.byId.set(r.id, r);
@@ -316,6 +337,7 @@ class Checker {
         const rel = { ...got, id: ++this.next, name: got.table || src.as || got.name };
         scope.rels.push(rel);
         scope.byId.set(rel.id, rel);
+        this.rels.set(rel.id, rel);
         added.add(rel.id);
         columns = new Map([...rel.cols].map((c) => [c, { k: "base", r: rel.id, c }]));
       }
@@ -325,12 +347,14 @@ class Checker {
       for (const c of src.using || []) {
         const l = this.resolve({ k: "col", c }, scope);
         const r = columns.get(c) || refuse("Check column " + c + ". It does not exist.");
+        join.on.push({ k: "bin", op: "=", l, r });
         scope.eqs.push({ l, r, only });
         scope.shared.add(as + "." + c);
       }
       scope.alias.set(as, columns);
       for (const c of conjuncts(src.on)) {
         const e = this.resolve(c, scope);
+        join.on.push(e);
         if (e.k === "bin" && ["=", "is"].includes(e.op)) scope.eqs.push({ l: e.l, r: e.r, only });
       }
     }
@@ -356,6 +380,7 @@ class Checker {
     for (const c of conjuncts(s.where)) {
       const e = this.resolve(c, scope);
       walk(e, (x) => isAggregate(x) && refuse("Use HAVING to filter a total."));
+      scope.where.push(e);
       if (e.k === "bin" && ["=", "is"].includes(e.op)) scope.eqs.push({ l: e.l, r: e.r });
       // A LEFT JOIN kept only where nothing matched adds no rows.
       if (e.k === "null" && !e.no && e.e.k === "base" && scope.eqs.some((q) => q.only?.size === 1 && q.only.has(e.e.r) && ([q.l, q.r].some((x) => same(x, e.e)) || scope.byId.get(e.e.r).keys.some((k) => k.includes(e.e.c)))))
@@ -363,7 +388,11 @@ class Checker {
     }
     const positional = (e) => (e.k === "lit" && /^\d+$/.test(e.v) ? [...out.values()][e.v - 1] || refuse("Check GROUP BY position " + e.v + ".") : this.resolve(e, scope));
     const group = s.group.map(positional);
-    const extra = [s.having && this.resolve(s.having, scope), ...order.map((e) => (e.k === "col" && !e.t && aliases.get(e.c)) || positional(e)), ...s.windows.flatMap((w) => [...w.partition, ...w.order]).map((e) => this.resolve(e, scope))].filter(Boolean);
+    const having = s.having && this.resolve(s.having, scope);
+    scope.having.push(...conjuncts(having));
+    const windows = s.windows.map((w) => ({ ...w, partition: w.partition.map((e) => this.resolve(e, scope)), order: w.order.map((e) => this.resolve(e, scope)) }));
+    Object.assign(scope, { out, group, distinct: s.distinct, windows: new Map(windows.map((w) => [w.as, w])) });
+    const extra = [having, ...order.map((e) => (e.k === "col" && !e.t && aliases.get(e.c)) || positional(e)), ...windows.flatMap((w) => [...w.partition, ...w.order])].filter(Boolean);
     const all = [...out.entries(), ...extra.map((e) => [null, e])];
     scope.grouped = group.filter((e) => e.k === "base").map((e) => e.r + "." + e.c);
     let grouped = group.length > 0;
@@ -520,6 +549,24 @@ export function formulas(model) {
         found.set(spelled(expression(sql)), name);
   return found;
 }
+/**
+ * The output columns that hold a query's fields and measures. Names that the SQL does not return cannot describe it,
+ * so its totals are then the measures.
+ */
+function projection(result, fields, measures) {
+  const names = [...result.out.keys()];
+  if (fields.length + measures.length && [...fields, ...measures].every((k) => names.includes(k.toLowerCase()))) return { fields, measures };
+  const total = (e, scope) => {
+    let found = false;
+    walk(e, (x) => {
+      const rel = x.k === "base" && scope?.byId.get(x.r);
+      if (x.over || isAggregate(x) || (rel?.out && rel.within && total(rel.out.get(x.c), rel.within))) found = true;
+    });
+    return found;
+  };
+  const sums = names.filter((k) => total(result.out.get(k), result.scope || result.within));
+  return { fields: names.filter((k) => !sums.includes(k)), measures: sums };
+}
 function reviewed(model, result, measures) {
   const known = formulas(model);
   const found = {};
@@ -537,9 +584,10 @@ function reviewed(model, result, measures) {
   }
   return found;
 }
-/** Throws when a query could double count. Returns the measures that use a reviewed formula unchanged. */
-export function inspect(model, sql, measures = []) {
+/** Throws when a query could double count. Returns the measures that use a reviewed formula unchanged, and what the query read. */
+export function inspect(model, sql, measures = [], fields = []) {
   const checker = new Checker(model);
   const result = checker.query(parse(sql), new Map());
-  return { reviewed: reviewed(model, result, measures) };
+  const shape = projection(result, fields, measures);
+  return { ...shape, reviewed: reviewed(model, result, shape.measures), read: checker };
 }

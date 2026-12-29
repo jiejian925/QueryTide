@@ -1,6 +1,23 @@
-import json, os, re, sqlite3, sys, yaml
+import datetime, json, os, re, sqlite3, sys, yaml
 from pathlib import Path
 root=Path(sys.argv[1])
+PARTS=['day','year','month','monthday']
+word=lambda x: isinstance(x,str) and x.strip()
+def listed(x,ok=word):
+    return isinstance(x,list) and x and all(map(ok,x))
+def check_shape(scope,coverage):
+    """The site's checks read these lists. One of another shape would switch the receipt of every answer off."""
+    for name,d in scope['dates'].items():
+        assert any(p in d for p in PARTS) and all(listed(d[p]) for p in [*PARTS,'words'] if p in d),name
+        days=[datetime.date.fromisoformat(d.get(k,v)) for k,v in zip(['from','through'],coverage)]
+        assert days[0]<=days[1],(name,'has no days')
+    for part in ['words','sides']:
+        assert all(map(listed,scope.get(part,{}).values())),part
+    assert all(listed(x) for roles in scope.get('roles',{}).values() for x in roles.values()),'roles'
+    assert all(listed(x,lambda n: type(n) in (int,float)) and len(x)<3 for x in scope.get('numbers',{}).values()),'numbers'
+    text=lambda x: word(x) or type(x) in (int,float)
+    assert all(listed(x,lambda v: text(v) or listed(v,text)) for x in scope.get('values',{}).values()),'values'
+    assert isinstance(scope.get('filters',[]),list),'filters'
 release={'revision':os.getenv('CI_COMMIT_SHA','development'),'models':{}}
 for name,count in dict(delivery=2,flights=5,racing=47,commerce=8).items():
     folder=root/name
@@ -30,6 +47,20 @@ for name,count in dict(delivery=2,flights=5,racing=47,commerce=8).items():
                 used=[t for t in tables if re.search(rf'\b{t}\.',formula)]
                 assert used,(metric,'write each column as table.column')
                 db.execute(f'select {formula} from '+','.join(used)).fetchall()
+    scope=model.get('scope',{})
+    if scope:
+        check_shape(scope,model['coverage'])
+        dates=scope['dates']
+        named=[c for d in dates.values() for part in PARTS for c in d.get(part,[])]
+        for part in ['roles','words','values','sides']:
+            named+=[ref for ref in scope.get(part,{}) if ref not in ['any','lacks']]
+        named+=[ref for roles in scope.get('roles',{}).values() for ref in roles]
+        for ref in named:
+            table,_,column=ref.partition('.')
+            assert any(not column or column in cols for t,cols in tables.items() if table in ['*',t]),ref
+        assert all(name in dates for name in [scope['default_date'],*(m['date'] for m in model['metrics'].values() if isinstance(m,dict) and 'date' in m)])
+        for rule in scope.get('filters',[]):
+            db.execute(f'select 1 from {rule.split(".")[0]} where {rule}')
     tests=json.loads((folder/'checks.json').read_text())
     for case in tests:
         for table,rows in case['sample'].items():
@@ -41,5 +72,5 @@ for name,count in dict(delivery=2,flights=5,racing=47,commerce=8).items():
         assert result==case['expected'],(case['question'],result)
         print(name,case['question'],result)
     release['models'][name]={'yaml':y,'skills':skills,'tables':tables,'coverage':model['coverage'],
-                              **({'keys':model['keys']} if 'keys' in model else {}),'metrics':model['metrics']}
+                              **({'keys':model['keys']} if 'keys' in model else {}),'metrics':model['metrics'],**({'scope':scope} if scope else {})}
 Path('release.json').write_text(json.dumps(release))

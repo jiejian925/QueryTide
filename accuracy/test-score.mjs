@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { correct } from "./score.mjs";
 import { questions } from "./questions.mjs";
 import { summary } from "./report.mjs";
+import { readFileSync } from "node:fs";
+import { readBySite, warningsOf } from "./verify.mjs";
 const like = (id) => questions.find((q) => q.id === id);
 const cases = [
   [true, [["AIR", 0.634]], [["AIR", 0.634086193407939]]],
@@ -40,14 +42,27 @@ const report = summary([
   run("flights", true, "declined"),
   run("racing", false, "correct"),
   run("racing", true, "error"),
+  { ...run("flights", true, "correct"), sql: ["select 1"], warnings: [] },
+  { ...run("flights", true, "correct"), sql: ["select 1"], warnings: ["The query uses the order date."] },
 ], [call, call, call, {}], "Test");
 for (const line of [
-  "| Wrong and shown without a warning | 2 of 6 |",
+  "| Wrong and shown without a warning | 2 of 8 |",
+  // A warning on many right answers would teach people to ignore it.
+  "| Right answers that ask to be checked | 1 of 2 |",
   "| AI calls | 4 |",
   "| AI calls with no token count, so not in the next line | 1 |",
   "| Tokens in and out | 3000 / 150 |",
   "| commerce | 0 | 2 | 1 | 0 | 0 |",
-  "| With an answer in the data | 0 | 2 | 1 | 1 | 1 |",
+  "| With an answer in the data | 2 | 2 | 1 | 1 | 1 |",
   "| Without one | 1 | 1 | 1 | 0 | 0 |",
 ]) assert(report.split("\n").includes(line), line + "\n" + report);
 console.log("Report checks passed");
+
+// The approved receipt flags a date other than the metric's own. An accepted answer names no measure, so its formula must be recognized.
+const models = JSON.parse(readFileSync("hosted/_models.json")).models, names = JSON.parse(readFileSync("hosted/_names.json"));
+const late = { dataset: "commerce", question: "What was the late rate by ship mode in 1997?" };
+const lateBy = (from, day) => `select l_shipmode,avg(l_receiptdate>l_commitdate) from ${from} where ${day}>='1997-01-01' and ${day}<'1998-01-01' group by 1`;
+const kinds = (sql) => warningsOf(late, sql, readBySite(late, sql, models), models, names).map((w) => w.kind);
+assert.deepEqual(kinds(lateBy("lineitem", "l_receiptdate")), []);
+assert.deepEqual(kinds(lateBy("lineitem join orders on o_orderkey=l_orderkey", "o_orderdate")), ["date"]);
+console.log("Dates of accepted answers passed");

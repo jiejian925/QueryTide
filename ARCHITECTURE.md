@@ -37,9 +37,25 @@ Each `schema.yml` lists the unique keys of its tables. Before a query runs, [gua
 
 Common Commerce questions run on daily totals instead of 2.7 million order lines. After the join check, [rollup.mjs](web/rollup.mjs) moves a SELECT to a totals table only when the joins, filters, groups and formulas are ones the table stores exactly. Every other query runs unchanged. Inspect SQL shows the query that ran, and the result says "from daily totals". CI compares 11 query shapes with the detailed tables.
 
-Metrics with a `sql` line are exact formulas. A result shows **Reviewed formula** when the query uses one unchanged, or **AI-written formula** otherwise. The label covers the calculation only. The filters, dates and grouping can still be wrong.
+Every AI answer has a receipt. [receipt.mjs](web/receipt.mjs) reads the measure, date column, period, filters, grouping and tables from the SQL, and separates what code checked from what the AI chose. Metrics with a `sql` line are exact formulas, and the receipt says whether the query uses one unchanged. That covers the calculation only, so it is one line of the receipt and no longer a badge.
 
-The checks do not catch a wrong date column, a wrong filter, a join on an unrelated column, or averages and distinct counts that are added together in a second step. [The accuracy tests](accuracy/README.md) measure how often that happens with 100 held-out questions, and run 40 queries broken on purpose. Those cover a missing or extra filter, a wrong date column, a cut period and averages or counts combined again. No broken query has a join on an unrelated column yet. All 40 run today, and 32 of them show **Reviewed formula**.
+Code compares the query with the question in five ways:
+
+1. A value, year or period that the question names must be in the query.
+2. A filter must come from the question, from the earlier answer of a follow-up, or from a declared default.
+3. The date column must be the default of the metric, unless the question names another one.
+4. A period must be complete.
+5. Averages and distinct counts must not be combined again in a second step.
+
+A July rule that only picks the busiest airport does not limit the total around it to July, whether the rule stands in an inner query or on another copy of the same table. "Per month" and "monthly" ask for a split as "by month" does. "Top 10" sets the length of a list and gives no reason for another limit of 10.
+
+On a mismatch the AI gets one more try with the reason. When the answer still does not fit, or the second try fails, the page shows **Check this answer** and names the mismatch. A comparison that fails shows a warning too. At most three AI calls go into one answer: the first, one after an error and one after a mismatch. A corrected query for flights, racing or delivery first runs in the browser. When it fails there, the page shows the first answer with its warning and asks nothing more. A saved answer keeps its warning. It is compared again with the question as typed now, because SHIP is a way to ship and "ship" is not. The AI receives the question, its own query and the reason, and never a table row.
+
+The `scope` block of each `schema.yml` declares the date columns, what a country can belong to, the everyday words for tables and columns, the words such as "from" and "to" that say which end of a flight is meant, and the default filters. Each metric names its default `date`. The site uses this block for the checks and leaves it out of the AI prompt. A release without one is checked with the block that the site was built with. [period.mjs](web/period.mjs) reads dates in questions and [words.mjs](web/words.mjs) lists the common words that name no data.
+
+The rules of a query keep their AND, OR and NOT. A rule in the ON part of a LEFT JOIN counts as a filter only when the result needs the joined row. Each result of an answer is compared on its own, so one that is right does not cover for another. A date rule that cannot be worked out day by day is reported and not guessed.
+
+The comparison reads words, not meaning, so no warning is not a proof. It does not catch a join on an unrelated column, or a word that has another meaning in the data than in the question. "What did customers rate our delivery?" can pass with the late rate, for example. [The accuracy tests](accuracy/README.md) measure how often a wrong answer has no warning, with 100 held-out questions and 40 queries broken on purpose. All 40 now get a warning that names the mistake, and none of the 40 right ones does.
 
 ### Validation and limitations
 

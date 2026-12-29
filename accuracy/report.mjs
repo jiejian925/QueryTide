@@ -6,7 +6,7 @@ export function summary(runs, calls, title) {
   const count = (f) => runs.filter(f).length, share = (n, of) => (of ? ((100 * n) / of).toFixed(1) + "%" : "none");
   const seconds = runs.map((r) => r.seconds).filter(Boolean).sort((a, b) => a - b);
   const tokens = (k) => calls.reduce((n, u) => n + (u[k] || 0), 0);
-  const reviewed = runs.filter((r) => r.reviewed);
+  const reviewed = runs.filter((r) => r.reviewed), answered = runs.filter((r) => r.outcome === "correct" && r.sql);
   return [
     "# " + title, "",
     "| Measure | Result |", "|---|---:|",
@@ -14,6 +14,7 @@ export function summary(runs, calls, title) {
     "| Correct | " + share(count((r) => r.outcome === "correct"), runs.length) + " |",
     "| Wrong answer | " + share(count((r) => r.outcome === "wrong"), runs.length) + " |",
     "| Wrong and shown without a warning | " + count((r) => r.outcome === "wrong" && r.silent) + " of " + runs.length + " |",
+    "| Right answers that ask to be checked | " + answered.filter((r) => r.warnings?.length).length + " of " + answered.length + " |",
     "| Declined an answerable question | " + share(count((r) => r.outcome === "declined"), runs.length) + " |",
     "| Error | " + share(count((r) => r.outcome === "error"), runs.length) + " |",
     "| Wrong with only reviewed formulas | " + reviewed.filter((r) => r.outcome === "wrong").length + " of " + reviewed.length + " |",
@@ -32,6 +33,7 @@ export function summary(runs, calls, title) {
       return "| " + [name, n("correct"), n("wrong"), count((r) => part(r) && r.outcome === "wrong" && r.silent), n("declined"), n("error")].join(" | ") + " |";
     }), "",
     "Local database time is included, so these times differ from the hosted site.", "",
-    ...runs.filter((r) => r.outcome !== "correct").map((r) => "- " + r.id + " " + r.outcome + (r.detail ? ": " + r.detail : "")),
+    ...runs.filter((r) => r.outcome !== "correct").map((r) => "- " + r.id + " " + r.outcome + (r.detail ? ": " + r.detail : "") + (r.warnings?.length ? " Warned: " + r.warnings.join(" ") : "")),
+    ...answered.filter((r) => r.warnings?.length).map((r) => "- " + r.id + " right, but warned: " + r.warnings.join(" ")),
   ].join("\n");
 }

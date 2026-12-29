@@ -6,6 +6,7 @@ import { raw } from "./unseen.mjs";
 import { kinds } from "./pairs.mjs";
 import { statement } from "../web/analysis.mjs";
 import { inspect } from "../web/guard.mjs";
+import { receipts } from "../web/receipt.mjs";
 
 const plain = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const wordsOf = (text) => new Set(plain(text).split(" "));
@@ -107,30 +108,65 @@ export async function separation(unseen, pairs, plan, database) {
   return [...new Set(faults)];
 }
 
-/** Run both queries of every pair through today's checks. "Trusted" is what the page marks as a reviewed formula. */
-export function comparePairs(pairs, models, database) {
+/** At most 5 percent of right answers may ask the reader to check them. */
+const alarms = 0.05;
+export function tooMany(flagged, of) {
+  return flagged.length > alarms * of ? [flagged.length + " of " + of + " right answers ask to be checked: " + flagged.join(", ")] : [];
+}
+
+/** Read a query as the site does, with the columns and measures that it returns. Throws when the site refuses the query. */
+export function readBySite(q, sql, models) {
+  const checked = inspect(models[q.dataset], sql);
+  // The accepted answers leave their totals unnamed, and the site takes only names that are one word.
+  const named = (list) => list.map((k) => k.replaceAll(" ", "_"));
+  statement(models[q.dataset], { sql, fields: named(checked.fields), measures: named(checked.measures) });
+  return checked;
+}
+/** What the site would warn about when the AI answers a question with this query. */
+export function warningsOf(q, sql, checked, models, names) {
+  return receipts(models[q.dataset], names[q.dataset] || [], q.question, null, [{ sql, parameters: [], ...checked }])[0].warnings;
+}
+
+/** Run both queries of every pair through the site's checks. "Trusted" is an answer shown without "Check this answer". */
+export function comparePairs(pairs, models, names, database) {
   const outcome = (p, sql) => {
+    let checked;
     try {
-      statement(models[p.dataset], { sql, fields: [], measures: [p.measure] });
-      return inspect(models[p.dataset], sql, [p.measure]).reviewed[p.measure] ? "trusted" : "ran";
+      checked = readBySite(p, sql, models);
     } catch (e) {
-      return "refused";
+      return { state: "refused", warnings: [e.message], found: [] };
+    }
+    try {
+      const found = warningsOf(p, sql, checked, models, names);
+      return { state: found.length ? "flagged" : "trusted", warnings: found.map((w) => w.text), found };
+    } catch (e) {
+      return { state: "unread", warnings: [e.message], found: [] };
     }
   };
   const rows = (p, sql) => database(p.dataset).prepare(sql).all().map(Object.values);
-  const runs = pairs.map((p) => ({ id: p.id, kind: p.kind, dataset: p.dataset, question: p.question, right: outcome(p, p.right), broken: outcome(p, p.broken) }));
+  const runs = pairs.map((p) => {
+    const right = outcome(p, p.right), broken = outcome(p, p.broken);
+    return { id: p.id, kind: p.kind, dataset: p.dataset, question: p.question, right: right.state, broken: broken.state, named: broken.found.some((w) => w.kind === p.seenAs && w.text.includes(p.named)), rightWarnings: right.warnings, brokenWarnings: broken.warnings };
+  });
   const faults = faultsOf(pairs, (p) => {
     const right = rows(p, p.right);
     if (!right.length) throw Error("the right query returns nothing");
     if (correct(rows(p, p.broken), right)) throw Error("the broken query returns the right result");
   });
+  for (const r of runs) {
+    if (r.broken === "trusted") faults.push(r.id + " is broken and shown without a warning");
+    else if (!r.named) faults.push(r.id + " is broken and " + r.broken + ", but nothing names its mistake: " + r.brokenWarnings.join(" "));
+    if (r.right === "unread") faults.push(r.id + " is right and its receipt failed: " + r.rightWarnings[0]);
+    if (r.right === "refused") faults.push(r.id + " is right and refused");
+  }
+  faults.push(...tooMany(runs.filter((r) => r.right === "flagged").map((r) => r.id), runs.length));
   const line = (name, list) => {
-    const n = (side, ...states) => list.filter((r) => states.includes(r[side])).length + " of " + list.length;
-    return "| " + [name, n("broken", "ran", "trusted"), n("broken", "trusted"), n("right", "refused")].join(" | ") + " |";
+    const n = (side, state) => list.filter((r) => r[side] === state).length + " of " + list.length;
+    return "| " + [name, list.filter((r) => r.named).length + " of " + list.length, n("broken", "trusted"), n("right", "flagged"), n("right", "refused")].join(" | ") + " |";
   };
   const report = [
     "# Broken and right queries", "",
-    "| Mistake | Broken ones that ran | Broken ones that look trusted | Right ones refused |", "|---|---:|---:|---:|",
+    "| Mistake | Broken ones whose warning names the mistake | Broken ones that look trusted | Right ones with a warning | Right ones refused |", "|---|---:|---:|---:|---:|",
     ...Object.entries(kinds).map(([kind, name]) => line(name, runs.filter((r) => r.kind === kind))),
     line("All", runs),
   ].join("\n");

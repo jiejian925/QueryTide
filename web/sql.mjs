@@ -23,7 +23,7 @@ function tokenize(sql) {
 }
 export function parse(sql) {
   const toks = tokenize(sql);
-  let i = 0, depth = 0;
+  let i = 0, depth = 0, args = 0;
   const peek = (v, n = 0) => toks[i + n] && toks[i + n].t !== "str" && toks[i + n].v === v;
   const take = (...vs) => {
     if (!vs.every((v, n) => peek(v, n))) return false;
@@ -126,7 +126,7 @@ export function parse(sql) {
     if (!tok) fail();
     if (tok.t === "num") return i++, { k: "lit", v: String(Number(tok.v)) };
     if (tok.t === "str") return i++, { k: "lit", v: tok.v };
-    if (take("?")) return { k: "param" };
+    if (take("?")) return { k: "param", arg: args++ };
     if (take("null")) return { k: "lit", v: "null" };
     if (take("(")) {
       const out = isQuery() ? { k: "sub", q: query() } : expr();
@@ -135,12 +135,12 @@ export function parse(sql) {
       return out;
     }
     if (peek("exists") || peek("not")) {
-      take("not");
+      const no = take("not");
       need("exists");
       need("(");
       const q = query();
       need(")");
-      return { k: "exists", q };
+      return { k: "exists", q, no };
     }
     if (take("case")) {
       const base = peek("when") ? null : expr(), whens = [];
@@ -200,6 +200,7 @@ export function parse(sql) {
     if (take("partition", "by")) w.partition = list(expr);
     if (take("order", "by")) w.order = list(ordering);
     // A frame changes which rows are included, not how often a row appears.
+    const from = i;
     let open = 0;
     while (open || !peek(")")) {
       if (i >= toks.length) fail();
@@ -207,6 +208,7 @@ export function parse(sql) {
       if (peek(")")) open--;
       i++;
     }
+    w.whole = /unbounded preceding and unbounded following/.test(toks.slice(from, i).map((t) => t.v).join(" "));
     need(")");
     return w;
   }
@@ -270,10 +272,10 @@ export function parse(sql) {
     if (take("group", "by")) s.group = list(expr);
     if (take("having")) s.having = expr();
     if (take("window")) s.windows = list(() => {
-      id();
+      const as = id();
       need("as");
       need("(");
-      return windowed();
+      return { ...windowed(), as };
     });
     return s;
   }
@@ -296,7 +298,8 @@ export function parse(sql) {
       q.cores.push(core());
       for (;;) {
         if (take("union")) q.ops.push(take("all") ? "all" : "set");
-        else if (take("intersect") || take("except")) q.ops.push("set");
+        else if (take("except")) q.ops.push("except");
+        else if (take("intersect")) q.ops.push("set");
         else break;
         q.cores.push(core());
       }

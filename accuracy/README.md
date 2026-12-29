@@ -8,7 +8,7 @@ Two sets of 100 questions. The **tuned** set in [questions.mjs](questions.mjs) g
 
 ```sh
 python build_browser.py && python commerce.py   # commerce.py needs duckdb-extension-tpch, see relational.yml
-node accuracy/run.mjs check                     # accepted answers against the query checks, no AI and no cost
+node accuracy/run.mjs check                     # accepted answers against the query checks and the receipt, no AI and no cost
 TOK_API_KEY=... node accuracy/run.mjs ai 3 100  # each question three times, spends provider credit
 ```
 
@@ -35,13 +35,24 @@ The check, which also runs before every held-out AI run, confirms that:
 - No question nearly repeats a tuned question or another held-out one.
 - What the site sends to the AI for each question holds no other held-out question, accepted SQL or long numeric answer.
 
-The report counts correct, wrong, declined and error, and the wrong answers shown without a warning. An answer has a warning when the Worker returns `warning` on one of its queries. The site has no such warning today, so every wrong answer counts as silent.
+The report counts correct, wrong, declined and error, and the wrong answers shown without a warning. An answer has a warning when the Worker returns `warning` on one of its queries, which the page shows as **Check this answer**. The run fails when a wrong answer has no warning, or when more than 5 percent of the right ones have one. No unflagged wrong answer in 100 questions is a result for this sample, not proof of a rate.
 
 **Keep it held out.** Do not change a prompt, schema or skill because of a result here. If a held-out question has to guide a change, move it to the tuned set and write a new one in its place.
 
 ## Broken and right queries
 
-[pairs.mjs](pairs.mjs) holds 40 questions, each with a right query and one broken on purpose, 8 for each of five mistakes. `node accuracy/run.mjs pairs` runs them through the site's query checks and uses no AI. A broken query looks trusted when the page would mark it **Reviewed formula**. The table was measured with the query checks of commit `77fe42d`.
+[pairs.mjs](pairs.mjs) holds 40 questions, each with a right query and one broken on purpose, 8 for each of five mistakes. `node accuracy/run.mjs pairs` runs them through the site's query checks and uses no AI. A broken query looks trusted when the page would show it without **Check this answer**. The run fails when one does, when no warning names the mistake that was made, when a right query is refused, or when more than 5 percent of the right ones get a warning.
+
+| Date | Mistake | Broken ones whose warning names the mistake | Broken ones that look trusted | Right ones with a warning | Right ones refused |
+|---|---|---:|---:|---:|---:|
+| 2026-12-29 | Something named is missing | 8 of 8 | 0 of 8 | 0 of 8 | 0 of 8 |
+| 2026-12-29 | A filter nobody asked for | 8 of 8 | 0 of 8 | 0 of 8 | 0 of 8 |
+| 2026-12-29 | Another date column | 8 of 8 | 0 of 8 | 0 of 8 | 0 of 8 |
+| 2026-12-29 | Part of the period left out | 8 of 8 | 0 of 8 | 0 of 8 | 0 of 8 |
+| 2026-12-29 | Averages or distinct counts combined again | 8 of 8 | 0 of 8 | 0 of 8 | 0 of 8 |
+| 2026-12-29 | **All** | **40 of 40** | **0 of 40** | **0 of 40** | **0 of 40** |
+
+The checks were written with these pairs in view, so new questions are the better test. Before the receipt, at commit `77fe42d`, a query looked trusted when the page marked it **Reviewed formula**:
 
 | Date | Mistake | Broken ones that ran | Broken ones that look trusted | Right ones refused |
 |---|---|---:|---:|---:|

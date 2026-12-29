@@ -32,6 +32,7 @@ const headers = {
 };
 const seatsQuestion = "What was the average number of seats per flight for flights with aircraft records?";
 const bothQuestion = "What is the average delay per flight and the average age of the aircraft?";
+const julyQuestion = "What was the average distance of flights in July?";
 const aircraftOnlyReply = "What are the average delay per flight and the average aircraft age?";
 globalThis.fetch = async (path, opts = {}) => {
   if(typeof path==="string"&&path.startsWith("/warehouse/"))
@@ -50,6 +51,8 @@ globalThis.fetch = async (path, opts = {}) => {
     const aircraft=average("select avg(year) as average_year from planes where tailnum in (select tailnum from flights)","average_year");
     // Each first reply leaves the repeated average unnamed, and one also leaves out the delay. The second follows the correction.
     const averages={
+      // The correction parses and names July, and SQLite refuses it because abs takes one value.
+      [julyQuestion]:average("select avg("+(correction?"abs(distance,1)) as average_distance from flights where month=7":"distance) as average_distance from flights"),"average_distance"),
       [seatsQuestion]:named?average(`select avg(p.seats) as ${named} ${planes}`,named):average(`select avg(p.seats) as average_seats ${planes}`,"average_seats"),
       [bothQuestion]:named?aircraft:average(`select avg(f.arr_delay) as average_delay,avg(p.year) as average_year ${planes}`,"average_delay","average_year"),
       [aircraftOnlyReply]:named?aircraft:average(`select avg(p.year) as average_year ${planes}`,"average_year"),
@@ -104,12 +107,14 @@ assert.equal(
   ).unavailable,
   true,
 );
+// Questions that the scripted queries answer, so that each takes one call. The words around them keep the questions apart.
+const simple = (i) => ["Show", "List", "Give me", "Tell me"][Math.floor(i / 3)] + " the number of " + ["orders by state", "airlines", "drivers"][i % 3];
 for (let i = 0; i < 11; i++) {
   const res = await fetch("/plan", {
     method: "POST",
     body: JSON.stringify({
       dataset: ["delivery", "flights", "racing"][i % 3],
-      question: "Show data " + i,
+      question: simple(i),
     }),
   });
   assert.equal(res.status, i < 10 ? 200 : 429);
@@ -117,26 +122,26 @@ for (let i = 0; i < 11; i++) {
 assert.equal(calls, 10);
 // A saved answer needs no AI call and no quota, even when the allowance is used up.
 const plan = async (body) => (await fetch("/plan", { method: "POST", body: JSON.stringify({ dataset: "delivery", ...body }) }));
-const again = await (await plan({ question: "  show   DATA 0? " })).json();
+const again = await (await plan({ question: "  show   the NUMBER of orders by state? " })).json();
 assert.ok(again.cached && again.decision.queries.length);
 assert.equal(calls, 10);
-assert.equal((await plan({ question: "Show data 0", previous: { question: "Other" } })).status, 429);
-assert.equal((await plan({ question: "Show data 0", fresh: true })).status, 429);
-assert.equal((await plan({ question: "Show data 77" })).status, 429);
+assert.equal((await plan({ question: simple(0), previous: { question: "Other" } })).status, 429);
+assert.equal((await plan({ question: simple(0), fresh: true })).status, 429);
+assert.equal((await plan({ question: "Count the orders by state" })).status, 429);
 for (const [k, item] of records)
   if (k.startsWith("answers/")) item.body = item.body.replace(/"at":\d+/, '"at":1');
-assert.equal((await plan({ question: "Show data 0" })).status, 429);
+assert.equal((await plan({ question: simple(0) })).status, 429);
 owner = true;
 // SQL for these datasets first runs in the browser. A saved answer that fails there is asked again once.
-await cloud.ask("delivery", "broken when saved", null, true);
+await cloud.ask("delivery", "What was the number of orders by state?", null, true);
 for (const item of records.values())
   if (item.body.includes('"at"')) item.body = item.body.replace("from orders group by state", "from missing_table group by state");
 const before = calls;
-assert.equal((await cloud.ask("delivery", "broken when saved", null, true)).results[0].rows.length, 4);
+assert.equal((await cloud.ask("delivery", "What was the number of orders by state?", null, true)).results[0].rows.length, 4);
 assert.equal(calls, before + 1);
 assert.equal((await (await fetch("/account")).json()).ending, "ding");
 assert.equal(
-  (await cloud.ask("delivery", "late orders", null, true)).results[0].rows.length,
+  (await cloud.ask("delivery", "Compare the number of orders by state", null, true)).results[0].rows.length,
   4,
 );
 // The reported refusal of accuracy question flights-14. 136.7 is the total seats of flights with an aircraft record over their number.
@@ -147,6 +152,15 @@ assert.equal(Number(seats.results[0].rows[0].average_seats_per_flight).toFixed(1
 for (const question of [bothQuestion, aircraftOnlyReply]) {
   const age = await cloud.ask("flights", question, null, true);
   assert.equal(Number(age.results[0].rows[0].average_year).toFixed(1), "2000.5", question);
+}
+// A corrected query that fails in the browser leaves the first answer, with its warning. It costs no further question, also when saved.
+const asked = calls;
+for (const again of [false, true]) {
+  const { results: [first], cached } = await cloud.ask("flights", julyQuestion, null, true);
+  assert.equal(Math.round(first.rows[0].average_distance), 1040);
+  assert.match(first.warning.join(" "), /July/);
+  assert.equal(!!cached, again);
+  assert.equal(calls, asked + 2);
 }
 console.log(
   "Quota, concurrent requests, six-hour reset, admin isolation and planner passed",

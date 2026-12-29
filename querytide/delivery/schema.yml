@@ -22,5 +22,24 @@ keys:
 metrics:
   late_rate:
     description: Fraction of delivered orders with actual later than promised.
+    date: purchase date
     sql: avg(shipments.actual > shipments.promised)
   days_late: julianday(actual) minus julianday(promised)
+scope:
+  default_date: purchase date
+  dates:
+    purchase date: {day: [orders.purchase_date], words: [purchased, purchase, bought, placed, ordered]}
+    delivery date: {day: [shipments.actual], from: '2018-01-06', through: '2019-01-09', words: [arrived, delivered, delivery dates, arrival, actual date, received]}
+    promised date: {day: [shipments.promised], from: '2018-01-09', through: '2019-01-08', words: [promised, promise dates, due]}
+  filters: ["shipments.status = 'delivered'"]
+  words:
+    any: [customer, buyer]
+    orders: [order, purchase, parcel, package, shipment]
+    lacks: [heavy, light, bulky]
+    shipments: [shipment, order, delivery, deliver, parcel, package]
+    shipments.status: [status, completed]
+    shipments.actual: [late, early, on time, delay, delayed, arrive, arrived, arrival, deliver, delivery, received, punctual, overdue, transit, lead time, slip]
+    shipments.promised: [late, early, on time, delay, delayed, promise, promised, due, punctual, overdue, deadline, slip]
+    orders.purchase_date: [purchase, bought, placed, ordered, transit, lead time]
+  values:
+    orders.state: [[SP, Sao Paulo], [RJ, Rio de Janeiro, Rio], [BA, Bahia], [MG, Minas Gerais]]

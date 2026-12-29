@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # QueryTide semantic engine reference
 
-**Status: reference only.** Nothing in QueryTide loads this file. The shipped engine is the code and model files linked below, and they win wherever this text disagrees. It was traced from `main` at commit `a57d6fa`. A merge to `main` does not by itself update the hosted site, so the site can run an older version.
+**Status: reference only.** Nothing in QueryTide loads this file. The shipped engine is the code and model files linked below, and they win wherever this text disagrees. It was traced from `main` at commit `a57d6fa`, and brought up to date for the answer receipt that followed. A merge to `main` does not by itself update the hosted site, so the site can run an older version.
 
 Sections 1 to 11 describe current behavior. [Section 12](#12-guidance-for-an-ai-that-plans-queries) is reusable guidance. [Section 13](#13-proposed-an-ai-driven-engine-elsewhere) is a proposal that QueryTide does not implement.
 
@@ -27,7 +27,7 @@ QueryTide has two kinds of planning. Keep them apart, because their guarantees d
 | Who writes the SQL | The AI | Developer-written code |
 | Joins | Chosen by the AI, then checked | Fixed in code |
 | Expressive power | High: CTEs, windows, several joins | Low: one metric by one dimension |
-| Main remaining risk | Safe SQL that answers a different question | The wrong metric, date or filter from a short list |
+| Main remaining risk | Safe SQL that answers a different question, in a way that the receipt check does not see | The wrong metric, date or filter from a short list |
 
 A third path, the hosted query builder, uses no AI. A person picks fields and [compiler.mjs](../../web/compiler.mjs) writes the SQL.
 
@@ -36,7 +36,7 @@ flowchart TD
     Q[Question] --> Y{Every year outside coverage?}
     Y -->|Yes| C[Clarify, no AI call]
     Y -->|No| S{Saved answer under 24 hours old?}
-    S -->|Yes| R[Return it]
+    S -->|Yes, and it fits this wording| R[Return it]
     S -->|No| L[Quota, then AI plans SQL]
     L -->|clarify| C2[Return the AI's question]
     L -->|query| A[statement: read-only and shape checks]
@@ -44,8 +44,11 @@ flowchart TD
     A -->|refused| T[One retry with the reason]
     G -->|refused| T
     T --> L
-    G -->|safe, Commerce| D[Route to daily totals if exact, run on D1]
-    G -->|safe, others| B[Browser runs SQLite replica]
+    G -->|safe| M[receipts: compare the SQL with the question]
+    M -->|mismatch, first time| T2[One more try with the reason]
+    T2 --> L
+    M -->|Commerce| D[Route to daily totals if exact, run on D1]
+    M -->|others| B[Browser runs SQLite replica]
     D --> F[finish: rows, chart, truncation]
     B --> F
 ```
@@ -60,6 +63,7 @@ flowchart TD
 | Statement check, result aliases | [web/analysis.mjs](../../web/analysis.mjs) |
 | SQL parser | [web/sql.mjs](../../web/sql.mjs) |
 | Join check, reviewed formulas | [web/guard.mjs](../../web/guard.mjs) |
+| Answer receipt, question check | [web/receipt.mjs](../../web/receipt.mjs), [web/period.mjs](../../web/period.mjs) for dates, [web/words.mjs](../../web/words.mjs) for common words |
 | Daily totals | [web/rollup.mjs](../../web/rollup.mjs), [0002_rollups.sql](../../cloud/migrations/0002_rollups.sql) |
 | Query builder SQL, result shaping | [web/compiler.mjs](../../web/compiler.mjs) |
 | Browser execution | [web/browser.ts](../../web/browser.ts), [web/records.ts](../../web/records.ts), [web/records-worker.ts](../../web/records-worker.ts) |
@@ -68,7 +72,7 @@ flowchart TD
 | Local planners and API | [planner.py](../../planner.py), [tok.py](../../tok.py), [app.py](../../app.py) |
 | Fixed relationship graph | [relations.py](../../relations.py), [detail_data.py](../../detail_data.py), [commerce.py](../../commerce.py) |
 | Model checks and release | [ci/contracts.py](../../ci/contracts.py), [ci/bundle.py](../../ci/bundle.py), [web/gitlab.mjs](../../web/gitlab.mjs) |
-| Evidence | [cloud/test-guard.mjs](../../cloud/test-guard.mjs), [cloud/live-contracts.mjs](../../cloud/live-contracts.mjs), [accuracy/](../../accuracy/README.md) |
+| Evidence | [cloud/test-guard.mjs](../../cloud/test-guard.mjs), [cloud/test-scope.mjs](../../cloud/test-scope.mjs), [cloud/test-receipt.mjs](../../cloud/test-receipt.mjs), [cloud/live-contracts.mjs](../../cloud/live-contracts.mjs), [accuracy/](../../accuracy/README.md) |
 
 ## 3. Definitions
 
@@ -84,9 +88,10 @@ flowchart TD
 | `tables` | The only tables and columns that exist for planning | AI, statement check, join check |
 | `relationships` | Join paths, as `a.x = b.y`, with `AND` for composite keys | AI, and a release check that the columns exist |
 | `keys` | Every set of columns that is unique in a table | Join check, AI |
-| `metrics` | A description, and optionally an exact `sql` formula and `same_as` spellings | AI, reviewed formula label |
+| `metrics` | A description, a default `date`, and optionally an exact `sql` formula and `same_as` spellings | AI, receipt |
+| `scope` | Date columns, country roles, everyday words for tables and columns, stored values and default filters | Receipt only. It is cut from the AI prompt |
 
-`skills.md` holds business defaults in prose, such as which date to use. It guides the AI. **No code enforces it.** `checks.json` holds a test question, reference SQL and expected rows. It is used in CI and never sent to the AI.
+`skills.md` holds business defaults in prose, such as which date to use. It guides the AI. **No code enforces it.** The defaults that code checks are declared again in `scope`. `checks.json` holds a test question, reference SQL and expected rows. It is used in CI and never sent to the AI.
 
 Two facts are easy to miss:
 
@@ -126,7 +131,7 @@ Two facts are easy to miss:
 
 ## 4. Metric formulas
 
-These formulas have a `sql` line in `schema.yml` and can earn the reviewed formula label.
+These formulas have a `sql` line in `schema.yml` and can be named on the receipt as the reviewed formula.
 
 | Dataset | Metric | Formula |
 |---|---|---|
@@ -161,14 +166,14 @@ In [intelligence.mjs](../../cloud/intelligence.mjs), in this order:
 
 1. Reject an unknown dataset, an empty question or one over 800 characters.
 2. Find four-digit years from 1900 to 2099, ignoring numbers after words such as "order", "id" or "top". If **every** year is before coverage, or every year is after it, return a clarification. This costs no AI call and no quota. A mix such as 1997 and 2025 goes on to the AI.
-3. Look for a saved answer. The key covers the system prompt, dataset, model revision, model files, question and previous plan. Case, extra spaces and final punctuation are ignored. `fresh: true` skips the lookup.
-4. Take one use from the visitor's quota. The retry in section 7 does not take a second one.
+3. Look for a saved answer. The key covers the system prompt, dataset, model revision, model files, question and previous plan. Case, extra spaces and final punctuation are ignored. `fresh: true` skips the lookup. Because capitals can matter, as in the ship mode SHIP, a saved answer is compared with the question as typed now. It is asked anew when that finds more to check.
+4. Take one use from the visitor's quota. The retries in section 7 do not take another one.
 
 The year check can misfire. "Which aircraft were built in 2004?" is stopped on flights, although the year describes the aircraft.
 
 ### What the AI receives
 
-- System message: fixed instructions, plus the dataset's `schema.yml` and `skills.md`.
+- System message: fixed instructions, plus the dataset's `schema.yml` without its `scope`, and `skills.md`.
 - User message, as JSON: `question`, `previous` if it is under 6,000 characters, and `correction` on a retry. A larger `previous` is dropped without a notice.
 
 It does not receive rows, test questions or reference SQL. The call uses temperature 0, JSON output and at most 4,096 output tokens.
@@ -249,39 +254,50 @@ This check does not require values to be parameters. A literal such as `l_shipmo
 
 The name rule matters. The SQL for an average per flight and per aircraft is identical, so only the declared measure name can separate them. The question's wording is never enough.
 
-### Reviewed formula label
+### Reviewed formulas
 
 `inspect()` also compares each measure with the formulas in the model. Aliases, the order of added or multiplied terms, `same_as` spellings and a final rounding to two or more decimals do not matter. A `CASE` or `FILTER` inside the total, or totals over limited or de-duplicated rows, do.
 
-The label covers the **calculation only**. A query with the wrong filter still shows **Reviewed formula**. All other measures show **AI-written formula**.
+This covers the **calculation only**, so it is one line of the receipt and not a badge on the answer.
+
+### Answer receipt
+
+[receipt.mjs](../../web/receipt.mjs) reads the measure, date column, period, filters, grouping and tables from the SQL. It lists them in two groups, **Checked by code** and **Chosen by the AI**, and compares them with the question:
+
+1. A value, year or period that the question names must be in the query.
+2. A filter must come from the question, the earlier answer of a follow-up, or a declared default.
+3. The date column must be the metric's default, unless the question names another one.
+4. A period must be complete.
+5. Averages and distinct counts must not be combined again in a second step.
+
+AND, OR and NOT keep their meaning. A rule in the ON part of a `LEFT JOIN` counts only when the result needs the joined row. A rule in an inner query that only picks what to count, such as the busiest airport of July, does not limit the outer total. Neither does a rule on another copy of the counted table. Both totals of a rate must cover the same days of the period, unless one is a part of the other or the question compares two periods. Every country role that the question names must be in the result. The average of a yes or no divides by every row it reads, so a period inside it limits only one side. The keys of `GROUP BY` say how a result is divided, not the columns that stand beside them. When every total comes from a window, the keys of its `PARTITION BY` do. An `ORDER BY` in a window makes a running total, unless the partition fixes its values or the frame covers the whole partition. A running total only answers a question that asks for one, or stands beside the full total. A rule outside a window limits it only when the partition fixes what the rule tests. Each split behind one "by" is checked, as in "by carrier and month". A calendar step that code cannot read is reported and never taken for the one that was asked for. Each result of an answer is compared on its own, and another result makes up for a missing split only when the question sets the two apart. A mismatch never blocks an answer. It gets one more try, and then the page shows **Check this answer** and names the mismatch.
 
 ### Who decides what
 
 | Decision | AI chooses | Code enforces |
 |---|---|---|
 | Whether to answer or ask | Yes | Only when every named year is outside coverage |
-| Metric and formula | Yes | Join safety, and a label when the formula matches |
+| Metric and formula | Yes | Join safety. The receipt says when the formula matches |
 | Tables and columns | Yes | They must exist in the model |
 | Join path | Yes | It may not repeat a totaled row. It may still join unrelated columns |
-| Date column, period, filters | Yes | **Nothing** |
-| Business defaults in `skills.md` | Follows them | **Nothing** |
+| Date column, period, filters | Yes | Compared with the question. A mismatch is named, not refused |
+| Business defaults in `skills.md` | Follows them | Only those declared in `scope` |
 | `assumptions` text | Writes it | Length only. It is not compared with the SQL |
 | Read-only access and row limit | No | Yes |
 | Values, headline, chart | Suggests a title and a chart | Yes, from returned rows |
 
 ### What the checks miss
 
-- A missing filter, an extra filter, a cut period or the wrong date column.
-- A join on an unrelated column that happens to be a key. `lineitem join customer on c_custkey=l_orderkey` runs, and `revenue` still shows the reviewed label.
-- Averages or distinct counts combined again in a second step.
+- A word that means something else in the data than in the question. The receipt compares words, not meaning, so no warning is not a proof.
+- A join on an unrelated column that happens to be a key. `lineitem join customer on c_custkey=l_orderkey` runs, and the receipt still names the reviewed formula for `revenue`.
 - An aggregate inside a larger `WHERE` condition, such as `where sum(x) > 1`. The guard's HAVING message appears only when the whole condition is a bare aggregate. SQLite refuses the rest when it runs.
 - Cost. A safe query can still scan a large table.
 
-[The accuracy suite](../../accuracy/README.md) measures this. In its recorded runs, of 40 queries broken on purpose, all 40 passed the checks and 32 looked reviewed. On 100 held-out questions asked once, 93 were correct, 6 were wrong with no warning shown, and 1 was declined.
+[The accuracy suite](../../accuracy/README.md) measures this. Of 40 queries broken on purpose, all 40 now get a warning that names the mistake. Before the receipt, 32 of them looked reviewed. In a run from that time on 100 held-out questions asked once, 93 were correct, 6 were wrong with no warning shown, and 1 was declined.
 
 ## 7. Retry and refusal
 
-The hosted planner makes at most **two** AI calls per question.
+The hosted planner makes at most **three** AI calls per question: the first, one after an error and one after a mismatch.
 
 | Event | What happens |
 |---|---|
@@ -290,8 +306,10 @@ The hosted planner makes at most **two** AI calls per question.
 | Commerce SQL fails in the database | Retry once with the database message |
 | The error mentions a timeout, overload or reset | Stop, HTTP 422 |
 | The provider returns an HTTP error | Stop, HTTP 502 |
-| The second try fails too | HTTP 422, and no result is shown |
-| The AI asks a question on either try | Return it. Nothing is saved |
+| The try after an error fails too | HTTP 422, and no result is shown |
+| The receipt finds a mismatch | Retry once with the reason |
+| The try after a mismatch fails, or fits less well | Show the first answer with its warning |
+| The AI asks a question on any try | Return it. Nothing is saved |
 
 A real correction sent to the AI:
 
@@ -309,7 +327,7 @@ After two unsafe tries the person sees: "The generated SQL could have counted so
 
 Three limits to know:
 
-- Delivery, flights and racing SQL runs in the browser **after** the planner has replied. A runtime error there is shown to the person and does not go back to the AI. The exception is a saved answer, which is asked again once.
+- Delivery, flights and racing SQL runs in the browser **after** the planner has replied. A runtime error there is shown to the person and does not go back to the AI. There are two exceptions. When the query was a correction after a mismatch, the first answer is shown with its warning. A saved answer is asked again once.
 - A slow AI provider also matches "timeout", so the message blames the cloud database.
 - The local app never retries.
 
@@ -336,9 +354,9 @@ Any other query runs unchanged on the detailed tables. The totals are used only 
 
 The time fields it recognizes are `day`, `month`, `season`, `year` and `purchase_month`.
 
-**What the person sees.** A headline built by code from the rows, the AI's scope text, a label for each measure, the chart, the table and the executed SQL. An empty result reads "No matching records." It is not an error and not a zero.
+**What the person sees.** A headline built by code from the rows, the AI's scope text, any mismatch, the chart, the receipt, the table and the executed SQL. An empty result reads "No matching records." It is not an error and not a zero.
 
-**Saving.** Only a checked `query` answer is saved, for 24 hours. For Commerce that includes the rows. For the others it is the plan, which runs again in the browser.
+**Saving.** Only a checked `query` answer is saved, for 24 hours, with its receipt and warnings. For Commerce that includes the rows. For the others it is the plan, which runs again in the browser.
 
 ## 9. Catalog planning
 
@@ -375,7 +393,7 @@ Code refuses extra fields, unknown IDs and filter values, dates that are not `YY
 
 **Changes over time.** The delivery engine fills `change_pp` only for two full, adjacent months with data in both. The Tok adapter and the hosted catalog path skip pairs that are not consecutive.
 
-**Warnings.** The delivery engine warns about groups under 30 orders, partial months and omitted months. The hosted catalog path warns about groups under 30. The local flights and racing engine returns no warnings. SQL planning has none of these.
+**Warnings.** The delivery engine warns about groups under 30 orders, partial months and omitted months. The hosted catalog path warns about groups under 30. The local flights and racing engine returns no warnings. SQL planning has none of these and warns through the receipt instead.
 
 **The query builder.** `compile()` accepts only known columns, reviewed measures, listed operators, up to 12 filters and up to 1,000 rows. It adds the joins it needs from a fixed graph. It serves delivery, flights and racing.
 
@@ -384,7 +402,7 @@ Code refuses extra fields, unknown IDs and filter values, dates that are not `YY
 | Limit | Value | Where |
 |---|---|---|
 | Question length | 800 characters | Hosted and local |
-| AI calls per question | 2 | Hosted |
+| AI calls per question | 3 | Hosted |
 | AI timeout | 65 s hosted, 12 s OpenAI, 90 s Tok local | Planners |
 | Visitor quota | 10 per 6 hours per IP address | Hosted. The administrator has none |
 | Queries per answer | 1 to 4 | Hosted |
@@ -423,7 +441,7 @@ This is reusable advice drawn from the prompt, the skills and the checks. It is 
 5. **Fix the grain.** Say what one joined row is. Join on full keys. Total a repeating table in a CTE first.
 6. **Write one readable query.** Use half-open dates (`>= start and < end`), bound values, simple aliases and an explicit order.
 7. **Name measures honestly.** `deliveries` for lines, `orders` for distinct orders, `average_seats_per_flight` for a per-row average.
-8. **Reread the question against the SQL.** Check for each filter, the whole period, the right date column and nothing extra. Code will not catch these.
+8. **Reread the question against the SQL.** Check for each filter, the whole period, the right date column and nothing extra. Code catches only some of these.
 9. **On a refusal, fix the cause.** Do not rename a measure only to pass. Change the name only when the new name is what the person asked for.
 10. **Never state numbers.** Results come from execution.
 
@@ -454,7 +472,7 @@ select sum(l_extendedprice*(1-l_discount)-l_quantity*ps_supplycost) as gross_pro
 from lineitem join partsupp on ps_partkey=l_partkey
 ```
 
-Runs, with the reviewed label. Supply cost is set for each part **and** supplier:
+Runs, with the reviewed formula. Supply cost is set for each part **and** supplier:
 
 ```sql
 select sum(l_extendedprice*(1-l_discount)-l_quantity*ps_supplycost) as gross_profit
@@ -520,7 +538,7 @@ return code_built_answer(rows, plan, model_version)
 
 Weigh these before relying on it:
 
-- **Scope is the largest gap.** Structural checks pass a query with the wrong filter or date. An adopter would need its own comparison of the question with the SQL, and should show what it could not confirm.
+- **Scope is the largest gap.** Structural checks pass a query with the wrong filter or date. QueryTide's receipt compares words and needs a `scope` for each dataset. An adopter would need its own comparison of the question with the SQL, and should show what it could not confirm.
 - **A prompt is not a control.** Assume that any rule written only for the AI will be broken at times.
 - **A second AI as reviewer** can miss the same thing. Use it only in addition to code.
 - **Test on held-out questions**, including ones the data cannot answer. Count silent wrong answers apart from refusals, and break some queries on purpose.

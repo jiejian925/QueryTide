@@ -29,5 +29,5 @@ const code=[
   concatenate("cloud/intelligence.mjs"),concatenate("cloud/registry.mjs"),
   concatenate("cloud/worker.mjs").replace('JSON.parse("QUERYTIDE_ASSETS")',()=>JSON.stringify(assets))
 ].join("\n");
-const result=buildSync({stdin:{contents:'import {pipeline,studioAPI} from "./web/gitlab.mjs";import {inspect} from "./web/guard.mjs";import {route} from "./web/rollup.mjs";\n'+code,resolveDir:process.cwd()},bundle:true,platform:'browser',format:'esm',write:false});
+const result=buildSync({stdin:{contents:'import {dated,guidance,pipeline,studioAPI} from "./web/gitlab.mjs";import {inspect} from "./web/guard.mjs";import {receipts} from "./web/receipt.mjs";import {route} from "./web/rollup.mjs";\n'+code,resolveDir:process.cwd()},bundle:true,platform:'browser',format:'esm',write:false});
 fs.writeFileSync(path+"/index.js",result.outputFiles[0].contents);

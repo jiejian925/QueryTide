@@ -26,6 +26,8 @@ export function statement(model,q) {
 export function resultShape(query,rows) {
   if(!rows.length)return;
   const names=Object.keys(rows[0]);
+  // SQLite returns a name as the SELECT writes it, whatever its capitals.
+  for(const k of ["fields","measures"])query[k]=query[k].map(x=>names.find(n=>n.toLowerCase()===x.toLowerCase())??x);
   if(![...query.fields,...query.measures].every(k=>names.includes(k))){
     query.measures=names.filter(k=>typeof rows[0][k]==="number"&&!/^(year|season|month|id)$/i.test(k));
     query.fields=names.filter(k=>!query.measures.includes(k));

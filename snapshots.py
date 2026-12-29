@@ -4,6 +4,22 @@ from pathlib import Path
 import duckdb
 from engine.build import generate
 
+# Columns that spell the same thing. A question may say Delta where the query filters DL.
+SPELLINGS={
+    'flights':{'airlines':'carrier,name','airports':'faa,name'},
+    'racing':{'drivers':'id,name,fullName,abbreviation','constructors':'id,name,fullName','circuits':'id,name,fullName,placeName',
+              'countries':'id,name,alpha2Code,alpha3Code,demonym','grands_prix':'id,name,fullName,shortName','continents':'id,name,demonym',
+              'engine_manufacturers':'id,name','tyre_manufacturers':'id,name'},
+}
+def names(root):
+    """The spellings of each named thing. The hosted app compares them with a question and never sends them to the AI."""
+    out={}
+    for name,tables in SPELLINGS.items():
+        db=sqlite3.connect(root/(name+'.sqlite'))
+        out[name]=[list(dict.fromkeys(v for v in row if v)) for t,cols in tables.items() for row in db.execute(f'select {cols} from {t} order by 1')]
+        db.close()
+    return out
+
 def export(root):
     root.mkdir(exist_ok=True,parents=True)
     meta={}
@@ -44,4 +60,5 @@ def export(root):
         meta[name]=dict(sha=hashlib.sha256(data).hexdigest(),tables=tables,size=len(data))
         print(name,len(tables),len(data),flush=True)
     (root/'sources.json').write_text(json.dumps(meta))
+    (root/'names.json').write_text(json.dumps(names(root)))
 if __name__=='__main__':export(Path(sys.argv[1]))

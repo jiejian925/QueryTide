@@ -1,3 +1,4 @@
+import {guidance} from "../web/gitlab.mjs";
 import {generateKeyPair,exportJWK,SignJWT} from "../web/node_modules/jose/dist/webapi/index.js";
 const {privateKey,publicKey}=await generateKeyPair("RS256");
 const jwk=await exportJWK(publicKey);
@@ -27,8 +28,25 @@ for(const [db,files] of Object.entries(bundle.files)){
  const schema=files["schema.yml"],swap=(a,b)=>{assert(schema.includes(a));return call("validate",{db,files:{...files,"schema.yml":schema.replace(a,b)}})};
  assert.equal((await swap("keys:\n","keys:\n  missing_table: [[id]]\n")).status,400);
  assert.equal((await swap("    sql: ","    sql: missing_column + ")).status,400);
+ // A scope that names an unknown column or date would leave a check of every answer blind.
+ assert.equal((await swap("  words:\n","  words:\n    missing_table.name: [nothing]\n")).status,400);
+ assert.equal((await call("validate",{db,files:{...files,"schema.yml":schema.replace(/default_date: .*/,"default_date: lunar date")}})).status,400);
+ // Shapes that the checks cannot read would end every answer in "could not compare".
+ const day=schema.match(/(?:day|year): \[[^\]]*\]/)[0], trial=(from,through)=>[/^  dates:\n/m,`  dates:\n    trial date: {${day}, from: '${from}', through: '${through}'}\n`];
+ for(const [want,part,other] of [[400,/^  words:\n(?:    .*\n)+/m,"  words: 5\n"],[400,/^  words:\n/m,"  words:\n    any: 5\n"],[400,/^  dates:\n(?:    .*\n)+/m,"  dates: {}\n"],
+  [200,...trial("2018-01-01","2018-12-31")],[400,...trial("2018-12-31","2018-01-01")],[400,...trial("2018-02-30","2018-12-31")]]){
+  assert(part.test(schema),db);
+  assert.equal((await call("validate",{db,files:{...files,"schema.yml":schema.replace(part,other)}})).status,want,db+" "+other);
+ }
+ assert.equal((await call("validate",{db,files:{...files,"schema.yml":schema.replace(/\nscope:\n(?:  .*\n)+/,"\n")}})).status,200,"Files without a scope stay valid");
  assert.equal((await call("validate",{db,files:{...files,"schema.yml":schema.replace(/keys:\n(?:  .*\n)+/,"")}})).status,200,"Older files stay valid");
 }
+// The word lists of the checks stay out of what the AI reads, however the file is written.
+const tables="tables:\n  orders: [id]\n", metrics="metrics:\n  orders: {sql: count(*)}\n";
+assert.equal(guidance(tables+"scope:\n  words:\n\n# a note\n    orders: [private]\n\n"+metrics),tables+metrics);
+assert.equal(guidance(tables+"scope: {words: {orders: [private]}}\n"+metrics),tables+metrics);
+assert.equal(guidance(tables+metrics+"scope:\n  words:\n    orders: [private]\n"),tables+metrics);
+assert(!guidance("{tables: {orders: [id]}, scope: {words: {orders: [private]}}}").includes("private"));
 let head=bundle.revision,green=false;
 globalThis.fetch=async(url,opts)=>{
  assert.equal(opts.headers["PRIVATE-TOKEN"],token);

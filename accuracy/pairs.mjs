@@ -2,6 +2,7 @@
  * 40 questions, each with a right query and one broken on purpose, 8 for each kind of mistake.
  * No AI is asked. The two queries of a pair differ only in the mistake, and their results must differ too.
  * [dataset, question, measure, right, broken]
+ * `named` holds what the warning of each broken query has to say. A warning about something else is no evidence.
  */
 const lines = "lineitem join orders on o_orderkey=l_orderkey";
 const customer = "join customer on c_custkey=o_custkey";
@@ -158,6 +159,16 @@ export const kinds = {
   partial: "Part of the period left out",
   regroup: "Averages or distinct counts combined again",
 };
+const averages = "averages averages of smaller groups", counts = (what) => "adds up different " + what + " counts";
+const named = {
+  missing: ["“Asia”", "“SHIP”", "“SP”", "June 2018. The query covers all dates", "“JFK”", "“DL”", "2019. The query covers all dates", "“Ferrari”"],
+  unasked: ["BUILDING", "“AIR”", "state is not BA", "“SP”", "distance is above 500", "origin is not LGA", "mention 1.", "is missing"],
+  date: ["uses the receipt date", "uses the order date", "uses the promised date", "uses the delivery date", "uses the UTC hour", "uses the UTC hour", "uses the qualifying date", "uses the qualifying date"],
+  partial: ["leaves out 31 Dec 1996", "leaves out December 1995", "leaves out 31 Mar 2018", "leaves out June 2018", "leaves out June 2013", "leaves out 31 Dec 2013", "leaves out 2016", "round is below 22"],
+  regroup: [averages, counts("customer"), averages, counts("purchase"), averages, counts("aircraft"), averages, counts("driver")],
+};
+// A race number is no date, so the season cut short in partial-8 shows up as a filter that nobody asked for.
+const seenAs = { "partial-8": "unasked" };
 export const pairs = Object.entries({ missing, unasked, date, partial, regroup }).flatMap(([kind, list]) =>
-  list.map(([dataset, question, measure, right, broken], i) => ({ id: kind + "-" + (i + 1), kind, dataset, question, measure, right, broken })),
+  list.map(([dataset, question, measure, right, broken], i) => ({ id: kind + "-" + (i + 1), kind, seenAs: seenAs[kind + "-" + (i + 1)] || kind, named: named[kind][i], dataset, question, measure, right, broken })),
 );

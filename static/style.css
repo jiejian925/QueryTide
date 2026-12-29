@@ -947,8 +947,9 @@ form.builder {
   color: #006f63;
 }
 .responseCard .kicker {
-  font-size: 13px;
-  letter-spacing: 1.4px;
+  font-size: 0.875rem;
+  letter-spacing: normal;
+  text-transform: none;
 }
 .responseCard .asked,
 .axisName,
@@ -976,6 +977,65 @@ form.builder {
 }
 .responseCard.working {
   background: #edf9f6;
+}
+.responseCard.check {
+  background: #fff8e8;
+  border-color: #e3b85c;
+}
+.responseCard.check .kicker,
+.responseCard.check .kicker svg {
+  color: #8a5200;
+}
+.responseCard.check ul {
+  margin: 12px 0 4px;
+  padding-left: 20px;
+  color: #5c3a05;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.responseCard.check li small {
+  display: block;
+  color: #7a5c2b;
+}
+.receipt {
+  margin: 20px 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.receipt h3 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+  text-transform: none;
+}
+.receipt .sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 20px 36px;
+}
+.receipt h4 {
+  margin: 0 0 6px;
+  font-size: 0.875rem;
+  color: #496669;
+}
+.receipt dl {
+  margin: 0;
+}
+.receipt dl > div {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 10px;
+  padding: 5px 0;
+}
+.receipt dt {
+  color: #496669;
+}
+.receipt dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.receipt dd small {
+  display: block;
+  color: #536f6e;
 }
 .sheetTabs,
 .chips,

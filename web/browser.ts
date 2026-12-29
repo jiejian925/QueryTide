@@ -333,8 +333,8 @@ async function ask(
 ) {
   const c = snapshot?.catalog.dataset === db ? snapshot : await catalog(db);
   let d: any = custom?.queries ? custom : { plan: custom },
-    usage,
-    cached;
+    usage = custom?.usage,
+    cached = custom?.cached;
   if (live && !custom) {
     check(account.live, "AI unavailable. Use Build query.");
 
@@ -350,7 +350,8 @@ async function ask(
     d = body.decision;
     if(d?.action==="query" && d.queries){
       d.revision=body.revision;
-      for(const p of d.queries)p.generated={sql:"SELECT * FROM (\n"+p.sql.trim().replace(/;$/,"")+"\n) AS answer LIMIT 501",args:p.parameters||[],fields:p.fields,measures:p.measures,n:500,lineage:[]};
+      d.fallback=body.fallback;
+      for(const p of [...d.queries,...(body.fallback?.queries||[])])p.generated={sql:"SELECT * FROM (\n"+p.sql.trim().replace(/;$/,"")+"\n) AS answer LIMIT 501",args:p.parameters||[],fields:p.fields,measures:p.measures,n:500,lineage:[]};
     }
     usage = body.usage;
     cached = body.cached;
@@ -372,9 +373,12 @@ async function ask(
     try {
       results = await runBatch(db, d.queries, c.catalog.metrics);
     } catch (e) {
+      // The corrected queries did not run. The first ones still stand, with their warning.
+      if (d.fallback)
+        return ask(db, q, previous, live, { ...d.fallback, action: "query", revision: d.revision, usage, cached });
       // This SQL runs only in the browser, so a saved answer may never have worked.
       if (!cached) throw e;
-      return ask(db, q, previous, live, custom, true);
+      return ask(db, q, previous, live, undefined, true);
     }
     return {
       id: crypto.randomUUID(),

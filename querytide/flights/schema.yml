@@ -83,6 +83,58 @@ keys:
 metrics:
   delay_rate:
     description: Fraction of non-null arr_delay values at least 15 minutes.
+    date: flight date
     sql: avg(flights.arr_delay >= 15)
   distance: Miles
   wet: precip greater than zero. Missing is unknown.
+scope:
+  default_date: flight date
+  dates:
+    flight date: {year: [flights.year, weather.year], month: [flights.month, weather.month], monthday: [flights.day, weather.day], words: [scheduled, departed, departure dates, left, flew, flown]}
+    UTC hour: {day: [flights.time_hour, weather.time_hour], words: [UTC]}
+    build year: {year: [planes.year], from: '1956-01-01', words: [built, build, manufactured, construction, age, older, newer]}
+  sides: {flights.origin: [from, out of, leaving, departing], flights.dest: [to, into, reaching, arriving at, arriving in, landing at, landing in, bound for]}
+  numbers: {delay: [15], delayed: [15], late: [15], punctual: [15], on time: [15]}
+  words:
+    airlines.name: [airline]
+    airports.name: [airport]
+    any: [New York City, NYC, New York, plane, fly, flew, fleet, air]
+    airlines: [airline, carrier, operator, company]
+    '*.carrier': [airline, carrier, operator, company]
+    airports: [airport, destination, city]
+    airports.alt: [altitude, elevation]
+    airports.lat: [latitude, north, northern]
+    airports.lon: [longitude]
+    airports.tzone: [time zone]
+    flights: [flight, fly, flown, flew, departure, depart, trip, left, leave, schedule, serve, operate, arrival, route]
+    '*.origin': [origin, airport, from, departure]
+    flights.dest: [destination, dest, airport, route, city, served]
+    flights.dep_time: [departure, depart, cancelled, canceled, cancellation]
+    flights.sched_dep_time: [scheduled departure]
+    flights.arr_time: [arrival, arrive]
+    flights.sched_arr_time: [scheduled arrival]
+    flights.dep_delay: [departure delay, depart, late, early, on time, punctual, left]
+    flights.arr_delay: [arrival delay, arrive, late, early, on time, punctual, land, landed]
+    flights.air_time: [air time, airborne, flying, flight time, duration, speed]
+    flights.distance: [distance, mile, far, fly, flown, speed, haul]
+    flights.flight: [flight number]
+    flights.hour: [hour, morning, afternoon, evening, night, time of day]
+    '*.tailnum': [aircraft, airplane, plane, jet, tail]
+    planes: [aircraft, airplane, plane, jet]
+    planes.manufacturer: [manufacturer, maker, built, made]
+    planes.seats: [seat, capacity]
+    planes.engine: [engine]
+    weather: [weather]
+    weather.temp: [temperature, warm, hot, cold, freezing, degree, Fahrenheit]
+    weather.dewp: [dew point]
+    weather.humid: [humidity]
+    weather.wind_dir: [wind direction]
+    weather.wind_speed: [wind speed, windy]
+    weather.wind_gust: [wind gust]
+    weather.precip: [precipitation, rain, rained, rainy, rainfall, wet, dry, inch]
+    weather.pressure: [air pressure]
+    weather.visib: [visibility, mile, fog, foggy]
+  values:
+    '*.origin': [[JFK, Kennedy, John F Kennedy], [LGA, LaGuardia, La Guardia], [EWR, Newark]]
+    planes.type: [Fixed wing multi engine, Fixed wing single engine, [Rotorcraft, helicopter]]
+    planes.engine: [Turbo-fan, Turbo-jet, Reciprocating, 4 Cycle, Turbo-shaft, Turbo-prop]

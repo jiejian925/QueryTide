@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BadgeCheck, Sparkles, CodeXml, ChartColumn, Table2, Download } from "lucide-react";
+import { TriangleAlert, Sparkles, CodeXml, ChartColumn, Table2, Download } from "lucide-react";
 import { Plot, labels, fmt } from "./charts";
 const name = (k: string) =>
   Object.hasOwn(labels, k) ? labels[k] : k.replaceAll("_", " ");
@@ -146,6 +146,46 @@ function summary(a: any) {
     a.definition.description,
   ];
 }
+/** What differs from the question, with the results it belongs to. */
+function mismatches(a: any): [string, string[]][] {
+  const found = new Map<string, string[]>();
+  for (const r of a?.results || [])
+    for (const text of r.warning || [])
+      found.set(text, [...(found.get(text) || []), r.title]);
+  return [...found];
+}
+const sides = [
+  ["code", "Checked by code"],
+  ["ai", "Chosen by the AI"],
+];
+function Receipt({ rows }: any) {
+  return (
+    <div className="receipt">
+      <h3>How this answer was scoped</h3>
+      <div className="sides">
+        {sides.map(([by, title]) => {
+          const part = rows.filter((x: any) => x.by === by);
+          return part.length > 0 && (
+            <div key={by}>
+              <h4>{title}</h4>
+              <dl>
+                {part.map((x: any, i: number) => (
+                  <div key={i}>
+                    <dt>{x.label}</dt>
+                    <dd>
+                      {x.text}
+                      {x.note && <small>{x.note}</small>}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 export function Answer({ a, busy, msg, question, inspect, retry, again }: any) {
   const [headline, body] = busy
     ? [
@@ -155,16 +195,17 @@ export function Answer({ a, busy, msg, question, inspect, retry, again }: any) {
     : msg
       ? ["Let’s refine this question", msg]
       : summary(a);
+  const warnings = busy || msg ? [] : mismatches(a);
   return (
     <section
-      className={"responseCard" + (busy ? " working" : "")}
+      className={"responseCard" + (busy ? " working" : warnings.length ? " check" : "")}
       role="status"
       aria-live="polite"
     >
       <div className="spread">
         <div className="kicker">
-          <Sparkles />
-          {busy ? "Analyzing" : msg ? "Query help" : "Answer"}
+          {warnings.length ? <TriangleAlert /> : <Sparkles />}
+          {busy ? "Analyzing" : msg ? "Query help" : warnings.length ? "Check this answer" : "Answer"}
         </div>
         {!msg && !busy && (
           <button onClick={inspect}>
@@ -177,7 +218,17 @@ export function Answer({ a, busy, msg, question, inspect, retry, again }: any) {
       <div className="asked">{busy || msg ? question : a.question}</div>
       <h2>{headline}</h2>
       {body && <p>{body}</p>}
-      {!busy&&!msg&&a?.assumptions&&<p><b>Scope</b> · {a.assumptions}</p>}
+      {warnings.length > 0 && (
+        <ul>
+          {warnings.map(([text, titles]) => (
+            <li key={text}>
+              {text}
+              {a.results.length > 1 && <small>In {list(titles)}</small>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!busy&&!msg&&a?.assumptions&&<p><b>The AI’s note:</b> {a.assumptions}</p>}
       {!busy&&!msg&&a?.revision&&<small>Generated SQL · GitLab {a.revision.slice(0,8)} · schema.yml + skills.md</small>}
       {!busy&&!msg&&a?.cached&&<p>Saved answer from {new Date(a.cached).toLocaleString([],{dateStyle:"medium",timeStyle:"short"})}. No AI question was used. <button onClick={again}>Ask again</button></p>}
       {msg && <button onClick={retry}>Edit question</button>}
@@ -332,6 +383,7 @@ function Sheet({ r, inspect }: any) {
       <section className="sheet">
         No records match these filters.{" "}
         <button onClick={inspect}>Inspect SQL</button>
+        {r.receipt?.length > 0 && <Receipt rows={r.receipt} />}
       </section>
     );
   const cols = Object.keys(r.rows[0]),
@@ -412,24 +464,6 @@ function Sheet({ r, inspect }: any) {
           ))}
         </div>
       )}
-      {r.reviewed && r.measures.length > 0 && (
-        <div className="chips">
-          {r.measures.map((k: string) => (
-            <span
-              key={k}
-              style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
-              title={
-                r.reviewed[k]
-                  ? "Calculated with the formula approved in the model. Check the scope for the filters."
-                  : "The AI wrote this formula for your question. Inspect the SQL before relying on it."
-              }
-            >
-              {r.reviewed[k] ? <BadgeCheck size={14} /> : <Sparkles size={14} />}
-              {name(k)} · {r.reviewed[k] ? "reviewed formula" : "AI-written formula"}
-            </span>
-          ))}
-        </div>
-      )}
       {kind === "comparison" && <Comparison r={r} metric={key} />}
       {kind !== "table" && points.length > 0 && (
         <div className="answerPlot">
@@ -448,6 +482,7 @@ function Sheet({ r, inspect }: any) {
           />
         </div>
       )}
+      {r.receipt?.length > 0 && <Receipt rows={r.receipt} />}
       <div className="scroll">
         <table>
           <thead>
@@ -507,7 +542,7 @@ export function Results({ a, inspect }: any) {
         <div className="sheetTabs">
           {a.results.map((r: any, i: number) => (
             <button aria-pressed={i === index} key={i} onClick={() => I(i)}>
-              {r.chart === "table" ? <Table2 /> : <ChartColumn />}
+              {r.warning?.length ? <TriangleAlert aria-label="Check this result" /> : r.chart === "table" ? <Table2 /> : <ChartColumn />}
               {r.title}
             </button>
           ))}
