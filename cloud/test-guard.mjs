@@ -6,7 +6,7 @@ import {inspect} from "../web/guard.mjs";
 const models=JSON.parse(readFileSync("hosted/_models.json")).models;
 const g="lineitem join orders on l_orderkey=o_orderkey join customer on c_custkey=o_custkey join nation n on n.n_nationkey=c_nationkey join region r on r.r_regionkey=n.n_regionkey";
 const rev="sum(l_extendedprice*(1-l_discount))";
-// [should run, dataset, SQL, measures, reviewed measures]
+// [should run, dataset, SQL, measures]
 const cases=[
 [1,"commerce",`select r_name,round(${rev},2) as revenue,count(distinct o_orderkey) as orders,count(*) as deliveries from ${g} group by r_name`,["revenue","orders","deliveries"]],
 [1,"commerce",`select sum(l_extendedprice*(1-l_discount)-l_quantity*ps_supplycost) as gross_profit from lineitem join partsupp on ps_partkey=l_partkey and l_suppkey=ps_suppkey`,["gross_profit"]],
@@ -86,6 +86,15 @@ const cases=[
 [1,"commerce",`select s_name,count(*) as supplier_shipments from lineitem join supplier on s_suppkey=l_suppkey join nation on n_nationkey=s_nationkey group by s_name`,["supplier_shipments"]],
 [1,"commerce",`select s_name,count(*) as nation_shipments from lineitem join supplier on s_suppkey=l_suppkey join nation on n_nationkey=s_nationkey group by s_name`,["nation_shipments"]],
 [1,"flights",`select a.name,sum(f.arr_delay>=15) as airline_delays,1.0*sum(f.arr_delay>=15)/count(*) as airline_delay_rate from flights f join airlines a on a.carrier=f.carrier group by a.name`,["airline_delays","airline_delay_rate"]],
+// The reported refusal of accuracy question flights-14: each flight has one aircraft, so its seats count once per flight.
+[1,"flights",`select f.carrier,avg(p.seats) as average_seats_per_flight from flights f join planes p on p.tailnum=f.tailnum group by f.carrier`,["average_seats_per_flight"]],
+[1,"flights",`select avg(f.arr_delay) as average_delay,avg(p.seats) as average_seats_per_flight from flights f join planes p on p.tailnum=f.tailnum`,["average_delay","average_seats_per_flight"]],
+[0,"flights",`select avg(p.seats) as average_seats_per_flight,avg(p.year) as average_year from flights f join planes p on p.tailnum=f.tailnum`,["average_seats_per_flight","average_year"]],
+[0,"flights",`select avg(p.seats) as average_seats_per_plane from flights f join planes p on p.tailnum=f.tailnum`,["average_seats_per_plane"]],
+[0,"flights",`select sum(p.seats) as seats_per_flight from flights f join planes p on p.tailnum=f.tailnum`,["seats_per_flight"]],
+[0,"flights",`select avg(p.seats) as average_seats_per_flight from flights f join planes p on p.tailnum=f.tailnum join weather w on w.origin=f.origin and w.day=f.day`,["average_seats_per_flight"]],
+[0,"flights",`with t as (select tailnum,sum(distance) as miles from flights group by 1) select avg(t.miles) as average_miles_per_flight from flights f join t on t.tailnum=f.tailnum`,["average_miles_per_flight"]],
+[0,"racing",`select avg(d.totalRaceWins) as average_wins_per_driver from races_race_results f join drivers d on d.id=f.driverId`,["average_wins_per_driver"]],
 ];
 for(const [runs,db,sql,measures] of cases){
   if(!runs)assert.throws(()=>inspect(models[db],sql,measures),/^Error: (Check|Use) /,sql);

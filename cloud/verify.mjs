@@ -30,6 +30,9 @@ const headers = {
   Origin: origin,
   "X-QueryTide": "studio",
 };
+const seatsQuestion = "What was the average number of seats per flight for flights with aircraft records?";
+const bothQuestion = "What is the average delay per flight and the average age of the aircraft?";
+const aircraftOnlyReply = "What are the average delay per flight and the average aircraft age?";
 globalThis.fetch = async (path, opts = {}) => {
   if(typeof path==="string"&&path.startsWith("/warehouse/"))
     return new Response(fs.readFileSync(".querytide/replicas/"+path.split("/").pop()+".gz"));
@@ -40,13 +43,24 @@ globalThis.fetch = async (path, opts = {}) => {
     const tables=payload.messages[0].content;
     const table=tables.includes("drivers:")?"drivers":tables.includes("airlines:")?"airlines":"orders";
     calls++;
+    const {question,correction}=JSON.parse(payload.messages[1].content);
+    const named=correction?.issue.match(/name the measure (\w+)/)?.[1];
+    const planes="from flights f join planes p on p.tailnum=f.tailnum";
+    const average=(sql,...measures)=>[{sql,parameters:[],fields:[],measures}];
+    const aircraft=average("select avg(year) as average_year from planes where tailnum in (select tailnum from flights)","average_year");
+    // Each first reply leaves the repeated average unnamed, and one also leaves out the delay. The second follows the correction.
+    const averages={
+      [seatsQuestion]:named?average(`select avg(p.seats) as ${named} ${planes}`,named):average(`select avg(p.seats) as average_seats ${planes}`,"average_seats"),
+      [bothQuestion]:named?aircraft:average(`select avg(f.arr_delay) as average_delay,avg(p.year) as average_year ${planes}`,"average_delay","average_year"),
+      [aircraftOnlyReply]:named?aircraft:average(`select avg(p.year) as average_year ${planes}`,"average_year"),
+    }[question];
     return Response.json({
       choices: [
         {
           message: {
             content: JSON.stringify({
               action: "query",
-              queries:[{sql:table==="orders"?"select state,count(*) as orders from orders group by state":"select count(*) as orders from "+table,parameters:[],fields:table==="orders"?["state"]:[],measures:["orders"]}],
+              queries:averages||[{sql:table==="orders"?"select state,count(*) as orders from orders group by state":"select count(*) as orders from "+table,parameters:[],fields:table==="orders"?["state"]:[],measures:["orders"]}],
             }),
           },
         },
@@ -125,6 +139,15 @@ assert.equal(
   (await cloud.ask("delivery", "late orders", null, true)).results[0].rows.length,
   4,
 );
+// The reported refusal of accuracy question flights-14. 136.7 is the total seats of flights with an aircraft record over their number.
+const seats = await cloud.ask("flights", seatsQuestion, null, true);
+assert.equal(Number(seats.results[0].rows[0].average_seats_per_flight).toFixed(1), "136.7");
+// "Per flight" belongs to the delay here, so it must not let an aircraft count once per flight (2001.4).
+// 2000.5 is the average build year with each aircraft that flew counted once.
+for (const question of [bothQuestion, aircraftOnlyReply]) {
+  const age = await cloud.ask("flights", question, null, true);
+  assert.equal(Number(age.results[0].rows[0].average_year).toFixed(1), "2000.5", question);
+}
 console.log(
   "Quota, concurrent requests, six-hour reset, admin isolation and planner passed",
 );

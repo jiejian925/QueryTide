@@ -33,7 +33,7 @@ If repeated timeouts or row scans justify it, load each source table separately 
 
 ### Query checks
 
-Each `schema.yml` lists the unique keys of its tables. Before a query runs, [guard.mjs](web/guard.mjs) reads the SQL and works out whether a join can repeat the rows behind a SUM, AVG or COUNT. An unsafe query goes back to the AI once with the reason. If the second attempt is unsafe too, nothing runs. SQL that the parser cannot read is refused in the same way. CI confirms that every listed key is unique in the real data.
+Each `schema.yml` lists the unique keys of its tables. Before a query runs, [guard.mjs](web/guard.mjs) reads the SQL and works out whether a join can repeat the rows behind a SUM, AVG or COUNT. An unsafe query goes back to the AI once with the reason. If the second attempt is unsafe too, nothing runs. SQL that the parser cannot read is refused in the same way. An average of a repeated value, such as the seats of an aircraft over its flights, runs only when its measure name says it is per row of the table that does not repeat, as in `average_seats_per_flight`. The wording of the question is not enough, because its "per flight" may belong to another measure. CI confirms that every listed key is unique in the real data.
 
 Common Commerce questions run on daily totals instead of 2.7 million order lines. After the join check, [rollup.mjs](web/rollup.mjs) moves a SELECT to a totals table only when the joins, filters, groups and formulas are ones the table stores exactly. Every other query runs unchanged. Inspect SQL shows the query that ran, and the result says "from daily totals". CI compares 11 query shapes with the detailed tables.
 

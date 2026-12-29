@@ -97,7 +97,7 @@ const flights = [
   ["How many miles did each airline fly in total? Use the airline name and count every scheduled flight.", "select a.name,sum(f.distance) from flights f join airlines a on a.carrier=f.carrier group by 1"],
   ["How many different aircraft flew for Delta, code DL?", "select count(distinct tailnum) from flights where carrier='DL'"],
   ["Which three aircraft manufacturers operated the most flights?", "select p.manufacturer,count(*) from flights f join planes p on p.tailnum=f.tailnum group by 1 order by 2 desc limit 3", ordered],
-  ["What was the average number of seats per flight for flights with aircraft records?", "select avg(seats) from (select f.rownames,max(p.seats) as seats from flights f join planes p on p.tailnum=f.tailnum group by f.rownames) t"],
+  ["What was the average number of seats per flight for flights with aircraft records?", ["select avg(seats) from (select f.rownames,max(p.seats) as seats from flights f join planes p on p.tailnum=f.tailnum group by f.rownames) t", "select avg(p.seats) as average_seats_per_flight from flights f join planes p on p.tailnum=f.tailnum"]],
   ["Which scheduled departure hour had the highest arrival delay rate, among hours with at least 1,000 recorded arrivals?", "select hour,avg(arr_delay>=15) from flights group by 1 having count(arr_delay)>=1000 order by 2 desc limit 1"],
   ["What was the average temperature at each origin airport in July?", "select origin,avg(temp) from weather where month=7 group by 1"],
   ["What fraction of flights at each origin departed at least 15 minutes late?", "select origin,avg(dep_delay>=15) from flights group by 1"],

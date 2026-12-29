@@ -5,6 +5,7 @@
  * column to another. Starting from one row of table A, a table whose whole key becomes known can
  * match at most once. If every joined table is reached that way, a row of A is never repeated.
  * SUM, AVG and COUNT(column) are safe only when that holds for a table that supplies the value.
+ * The one exception is an average named per row of A, such as average_seats_per_flight.
  */
 import { parse, expression } from "./sql.mjs";
 
@@ -160,6 +161,18 @@ function perRow(scope, value) {
     // Two tables that do not determine each other, such as a race and a driver.
     return !cols.some((c) => cols.every(origin(scope, [c]).fixed));
   });
+}
+const lastWord = (table) => singular(table.split("_").at(-1));
+/**
+ * Whether an average is named per row of the table that does not repeat, as in average_seats_per_flight. One
+ * aircraft makes many flights, so AVG(seats) over flights is right per flight and wrong per aircraft. The SQL is the
+ * same for both, so only the measure name can tell. The question cannot: its "per flight" may belong to another
+ * average, even one the query leaves out.
+ */
+function namedPer(scope, value, name) {
+  if (!leaves(value).every((c) => scope.byId.get(c.r)?.table)) return false;
+  const named = [...(name || "").toLowerCase().matchAll(/(?<![a-z])per[^a-z]+([a-z]+)/g)].map((m) => singular(m[1]));
+  return grainOf(scope).some((r) => r.table && named.includes(lastWord(r.table)));
 }
 /** Dates are compared, never added up. */
 const isDate = (e) =>
@@ -433,11 +446,13 @@ class Checker {
     const bad = repeated(scope, value);
     walk(value, (x) => void (x.over && additive.has(x.n) && !x.over.order?.length && refuse("Check the total of a window total. It repeats on every row of its partition. Use GROUP BY in a CTE instead.")));
     if (!bad || ((fn.n === "avg" || isDate(value)) && perRow(scope, value))) return;
-    const table = this.describe(scope, bad.r);
+    if (fn.n === "avg" && namedPer(scope, value, name)) return;
+    const table = this.describe(scope, bad.r), row = grain[0]?.table;
     refuse(
       "Check the joins. A row of " + table + " can repeat, so " + fn.n.toUpperCase() + " of " + bad.c + " would count it more than once. Join on every key column, " +
         (fn.n === "count" ? "use COUNT(DISTINCT), " : "") + "or total one table first in a CTE." +
-        (grain[0]?.table ? " If it should count once per row of " + grain[0].table + ", first select MAX(" + bad.c + ") grouped by the key of " + grain[0].table + "." : ""),
+        (!row ? "" : fn.n === "avg" ? " If the question wants the average per " + lastWord(row) + ", name the measure average_" + bad.c + "_per_" + lastWord(row) + ". Otherwise count each row of " + table + " once."
+          : " If it should count once per row of " + row + ", first select MAX(" + bad.c + ") grouped by the key of " + row + "."),
     );
   }
   names(scope) {
