@@ -26,7 +26,7 @@ def read(text):
 
 def check_credentials(text):
     if re.search(
-        r"(?i)(glpat-|sk-[a-z0-9]{16}|github_pat_|BEGIN .*PRIVATE KEY|https?://[^/\s]+:[^/\s]+@)",
+        r"(?i)(glpat-|sk-(or-v1-)?[a-z0-9]{16}|github_pat_|BEGIN .*PRIVATE KEY|https?://[^/\s]+:[^/\s]+@)",
         text,
     ):
         raise ValueError("Remove credentials from project text")

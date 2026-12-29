@@ -133,6 +133,14 @@ for(const [name,[answer,code,reason,forOwner=reason]] of Object.entries(failures
   assert(first.decision.queries[0].warning.length,name);
   assert.equal(kept.to(tok),0,name);
 }
+// A reply in words is the model's fault, even when the words sound like the database's. It may be repaired once.
+for(const content of ["Request timed out","limit exceeded","I am sorry"]){
+  const words=reply([],{choices:[{finish_reason:"stop",message:{content}}]});
+  const never=await site([words]), a=await never.ask();
+  assert.deepEqual([a.status,never.sent.length],[422,2],content);
+  assert.match(a.detail,/^The model returned an invalid response/,content);
+  assert.equal((await (await site([words,reply(right)])).ask()).status,200,content);
+}
 // Queries that never run also stop at three calls to the same model.
 {
   const s=await site([reply([query("select nothing from flights")])]), a=await s.ask();

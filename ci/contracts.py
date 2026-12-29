@@ -27,7 +27,7 @@ for name,count in dict(delivery=2,flights=5,racing=47,commerce=8).items():
     tables=model['tables']
     assert model['dataset']==name and len(tables)==count and model['metrics']
     assert len(skills)>50 and len(y)+len(skills)<32000
-    assert not re.search(r'glpat-|sk-[a-z0-9]{16}|PRIVATE KEY',y+skills)
+    assert not re.search(r'glpat-|sk-(or-v1-)?[a-z0-9]{16}|PRIVATE KEY',y+skills)
     for link in model['relationships']:
         for pair in link.split(' AND '):
             left,right=pair.split(' = ')

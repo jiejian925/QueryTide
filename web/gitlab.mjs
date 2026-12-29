@@ -35,7 +35,7 @@ function client(token){
     return r.json();
   };
 }
-const clean=text=>typeof text==="string"&&text.length<=65536&&!!text.trim()&&!/glpat-|github_pat_|sk-[a-z0-9]{16}|PRIVATE KEY/i.test(text);
+const clean=text=>typeof text==="string"&&text.length<=65536&&!!text.trim()&&!/glpat-|github_pat_|sk-(or-v1-)?[a-z0-9]{16}|PRIVATE KEY/i.test(text);
 /** The schema as the AI reads it. The scope lists words for the checks after a query, and its dates and roles are in skills.md. */
 export function guidance(yaml){
   const doc=parseDocument(yaml), pairs=doc.contents?.items||[], at=pairs.findIndex(p=>String(p.key)==="scope");

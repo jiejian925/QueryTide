@@ -142,7 +142,8 @@ async function plan(r, env) {
       if(left<1000)throw new ModelFailure("slow");
       const reply=await complete(id,env,[{role:"system",content:system+"\n"+JSON.stringify(context)},{role:"user",content:JSON.stringify(data)}],attempt?left:firstCall);
       usage=reply.usage;
-      decision=JSON.parse(reply.content);
+      // The parser quotes the reply, and words such as "timed out" in it would read as a fault of the database below.
+      try{decision=JSON.parse(reply.content)}catch{throw Error("Not JSON")}
       if(decision.action==="clarify")return json({decision:{action:"clarify",message:String(decision.message).slice(0,600)},quota:q});
       if(!Array.isArray(decision.queries)||!decision.queries.length||decision.queries.length>4)throw Error("Return 1 to 4 SELECTs.");
       const {compiled,mismatches}=examine(model,rules,db,question,data.previous||null,decision.queries);

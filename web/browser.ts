@@ -38,7 +38,7 @@ function model(ctx: any, files: any) {
       "Check " + k,
     );
     check(
-      !/glpat-|sk-[a-z0-9]{16}|github_pat_|PRIVATE KEY/i.test(t),
+      !/glpat-|sk-(or-v1-)?[a-z0-9]{16}|github_pat_|PRIVATE KEY/i.test(t),
       "Remove credentials before saving",
     );
   }
@@ -581,7 +581,7 @@ export async function studio(db: string, a: any) {
       b !== "main" &&
         a.message.trim() &&
         patch(files, a.files) &&
-        !/[\r\n]|glpat-|sk-[a-z0-9]{16}/i.test(a.message),
+        !/[\r\n]|glpat-|sk-(or-v1-)?[a-z0-9]{16}/i.test(a.message),
       "Edit a feature branch and enter a safe commit message.",
     );
     await validate(ctx, a.files);

@@ -4,6 +4,8 @@ import json
 import subprocess
 import sys
 from base64 import b64encode
+from pathlib import Path
+from shutil import copytree
 
 import httpx
 import pytest
@@ -16,6 +18,9 @@ from studio import gitlab, projects
 client = TestClient(app)
 headers = {"X-QueryTide": "studio"}
 feature = "feature/late-orders"
+root = Path(__file__).parents[1]
+# Made up, in the shape of an OpenRouter key.
+pasted = "sk-or-" + "v1-" + "0a1b2c3d" * 8
 
 
 @pytest.fixture(autouse=True)
@@ -124,15 +129,23 @@ def test_guards_and_invalid_models():
         },
         {"delivery.yml": "a: &anchor [one]\nb: *anchor"},
         {"delivery.yml": f["delivery.yml"] + "\n# glpat-" + "a" * 15},
+        {"delivery.yml": f["delivery.yml"] + "\n# " + pasted},
         {"delivery.yml": f["delivery.yml"].replace("op: count_late", "op: raw_sql")},
     ]:
         call("commit", b, files={**f, **changes}, message="test", status=422)
+    call("commit", b, files=edited(b), message="Use " + pasted, status=422)
     assert call(branch=feature)["head"] == b["head"]
     call("connect", b, project_id=17, status=401)
 
 
-def test_portable_ci(tmp_path):
-    job = yaml.safe_load(client.get("/studio/pipeline.yml").text)["querytide_model"]
+@pytest.mark.parametrize("source", ["download", ".gitlab-ci.yml", "ci/gitlab.yml"])
+def test_portable_ci(tmp_path, source):
+    text = (
+        client.get("/studio/pipeline.yml").text
+        if source == "download"
+        else (root / source).read_text()
+    )
+    job = yaml.safe_load(text)["querytide_model"]
     assert "merge_request_event" in job["rules"][0]["if"]
     code = job["script"][1].split("\n", 1)[1].rsplit("\nPY", 1)[0]
     for dataset in projects.LOCKS:
@@ -155,8 +168,33 @@ def test_portable_ci(tmp_path):
     assert result.returncode == 0 and result.stdout.count("Validated") == 3, (
         result.stderr
     )
+    model = path / (dataset + ".yml")
+    safe = model.read_text()
+    model.write_text(safe + "\n# " + pasted + "\n")
+    assert "Remove credentials" in run().stderr
+    model.write_text(safe)
     (path / "preview.yml").unlink()
     assert run().returncode != 0
+
+
+def test_contracts_refuse_a_pasted_key(tmp_path):
+    models = copytree(root / "querytide", tmp_path / "querytide")
+
+    def run():
+        return subprocess.run(
+            [sys.executable, str(root / "ci/contracts.py"), str(models)],
+            text=True,
+            check=False,
+            capture_output=True,
+            cwd=tmp_path,
+        )
+
+    result = run()
+    assert result.returncode == 0, result.stderr
+    skills = models / "flights" / "skills.md"
+    skills.write_text(skills.read_text() + "\n" + pasted + "\n")
+    result = run()
+    assert result.returncode != 0 and "assert not re.search" in result.stderr
 
 
 class Remote:

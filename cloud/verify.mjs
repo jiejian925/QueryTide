@@ -207,6 +207,12 @@ for (const db of ["delivery", "flights", "racing"]) {
   const files = { ...s.files };
   files[db + ".yml"] += "\n# change\n";
   const preview = await run("preview", { files });
+  // Made up, in the shape of an OpenRouter key. Neither the files nor the message may carry one.
+  const pasted = "sk-or-" + "v1-" + "0a1b2c3d".repeat(8);
+  const leaking = { ...files, [db + ".yml"]: files[db + ".yml"] + "# " + pasted + "\n" };
+  await assert.rejects(run("preview", { files: leaking }), /Remove credentials/);
+  await assert.rejects(run("commit", { message: "Safe words", files: leaking }), /Remove credentials/);
+  await assert.rejects(run("commit", { message: "Use " + pasted, files }), /safe commit message/);
   s = await run("commit", { message: "Check browser release", files });
   assert.ok(s.diff.includes("# change"));
   s = await run("publish");

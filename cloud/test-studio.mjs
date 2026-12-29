@@ -41,12 +41,26 @@ for(const [db,files] of Object.entries(bundle.files)){
  assert.equal((await call("validate",{db,files:{...files,"schema.yml":schema.replace(/\nscope:\n(?:  .*\n)+/,"\n")}})).status,200,"Files without a scope stay valid");
  assert.equal((await call("validate",{db,files:{...files,"schema.yml":schema.replace(/keys:\n(?:  .*\n)+/,"")}})).status,200,"Older files stay valid");
 }
+// Made up. An OpenRouter key has this shape, with a dash that the older pattern stopped at.
+const pasted="sk-or-"+"v1-"+"0a1b2c3d".repeat(8);
+for(const [db,files] of Object.entries(bundle.files))for(const name of Object.keys(files)){
+ const refused=await call("validate",{db,files:{...files,[name]:files[name]+"\n# "+pasted+"\n"}});
+ assert.equal(refused.status,400);
+ assert.match((await refused.json()).detail,/free of credentials/,db+" "+name);
+}
 // The word lists of the checks stay out of what the AI reads, however the file is written.
 const tables="tables:\n  orders: [id]\n", metrics="metrics:\n  orders: {sql: count(*)}\n";
 assert.equal(guidance(tables+"scope:\n  words:\n\n# a note\n    orders: [private]\n\n"+metrics),tables+metrics);
 assert.equal(guidance(tables+"scope: {words: {orders: [private]}}\n"+metrics),tables+metrics);
 assert.equal(guidance(tables+metrics+"scope:\n  words:\n    orders: [private]\n"),tables+metrics);
 assert(!guidance("{tables: {orders: [id]}, scope: {words: {orders: [private]}}}").includes("private"));
+// A workspace saved from the browser. The clean one saves, so the key alone is what stops the other.
+const workspace=text=>worker.fetch(new Request(origin+"/state/delivery",{method:"PUT",
+ headers:{Origin:origin,"X-QueryTide":"studio","X-Revision":"new","oai-authenticated-user-id":"123","oai-authenticated-user-email":env.ADMIN_EMAIL},
+ body:JSON.stringify({refs:{main:"a"},versions:{a:{files:{"delivery.yml":text}}}})}),env);
+assert.equal((await workspace("# "+pasted)).status,400);
+assert(!records.has("studio/delivery"));
+assert.equal((await workspace("# a note")).status,200);
 let head=bundle.revision,green=false;
 globalThis.fetch=async(url,opts)=>{
  assert.equal(opts.headers["PRIVATE-TOKEN"],token);
@@ -71,6 +85,7 @@ globalThis.fetch=async(url,opts)=>{
 const result=await call("connect",{token});assert.equal(result.status,200);
 assert(!(await result.text()).includes(token)&&!records.get("integration/gitlab").raw.includes(token));
 const draft={revision:head,files:{...bundle.files.commerce,"skills.md":bundle.files.commerce["skills.md"]+"\nExtra guidance."},title:"Review guidance",branch:"querytide/test"};
+assert.match((await (await call("push",{...draft,title:"Use "+pasted})).json()).detail,/short commit title/);
 assert.equal((await (await call("push",draft)).json()).merge,123);
 head="a".repeat(40);
 assert.equal((await call("push",draft)).status,400);

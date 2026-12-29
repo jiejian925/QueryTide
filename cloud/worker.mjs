@@ -131,7 +131,7 @@ export default {
         if (
           !tag ||
           raw.length > 4000000 ||
-          /glpat-|sk-[a-z0-9]{16}|PRIVATE KEY/i.test(raw)
+          /glpat-|sk-(or-v1-)?[a-z0-9]{16}|PRIVATE KEY/i.test(raw)
         )
           return fail("Invalid workspace.", 400);
         const next = JSON.parse(raw);
