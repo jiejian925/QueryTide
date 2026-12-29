@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { correct } from "./score.mjs";
 import { questions } from "./questions.mjs";
+import { summary } from "./report.mjs";
 const like = (id) => questions.find((q) => q.id === id);
 const cases = [
   [true, [["AIR", 0.634]], [["AIR", 0.634086193407939]]],
@@ -27,3 +28,26 @@ const cases = [
 ];
 for (const [want, rows, answer, options] of cases) assert.equal(correct(rows, answer, options), want, JSON.stringify([rows, answer]));
 console.log(cases.length + " scoring checks passed");
+
+// The approved exam asks for correct, wrong, declined and error, and for the wrong answers shown without a warning.
+// Tokens cover every call, because a retried question is paid for twice. A call without a count must show, or the cost reads too low.
+const call = { prompt_tokens: 1000, completion_tokens: 50 };
+const run = (dataset, answerable, outcome, silent) => ({ id: dataset, dataset, answerable, outcome, silent, seconds: 2 });
+const report = summary([
+  run("commerce", true, "wrong", true),
+  run("commerce", true, "wrong", false),
+  run("delivery", false, "wrong", true),
+  run("flights", true, "declined"),
+  run("racing", false, "correct"),
+  run("racing", true, "error"),
+], [call, call, call, {}], "Test");
+for (const line of [
+  "| Wrong and shown without a warning | 2 of 6 |",
+  "| AI calls | 4 |",
+  "| AI calls with no token count, so not in the next line | 1 |",
+  "| Tokens in and out | 3000 / 150 |",
+  "| commerce | 0 | 2 | 1 | 0 | 0 |",
+  "| With an answer in the data | 0 | 2 | 1 | 1 | 1 |",
+  "| Without one | 1 | 1 | 1 | 0 | 0 |",
+]) assert(report.split("\n").includes(line), line + "\n" + report);
+console.log("Report checks passed");

@@ -31,6 +31,8 @@ jobs:
       - run: node cloud/test-guard.mjs
       - run: node cloud/test-rollup.mjs
       - run: node accuracy/run.mjs check
+      - run: node accuracy/run.mjs check unseen
+      - run: node accuracy/run.mjs pairs
       - run: node cloud/live-contracts.mjs
       - run: node cloud/bench-commerce.mjs
       - uses: actions/upload-artifact@v4

@@ -39,7 +39,7 @@ Common Commerce questions run on daily totals instead of 2.7 million order lines
 
 Metrics with a `sql` line are exact formulas. A result shows **Reviewed formula** when the query uses one unchanged, or **AI-written formula** otherwise. The label covers the calculation only. The filters, dates and grouping can still be wrong.
 
-The checks do not catch a wrong date column, a wrong filter, a join on an unrelated column, or averages and distinct counts that are added together in a second step. [The accuracy tests](accuracy/README.md) measure those.
+The checks do not catch a wrong date column, a wrong filter, a join on an unrelated column, or averages and distinct counts that are added together in a second step. [The accuracy tests](accuracy/README.md) measure how often that happens with 100 held-out questions, and run 40 queries broken on purpose. Those cover a missing or extra filter, a wrong date column, a cut period and averages or counts combined again. No broken query has a join on an unrelated column yet. All 40 run today, and 32 of them show **Reviewed formula**.
 
 ### Validation and limitations
 

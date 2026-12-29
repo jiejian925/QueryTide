@@ -1,17 +1,29 @@
 /*
  * node accuracy/run.mjs check              Run every accepted answer through the query checks. No AI, no cost.
  * node accuracy/run.mjs ai [repeats] [limit]   Ask the real AI. Needs TOK_API_KEY and spends provider credit.
+ * Add "unseen" to either for the held-out questions of unseen.mjs. "tuned", the default, names the others.
+ * node accuracy/run.mjs pairs              Run the broken and right queries of pairs.mjs. No AI, no cost.
  * Build the databases first with build_browser.py and commerce.py.
  */
 import { DatabaseSync } from "node:sqlite";
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { questions } from "./questions.mjs";
+import { questions as tuned } from "./questions.mjs";
+import { unseen } from "./unseen.mjs";
+import { pairs } from "./pairs.mjs";
+import { agreement, comparePairs, composition, separation } from "./verify.mjs";
 import { correct } from "./score.mjs";
+import { summary } from "./report.mjs";
 import { statement } from "../web/analysis.mjs";
 import { inspect } from "../web/guard.mjs";
 
-const [mode = "check", repeats = "1", limit = "100"] = process.argv.slice(2);
+const words = process.argv.slice(2), isSet = (w) => w === "tuned" || w === "unseen";
+const sets = words.filter(isSet), heldOut = sets[0] === "unseen";
+const [mode = "check", repeats = "1", limit = "100", ...extra] = words.filter((w) => !isSet(w));
+// A typing mistake must never start a paid run, or a paid run of the other questions.
+if (!["check", "pairs", "ai"].includes(mode) || extra.length || sets.length > 1 || ![repeats, limit].every((n) => /^[1-9]\d*$/.test(n)))
+  throw Error("Use check, pairs or ai [repeats] [limit], then tuned or unseen");
+const questions = heldOut ? unseen : tuned;
 const models = JSON.parse(readFileSync("hosted/_models.json")).models;
 const open = {};
 const file = (name) => (name === "commerce" ? ".querytide/commerce/commerce.sqlite" : ".querytide/replicas/" + name + ".sqlite");
@@ -31,9 +43,26 @@ const query = (name, sql, args) =>
       (e, out, err) => (e ? bad(Error(e.killed ? "Query timed out after 30 seconds" : err.match(/Error: (.*)/)?.[1] || "Query failed")) : done(JSON.parse(out)))),
   );
 const available = (q) => q.dataset !== "commerce" || existsSync(".querytide/commerce/commerce.sqlite");
+const save = (name, content) => {
+  mkdirSync(".querytide/accuracy", { recursive: true });
+  writeFileSync(".querytide/accuracy/" + name, content + "\n");
+};
+const stop = (faults) => {
+  for (const f of faults) console.error(f);
+  if (faults.length) process.exit(1);
+};
 const answers = (q) => q.accepted.map((sql) => database(q.dataset).prepare(sql).all().map(Object.values));
 
-if (mode === "check") {
+if (mode === "pairs") {
+  const usable = pairs.filter(available), { faults, runs, report } = comparePairs(usable, models, database);
+  save("pairs.md", report);
+  save("pairs.json", JSON.stringify(runs, null, 1));
+  console.log(report);
+  if (usable.length < pairs.length) console.log("\n" + (pairs.length - usable.length) + " pairs skipped: the Commerce database is not built");
+  stop(faults);
+  process.exit(0);
+}
+if (mode === "check" && !heldOut) {
   let failed = 0;
   for (const q of questions.filter((q) => q.accepted && available(q)))
     for (const sql of q.accepted)
@@ -50,18 +79,18 @@ if (mode === "check") {
   process.exit(failed ? 1 : 0);
 }
 
-if (!process.env.TOK_API_KEY) throw Error("Set TOK_API_KEY");
+if (mode === "ai" && !process.env.TOK_API_KEY) throw Error("Set TOK_API_KEY");
 const { default: worker } = await import("../dist/server/index.js");
 const origin = "https://accuracy.invalid", admin = "accuracy@example.test";
-async function ask(q) {
+/** One question through the real Worker, as the site asks it. */
+function plan(q) {
   const env = {
     ADMIN_EMAIL: admin,
-    TOK_API_KEY: process.env.TOK_API_KEY,
+    TOK_API_KEY: process.env.TOK_API_KEY || "none",
     BUCKET: { get: async () => null },
     DB: { prepare: (sql) => ({ bind: (...args) => ({ all: async () => ({ results: await query("commerce", sql, args) }) }) }) },
   };
-  const start = performance.now();
-  const response = await worker.fetch(
+  return worker.fetch(
     new Request(origin + "/plan", {
       method: "POST",
       headers: { Origin: origin, "X-QueryTide": "studio", "oai-authenticated-user-id": "accuracy", "oai-authenticated-user-email": admin },
@@ -69,13 +98,29 @@ async function ask(q) {
     }),
     env,
   );
+}
+// The Worker reports the tokens of its last call only. A retry and a failed answer can cost credit too.
+// Each call is listed before it is sent, so one that times out still counts. Its entry then has no tokens.
+const calls = [], provider = globalThis.fetch;
+globalThis.fetch = async (...args) => {
+  const call = {};
+  calls.push(call);
+  const response = await provider(...args);
+  Object.assign(call, (await response.clone().json().catch(() => null))?.usage);
+  return response;
+};
+async function ask(q) {
+  const start = performance.now();
+  const response = await plan(q);
   const body = await response.json(), seconds = (performance.now() - start) / 1000;
-  const out = { id: q.id, seconds, usage: body.usage };
+  const out = { id: q.id, dataset: q.dataset, answerable: !!q.accepted, seconds };
   if (!response.ok) return { ...out, outcome: "error", detail: body.detail };
   if (body.decision.action === "clarify") return { ...out, outcome: q.accepted ? "declined" : "correct", detail: body.decision.message };
   const queries = body.decision.queries;
   out.sql = queries.map((x) => x.sql);
   out.parameters = queries.map((x) => x.parameters);
+  // An answer is silent when the Worker put a warning on none of its queries.
+  out.silent = !queries.some((x) => x.warning);
   out.reviewed = queries.every((x) => x.measures.length && x.measures.every((m) => x.reviewed[m]));
   if (!q.accepted) return { ...out, outcome: "wrong", detail: "Answered a question the data cannot support" };
   const accepted = answers(q);
@@ -87,41 +132,33 @@ async function ask(q) {
   }
   return { ...out, outcome: hit ? "correct" : "wrong" };
 }
+if (heldOut) {
+  const answerable = questions.filter((q) => q.accepted && available(q));
+  const built = (name) => (available({ dataset: name }) ? database(name) : null);
+  stop([...composition(questions, models), ...agreement(answerable, models, database), ...(await separation(questions, pairs, plan, built))]);
+  const unchecked = questions.filter((q) => q.accepted).length - answerable.length;
+  console.log(questions.length + " held-out questions. Two calculations agree on " + answerable.length + " answers. " +
+    questions.filter((q) => !q.accepted).length + " have no answer in the data. None is in the AI context.");
+  if (unchecked) console.log(unchecked + " answers not checked: the Commerce database is not built");
+}
+if (mode === "check") process.exit(0);
+
 // Take the same number from each dataset when only some questions run.
 const each = Math.ceil(Number(limit) / 4);
 const jobs = questions
-  .filter((q) => available(q) && Number(q.id.split("-")[1]) <= each)
+  .filter((q) => available(q) && Number(q.id.match(/\d+$/)[0]) <= each)
   .flatMap((q) => Array.from({ length: Number(repeats) }, () => q));
 const runs = [];
 await Promise.all(
   Array.from({ length: 3 }, async () => {
     for (let q; (q = jobs.shift()); ) {
-      const r = await ask(q).catch((e) => ({ id: q.id, outcome: "error", detail: e.message }));
+      const r = await ask(q).catch((e) => ({ id: q.id, dataset: q.dataset, answerable: !!q.accepted, outcome: "error", detail: e.message }));
       runs.push(r);
       console.log(r.id, r.outcome, r.seconds?.toFixed(1) ?? "", r.detail || "");
     }
   }),
 );
-const count = (f) => runs.filter(f).length, share = (n, of) => (of ? ((100 * n) / of).toFixed(1) + "%" : "none");
-const seconds = runs.map((r) => r.seconds).filter(Boolean).sort((a, b) => a - b);
-const tokens = (k) => runs.reduce((n, r) => n + (r.usage?.[k] || 0), 0);
-const reviewed = runs.filter((r) => r.reviewed);
-const report = [
-  "# Live AI accuracy", "",
-  "| Measure | Result |", "|---|---:|",
-  "| Runs | " + runs.length + " |",
-  "| Correct | " + share(count((r) => r.outcome === "correct"), runs.length) + " |",
-  "| Wrong answer | " + share(count((r) => r.outcome === "wrong"), runs.length) + " |",
-  "| Declined an answerable question | " + share(count((r) => r.outcome === "declined"), runs.length) + " |",
-  "| Error | " + share(count((r) => r.outcome === "error"), runs.length) + " |",
-  "| Wrong with only reviewed formulas | " + reviewed.filter((r) => r.outcome === "wrong").length + " of " + reviewed.length + " |",
-  "| Median time | " + (seconds[Math.floor(seconds.length / 2)] ?? 0).toFixed(1) + " s |",
-  "| 95th percentile time | " + (seconds[Math.floor(seconds.length * 0.95)] ?? 0).toFixed(1) + " s |",
-  "| Tokens in and out | " + tokens("input_tokens") + " / " + tokens("output_tokens") + " |", "",
-  "Local database time is included, so these times differ from the hosted site.", "",
-  ...runs.filter((r) => r.outcome !== "correct").map((r) => "- " + r.id + " " + r.outcome + (r.detail ? ": " + r.detail : "")),
-].join("\n");
-mkdirSync(".querytide/accuracy", { recursive: true });
-writeFileSync(".querytide/accuracy/report.md", report + "\n");
-writeFileSync(".querytide/accuracy/runs.json", JSON.stringify(runs, null, 1));
+const report = summary(runs, calls, "Live AI accuracy" + (heldOut ? ", held-out questions" : ""));
+save("report.md", report);
+save("runs.json", JSON.stringify(runs, null, 1));
 console.log("\n" + report);
