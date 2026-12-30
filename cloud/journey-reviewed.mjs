@@ -60,6 +60,11 @@ async function release(db){
   models.models[db].reviewed=reviewedCases(JSON.parse(commits.at(-1).actions[0].content));
   models.revision=crypto.randomUUID().replaceAll("-","");
   await bucket.put("models/active",JSON.stringify(models));
+  // The queue reads the main branch, which has the same change.
+  const main=structuredClone(bundle);
+  main.models[db].reviewed=models.models[db].reviewed;
+  main.files[db]["checks.json"]=commits.at(-1).actions[0].content;
+  await bucket.put("models/stage",JSON.stringify(main));
 }
 try{
   const visitor=await browser.visitor(), me=await browser.visitor({headers:owner});
@@ -140,6 +145,30 @@ try{
   assert.ok(asked.length>before);
   passed("reviewed answer");
 
+  // Flagged under its other wording, the reviewed answer opens with its own question and wordings, and can be sent.
+  const other="Average delay of departures from JFK";
+  await page.goto(site.url+"/?dataset=flights");
+  await page.see(()=>document.querySelector(".says h1"));
+  await ask(page,other);
+  await page.see(()=>/Reviewed on/.test(document.querySelector(".receipt")?.textContent));
+  await page.click(".flag");
+  await page.click("dialog fieldset label","Something else");
+  await page.click("dialog button","Send");
+  await page.see(()=>document.querySelector("dialog h2").textContent==="Thank you");
+  await desk.goto(site.url+"/?dataset=flights#review");
+  await desk.click(".queue .option");
+  await desk.see(q=>document.querySelector(".queue")?.textContent.includes("Asked as “"+q+"”"),other);
+  assert.deepEqual(await desk.evaluate(()=>[document.querySelector(".queue h1").textContent,...[...document.querySelectorAll(".queue form > fieldset > label :is(input,textarea)")].map(x=>x.value)]),[flights,flights,other]);
+  await look(desk,"other-wording");
+  await desk.type(".queue textarea.code",average(" where flights.origin='JFK' and flights.dep_delay>0"));
+  await press(desk,"Compare results");
+  await desk.see(()=>/1 row differs/.test(document.querySelector(".queue form [role=status]")?.textContent));
+  await press(desk,"Send to GitLab");
+  await desk.see(()=>document.querySelector(".queue a[href$='/8']"));
+  const [first,second]=commits.map(c=>JSON.parse(c.actions[0].content));
+  assert.deepEqual([second.length,second.at(-1).question,second.at(-1).review.variants],[first.length,flights,[other]]);
+  passed("another wording");
+
   // Commerce runs in the cloud, so its rows and samples come from there.
   await page.goto(site.url+"/?dataset=commerce");
   await page.see(()=>document.querySelector(".intro"));
@@ -155,7 +184,7 @@ try{
   await press(desk,"Compare results");
   await desk.see(()=>/rows? differ.*fails with the flagged query/.test(document.querySelector(".queue form [role=status]")?.textContent));
   await press(desk,"Send to GitLab");
-  await desk.see(()=>document.querySelector(".queue a[href$='/8']"));
+  await desk.see(()=>document.querySelector(".queue a[href$='/9']"));
   await release("commerce");
   await page.goto(site.url+"/?dataset=commerce");
   await page.see(()=>document.querySelector(".intro"));

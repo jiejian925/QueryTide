@@ -88,8 +88,10 @@ async function reviewDesk(r,env){
       return json({items:items.filter(x=>!done.includes(x)).sort((a,b)=>b.last-a.last),again:toCheckAgain(main)});
     }
     if(action==="open"){
-      const x=await record();
-      return json({...x,queries:x.queries.map(q=>({...q,sql:inline(q.sql,q.parameters),parameters:[]}))});
+      const x=await record(), main=await mainFiles(env,studioBase()), asked=wording(x.question);
+      // A question that already has a reviewed answer opens as that answer, so that a correction replaces it and keeps its wordings.
+      const known=main.models[x.dataset].reviewed?.find(q=>wordings(q).some(w=>wording(w)===asked));
+      return json({...x,asked:x.question,question:known?.question||x.question,variants:known?.variants||[],queries:x.queries.map(q=>({...q,sql:inline(q.sql,q.parameters),parameters:[]}))});
     }
     if(action==="dismiss"){
       await record();
@@ -121,7 +123,7 @@ async function reviewDesk(r,env){
       });
       const question=body.question.trim();
       const sent=await sendReview(env,studioBase(),db,{question,earlier:isText(body.earlier,800)?body.earlier:undefined,cases});
-      if(body.id)await setIndex(env,items=>items.map(x=>x.id===body.id?{...x,state:"sent",merge:sent.merge,url:sent.url,sent:{question,sql:sqlOf(queries)}}:x));
+      if(body.id)await setIndex(env,items=>items.map(x=>x.id===body.id?{...x,state:"sent",merge:sent.merge,url:sent.url,sent:{question,variants,sql:sqlOf(queries)}}:x));
       return json(sent);
     }
     return fail("Unknown action.",400);

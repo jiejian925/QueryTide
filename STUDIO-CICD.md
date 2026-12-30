@@ -19,7 +19,7 @@ STUDIO_KEY is a stable server secret containing 32 random bytes encoded in base6
 ## Correct a flagged answer
 
 1. Open **More → Flagged answers** and choose a question. The page shows the reasons, the flagged SQL and how it was scoped.
-2. Correct the SQL and add other wordings if they mean the same. The question must stand alone, because its words are what finds the answer.
+2. Correct the SQL and add other wordings if they mean the same. The question must stand alone, because its words are what finds the answer. If the question already has a reviewed answer, the form opens with that answer's question and wordings, and your correction replaces it.
 3. **Compare results** runs both queries on the real data. It also makes a small sample on which the two queries differ. If no sample tells them apart, the page says so and the test checks only the new query.
 4. **Send to GitLab** opens a merge request that adds the question, the accepted SQL and the test to `querytide/<dataset>/checks.json`. These become public. The pipeline fails if the accepted SQL gives another result, or if the flagged SQL passes too.
 5. Merge it and run release_models. The flag leaves the list once the site gives the corrected answer.

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronLeft, CodeXml, Settings2 } from "lucide-react";
 import { Rows } from "./answer";
 import { Frame } from "./frame";
-import { differences, reasons } from "./reviewed.mjs";
+import { differences, reasons, wording } from "./reviewed.mjs";
 import { cap, name, titles, value } from "./view";
 
 const cloud = (window as any).querytide;
@@ -48,6 +48,8 @@ type Work = {
   earlier?: string;
   dataset: string;
   question: string;
+  /** The question as the visitor typed it. It may be another wording of a reviewed question. */
+  asked?: string;
   previous?: any;
   variants: string[];
   reasons?: { reason: string; note: string; at: number }[];
@@ -123,6 +125,7 @@ function Correction({ start, done, back }: { start: Work; done: (notice: any) =>
       <h1>{start.question}</h1>
       <p>
         {titles[dataset]}
+        {start.asked && wording(start.asked) !== wording(start.question) && ". Asked as “" + start.asked + "”"}
         {start.review && ". This was the reviewed answer of " + day(start.review.on + "T12:00")}
         {start.earlier && ". A metric definition behind this reviewed answer has changed, so visitors do not get it now"}.
       </p>
@@ -304,7 +307,7 @@ export function Queue({ db }: { db: string }) {
       show({
         ...x,
         question: last?.question || x.question,
-        variants: [],
+        variants: last?.variants || x.variants,
         queries: x.queries.map((q: any, i: number) => ({ ...q, sql: last?.sql[i] || q.sql, original: q.sql, wrong: q.sql, before: x.results?.[i] })),
       });
     }, E);

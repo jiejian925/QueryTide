@@ -161,7 +161,8 @@ for(const p of [pairs.find(x=>x.kind==="missing"&&x.dataset==="flights"),pairs.f
   assert.match(commit.branch,new RegExp("^querytide/answer-"+dataset+"-"));
   assert.equal(commit.request.target_branch,"main");
   assert.deepEqual(commit.actions.map(x=>x.file_path),["querytide/"+dataset+"/checks.json"]);
-  assert.equal((await s.desk("list")).items[0].state,"sent");
+  const [waits]=(await s.desk("list")).items;
+  assert.deepEqual([waits.state,waits.sent.variants],["sent",[variant]],"A sent correction opens again with its wordings");
 
   // The change carries a test that the flagged query fails.
   const cases=JSON.parse(commit.actions[0].content), added=cases.at(-1);
@@ -203,15 +204,26 @@ for(const p of [pairs.find(x=>x.kind==="missing"&&x.dataset==="flights"),pairs.f
   }
   assert(s.sent.length>before);
   // The AI reads the same guidance as before, and a follow-up tells it the earlier question without the reviewed SQL.
-  s.says([query(p,p.broken)],[query(p,p.broken)]);
-  await s.ask(dataset,"What about the year before?",{previous:{question:p.question,queries:[query(p,p.right)]}});
-  const followed=s.sent.slice(before).map(m=>JSON.parse(m[1].content));
-  assert.equal(JSON.stringify(s.sent.at(-1)[0]),context,"The AI's guidance changed");
-  assert.deepEqual(followed.findLast(x=>x.previous).previous,{question:p.question});
+  for(const [i,sql] of [p.right,"  "+p.right.toUpperCase().replaceAll(" ","\n ")+" ; "].entries()){
+    s.says([query(p,p.broken)],[query(p,p.broken)]);
+    const from=s.sent.length;
+    await s.ask(dataset,"What about "+(i+1)+" years before?",{previous:{question:p.question,queries:[query(p,sql)]}});
+    assert.equal(JSON.stringify(s.sent.at(-1)[0]),context,"The AI's guidance changed");
+    const told=s.sent.slice(from).map(m=>JSON.parse(m[1].content).previous).filter(Boolean);
+    assert(told.length&&told.every(x=>JSON.stringify(x)===JSON.stringify({question:p.question})),"The AI was told the reviewed SQL");
+  }
 
   // A flag on the reviewed answer brings it back to the queue.
   assert.equal((await s.call("/flag",flagOf(p,p.right,{review:true}))).flagged,true);
   assert((await s.desk("open",{id:(await s.desk("list")).items[0].id})).review.on);
+  // Asked in another wording, it opens as the same reviewed answer. The correction replaces it and keeps every wording.
+  assert.equal((await s.call("/flag",flagOf(p,p.right,{review:true,question:variant}),{ip:"203.0.113.20"})).flagged,true);
+  const other=(await s.desk("list")).items.find(x=>x.question===variant), opened=await s.desk("open",{id:other.id});
+  assert.deepEqual([opened.asked,opened.question,opened.variants],[variant,p.question,[variant]]);
+  const resent=await s.desk("send",{...sending,id:other.id,question:opened.question,variants:opened.variants});
+  assert.equal(resent.merge,7,resent.detail);
+  const replaced=JSON.parse(s.commits.at(-1).actions[0].content);
+  assert.deepEqual([replaced.length,replaced.at(-1).question,replaced.at(-1).review.variants],[cases.length,p.question,[variant]]);
 
   // Its metric gets a new definition: no reuse until the owner has checked the answer again.
   const metric=added.review.metrics[0], schema=parse(built.files[dataset]["schema.yml"]), known=Object.keys(schema.metrics);

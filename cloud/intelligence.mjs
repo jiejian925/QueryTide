@@ -98,6 +98,8 @@ async function savedAnswer(env,key){
   }catch{return null}
 }
 const knownModel=id=>typeof id==="string"&&Object.hasOwn(providers,id);
+/** One spelling for SQL that differs only in spaces, capitals or a closing semicolon. */
+const plainSql=sql=>String(sql??"").toLowerCase().replace(/\s+/g,"").replace(/;+$/,"");
 /** What a request asks, or nothing when it names no dataset or question. A flag reads it again to find the saved answer. */
 async function asking(env,input){
   const db=input?.dataset, id=input?.model===undefined?"glm":input.model, pack=await activeModels(env);
@@ -111,7 +113,7 @@ async function asking(env,input){
   if(previous){
     const {queries,review,...rest}=previous;
     // The AI may learn which question came before, but never the reviewed SQL that answered it.
-    const secret=review||Array.isArray(queries)&&queries.some(q=>rules.reviewed?.some(x=>x.sql===q?.sql));
+    const secret=review||Array.isArray(queries)&&queries.some(q=>rules.reviewed?.some(x=>plainSql(x.sql)===plainSql(q?.sql)));
     data.previous=secret?rest:previous;
   }
   return {id,pack,db,model,rules,question,context,data,previous,key:await answerKey(id,db,pack,context,data)};
