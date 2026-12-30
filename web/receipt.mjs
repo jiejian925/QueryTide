@@ -906,6 +906,7 @@ function compareOne(q, r, query, others, rules) {
     checkGrouping();
     checkRegroup();
     checkRoles();
+    checkWeights();
     row("Tables", say([...r.tables]), "joins checked for double counting");
     if (r.read.limits.length) {
       const n = r.first.map((x) => (Number.isNaN(x) ? "?" : x));
@@ -1260,6 +1261,66 @@ function compareOne(q, r, query, others, rules) {
       if (keys && (keys.has(key) || (keys.has(table) && !general.has(w) && [...keys].every((k) => k.split(".")[0] === table)))) return true;
     }
     return false;
+  }
+  /**
+   * An average named per flight counts an aircraft once for each of its flights. That is wrong for "the average seats of
+   * the aircraft that flew". Only plain words for that are flagged: "average ... of the aircraft" or "per aircraft". An
+   * aircraft that is only a group, a filter or part of a name, as in "per aircraft flight", leaves the question open.
+   */
+  function checkWeights() {
+    if (!r.read.weighted.length || /\bweight/i.test(q.text)) return;
+    // "On average" closes a sentence. Other averages start the words about one measure.
+    const cuts = q.list.filter((t, i) => /^(average|avg|mean)$/i.test(t.raw) && q.list[i - 1]?.w !== "on").map((t) => t.at);
+    const parts = (cuts.length ? cuts : [0]).map((at, i) => q.list.filter((t) => t.at >= at && t.at < (cuts[i + 1] ?? Infinity)));
+    const before = q.list.filter((t) => t.at < cuts[0]);
+    const means = (t, key) => !!words.means.get(t.w)?.has(key);
+    const after = (t, lead) => lead.test(q.text.slice(0, t.at));
+    const each = /\b(per|each|every|average|typical) $/i;
+    const ends = (t) => /^ ?($|[,.;:?!()]|(that|which|in|on|by|for|at|from|used|with|and|is|was|are|were|did|when|where|during|across)\b)/i.test(q.text.slice(t.end));
+    const groups = r.scopes.flatMap((s) => (s.group || []).flatMap((e) => leaves(r.full(e)))).map((c) => r.column(c)).filter(Boolean);
+    // An answer that also averages the aircraft themselves gives both readings.
+    // MAX per aircraft carries its seats over, as DISTINCT does. MAX per flight still counts the aircraft for each flight.
+    const carried = (o, from, of) => {
+      let fine = true;
+      walk(from, (x) => {
+        if (!x.over && !isAggregate(x)) return;
+        let home, raw;
+        for (const s of o.scopes) for (const e of s.out?.values() || []) walk(e, (y) => void (!home && y.at === x.at && y.n === x.n && ([home, raw] = [s, y])));
+        const by = (home?.group || []).flatMap((e) => leaves(o.full(e))).map((c) => o.column(c));
+        const perRow = Object.entries(rules.keys || {}).some(([t, keys]) => t.toLowerCase() === of && keys.some((k) => k.every((c) => by.includes(of + "." + c.toLowerCase()))));
+        // The largest aircraft of an airline is not one value for each aircraft, so the group has to fix the value.
+        if (x.over || !["min", "max"].includes(x.n) || !home || !raw.args.every(reach(home, [], home.grouped).fixed) || perRow) fine = false;
+      });
+      return fine;
+    };
+    const alone = (column, of) => !everywhere.some((o) => o.scopes.some((s) => [...(s.out?.values() || [])].some((e) => {
+      let found = false;
+      walk(e, (x) => {
+        if (x.k !== "fn" || x.n !== "avg" || o.read.weighted.some((w) => w.at === x.at)) return;
+        const from = o.full(x.args[0]);
+        if (carried(o, from, of) && leaves(from).some((c) => o.column(c) === column)) found = true;
+      });
+      return found;
+    })));
+    for (const { row: of, repeats, column, same } of r.read.weighted) {
+      if (same || !alone(column, of)) continue;
+      const name = singular(of.split("_").at(-1)), noun = stem(name);
+      const isRow = (t) => t.w === noun || (means(t, of) && !words.anywhere.has(t.w));
+      const perRow = (list) => list.some((t) => (t.w === noun || means(t, of)) && after(t, each));
+      const thing = (t) => means(t, repeats) && !means(t, of) && ends(t) && !groups.some((k) => means(t, k) || means(t, k.split(".")[0]));
+      if (perRow(before) || parts.some((p) => perRow(p) && p.some((t) => means(t, column)))) continue;
+      const open = !before.some(isRow), named = q.list.some((t) => means(t, column));
+      // "Seats per aircraft", with nothing in between. "Average seats by airline with miles per aircraft" is about the miles.
+      const per = (t) => {
+        const gap = q.text.slice(0, t.at).match(/ (for )?(per|each|every) $/i);
+        return !!gap && q.list.some((x) => x.end === gap.index && means(x, column));
+      };
+      // "The average age of the aircraft" is not about seats that are asked for elsewhere. "The destination" is one for each row, so only a plural averages over them.
+      const whole = (p, t) => cuts.length && open && (!named || p.some((x) => means(x, column))) && /s$|^aircraft$/i.test(t.raw) && !p.some(isRow) &&
+        /^\w+( (?!(by|with|for|per|in|on|from|at|to|than|as|and|or|plus|alongside|versus|vs)\b)\w+){1,4} of (all |the |all the )?$/i.test(q.text.slice(p[0].at, t.at));
+      const about = parts.map((p) => !perRow(p) && p.find((t) => thing(t) && (per(t) || whole(p, t)))).find(Boolean);
+      if (about) flag("missing", "Your question asks about each " + singular(about.raw.toLowerCase()) + ". The average counts one again for every " + name + " it belongs to.");
+    }
   }
   function show(t, columns, values) {
     const label = columns.length ? say([...new Set(columns.map((k) => r.label(k)))]) : t.total ? "a total" : "a computed value";

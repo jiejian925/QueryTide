@@ -262,7 +262,7 @@ This check does not require values to be parameters. A literal such as `l_shipmo
 | `count(*)` of customers left joined to orders | Refused: a customer repeats for each order, and one without orders still adds a row |
 | A sum of a window total | Refused: the total repeats on each row |
 
-The name rule matters. The SQL for an average per flight and per aircraft is identical, so only the declared measure name can separate them. The question's wording is never enough.
+The name rule matters. The SQL for an average per flight and per aircraft is identical, so only the declared measure name can separate them. The question's wording is never enough to run it. When the question averages over aircraft instead, the receipt adds a warning.
 
 ### Reviewed formulas
 

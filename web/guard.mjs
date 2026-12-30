@@ -172,15 +172,15 @@ function perRow(scope, value) {
 }
 const lastWord = (table) => singular(table.split("_").at(-1));
 /**
- * Whether an average is named per row of the table that does not repeat, as in average_seats_per_flight. One
+ * The table that an average is named per row of, when that table does not repeat, as in average_seats_per_flight. One
  * aircraft makes many flights, so AVG(seats) over flights is right per flight and wrong per aircraft. The SQL is the
  * same for both, so only the measure name can tell. The question cannot: its "per flight" may belong to another
  * average, even one the query leaves out.
  */
 function namedPer(scope, value, name) {
-  if (!leaves(value).every((c) => scope.byId.get(c.r)?.table)) return false;
+  if (!leaves(value).every((c) => scope.byId.get(c.r)?.table)) return;
   const named = [...(name || "").toLowerCase().matchAll(/(?<![a-z])per[^a-z]+([a-z]+)/g)].map((m) => singular(m[1]));
-  return grainOf(scope).some((r) => r.table && named.includes(lastWord(r.table)));
+  return grainOf(scope).find((r) => r.table && named.includes(lastWord(r.table)));
 }
 /** Dates are compared, never added up. */
 const isDate = (e) =>
@@ -223,6 +223,8 @@ export class Checker {
     this.removed = [];
     this.used = new Set();
     this.limits = [];
+    // Averages that count a row of `repeats` once per row of `row`, which only their name says.
+    this.weighted = [];
   }
   describe(scope, id) {
     return scope.byId.get(id)?.name || "a table";
@@ -484,7 +486,13 @@ export class Checker {
     const bad = repeated(scope, value);
     walk(value, (x) => void (x.over && additive.has(x.n) && !x.over.order?.length && refuse("Check the total of a window total. It repeats on every row of its partition. Use GROUP BY in a CTE instead.")));
     if (!bad || ((fn.n === "avg" || isDate(value)) && perRow(scope, value))) return;
-    if (fn.n === "avg" && namedPer(scope, value, name)) return;
+    const per = fn.n === "avg" && namedPer(scope, value, name);
+    if (per) {
+      // The receipt compares the name with the question. Where no group holds a row twice, both readings agree.
+      const { table } = scope.byId.get(bad.r), same = reach(scope, [], scope.grouped).fixed(value) || reach(scope, [bad.r], scope.grouped).whole;
+      this.weighted.push({ at: fn.at, row: per.table, repeats: table, column: table + "." + bad.c, same });
+      return;
+    }
     const table = this.describe(scope, bad.r), row = grain[0]?.table;
     refuse(
       "Check the joins. A row of " + table + " can repeat, so " + fn.n.toUpperCase() + " of " + bad.c + " would count it more than once. Join on every key column, " +

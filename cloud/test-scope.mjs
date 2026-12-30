@@ -423,6 +423,61 @@ assert(texts("commerce",steps,orders("%Y-%m"),orders("%Y-%m")).every(x=>/weekday
 const against="Compare the arrival delay rate by carrier with the overall rate.";
 assert.deepEqual(answer("flights",against,`select carrier,${delay} group by carrier`,`select ${delay}`).flatMap(x=>x.warnings),[]);
 // So do one by customer country and one by supplier country. A second result by customer country leaves the supplier's out.
+// The SQL of an average per flight and per aircraft is the same, so its name is compared with what the question averages.
+const perFlight=(question,column="p.seats",group="",more="")=>answer("flights",question,`select ${group&&group+","}${more}avg(${column}) as average_value_per_flight from flights f join planes p on p.tailnum=f.tailnum ${group&&"group by "+group}`)[0].warnings.filter(w=>/counts one again/.test(w.text)).length;
+for(const [warned,...x] of [
+  [1,"What is the average number of seats of the aircraft that flew?"],
+  [1,"What is the average number of seats per aircraft?"],
+  [1,"How many seats per plane on average?"],
+  [1,"What was the average number of seats per aircraft for flights from JFK?"],
+  [1,"What is the average number of engines of planes used by each airline?","p.engines","f.carrier"],
+  [1,"What is the average delay per flight and the average age of the aircraft?","p.year","","avg(f.arr_delay) as average_delay,"],
+  [1,"Among the aircraft with at least one flight, what is the average number of seats per aircraft?"],
+  [0,"What was the average number of seats per flight for flights with aircraft records?"],
+  [0,"What was the average number of seats per flight and the average age of the aircraft?"],
+  [0,"What was the average number of seats per departure?"],
+  [0,"How many seats did the average flight have?"],
+  [0,"What was the average aircraft size, in seats, on flights from JFK?"],
+  [0,"For flights from JFK, what was the average capacity of the aircraft?"],
+  [0,"What was the average number of plane seats per flight by airline?","p.seats","f.carrier"],
+  [0,"What was the average number of seats by airline?","p.seats","f.carrier"],
+  [0,"What was the average number of seats per aircraft, by tail number?","p.seats","p.tailnum"],
+  // "Per aircraft" belongs to another measure
+  [0,"How many seats did the average flight have, and how many flights were there per aircraft?"],
+  [0,"What was the average number of seats by airline, and the number of flights per aircraft?","p.seats","f.carrier"],
+  [0,"What was the average number of seats by airline and the average delay per aircraft?","p.seats","f.carrier"],
+  [0,"For each airline, show average seats, average delay, and flights per aircraft.","p.seats","f.carrier"],
+  [0,"Compare average seats by airline with miles per aircraft.","p.seats","f.carrier"],
+  [0,"Show average seats by airline as well as total distance per aircraft.","p.seats","f.carrier"],
+  [0,"How many miles did airlines fly per aircraft, and how many seats did flights have on average?"],
+  [0,"For each airline, show the average number of seats on a flight and the average age of the aircraft.","p.seats","f.carrier"],
+  [0,"What was the average number of seats by airline and the average age of the aircraft?","p.seats","f.carrier"],
+  [0,"How many seats per plane did a typical flight have?"],
+  // The aircraft only describes the flight, a group or a filter
+  [0,"What was the average number of seats per aircraft flight?"],
+  [0,"What was the average number of seats per aircraft departure by airline?","p.seats","f.carrier"],
+  [0,"What was the average number of seats per plane, weighted by flights?"],
+  [0,"What was the average number of seats by aircraft manufacturer?","p.seats","p.manufacturer"],
+  [0,"What was the average number of seats per plane manufacturer?","p.seats","p.manufacturer"],
+  [0,"What was the average number of seats in July, excluding Boeing planes?"],
+  [0,"What was the average number of seats by origin, ignoring trips without aircraft records?","p.seats","f.origin"],
+])assert.equal(perFlight(...x),warned,x[0]);
+// Both averages are right when the question compares them, in one query or in two.
+const eachPlane="with used as (select distinct p.tailnum,p.seats from flights f join planes p on p.tailnum=f.tailnum) select ", eachFlight="select avg(p.seats) as average_seats_per_flight from flights f join planes p on p.tailnum=f.tailnum";
+for(const queries of [[eachPlane+`(select avg(seats) from used) as average_seats_per_aircraft,(${eachFlight}) as average_seats_per_flight`],[eachPlane+"avg(seats) as average_seats_per_aircraft from used",eachFlight]])
+  assert.deepEqual(answer("flights","Compare the average number of seats per aircraft with the average number of seats on a flight.",...queries).flatMap(x=>x.warnings),[]);
+// A total, an average of averages and a list of single aircraft do not give the average per aircraft.
+const again=(question,...queries)=>answer("flights",question,...queries).flatMap(x=>x.warnings).filter(w=>/counts one again/.test(w.text)).length;
+assert.equal(again("What is the total number of seats and the average number of seats per aircraft?",eachPlane+"sum(seats) as total_seats from used",eachFlight),1);
+assert.equal(again("What is the average number of seats per aircraft?","with x as (select f.carrier,"+eachFlight.slice(7)+" group by f.carrier) select avg(average_seats_per_flight) as average_seats from x"),1);
+assert.equal(again("What is the average number of seats per aircraft?",eachFlight,"select p.tailnum,"+eachFlight.slice(7)+" group by p.tailnum"),1);
+const compared="Compare the average number of seats per aircraft with the average number of seats on a flight.";
+const largest=key=>`with u as (select ${key},max(p.seats) as seats from flights f join planes p on p.tailnum=f.tailnum group by ${key}) select avg(seats) as average_seats from u`;
+assert.deepEqual(["p.tailnum","f.tailnum","f.rownames","f.carrier"].map(key=>again(compared,largest(key),eachFlight)),[0,0,1,1]);
+// A driver qualifies once in a race, so per driver and per result are the same there.
+const qualified=group=>answer("racing","What was the average number of career wins per driver?",`select ${group&&"q.raceId,"}avg(d.totalRaceWins) as average_wins_per_result from races_qualifying_results q join drivers d on d.id=q.driverId ${group}`)[0].warnings.length;
+assert.deepEqual([qualified(""),qualified("group by q.raceId")],[1,0]);
+
 const byCountry=side=>`select ${profit} ${side} group by n_name`;
 assert.deepEqual(answer("commerce",twoRoles,byCountry(buyers),byCountry(sellers)).flatMap(x=>x.warnings),[]);
 assert(answer("commerce",twoRoles,byCountry(buyers),byCountry(buyers)).every(x=>x.warnings.some(w=>/names the supplier’s nation/.test(w.text))));
