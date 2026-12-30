@@ -1,0 +1,48 @@
+table: lineitem
+keys: [[l_orderkey, l_linenumber]]
+words: [line, item, delivery, shipment, shipped, ship, order line, volume, size, sell, sold, buy, bought, purchase, supply]
+columns:
+  l_commitdate:
+    words: [late, on time, delay, overdue, deadline]
+  l_discount:
+    words: [discount, net]
+  l_extendedprice:
+    words: [price, revenue, earn, earned, sales, sale, sell, sold, turnover, profit, margin, value, spend, spent, worth]
+  l_linenumber:
+  l_orderkey:
+  l_partkey:
+    words: [part, product]
+  l_quantity:
+    words: [quantity, unit, volume, item, size]
+  l_receiptdate:
+    words: [late, on time, delay, overdue]
+  l_shipmode:
+    words: [ship mode, shipping mode, transport, shipped, shipment, shipping]
+    values: [SHIP, AIR, REG AIR, FOB, RAIL, TRUCK, MAIL]
+  l_suppkey:
+    words: [supplier, vendor]
+dates:
+  receipt date: {day: [l_receiptdate], words: [received, receipt, arrived, arriving, delivered, deliveries, delivery]}
+  commit date: {day: [l_commitdate], words: [commit, committed, promised, due]}
+metrics:
+  revenue:
+    description: Net sales after discounts, before tax. Round to cents after summing.
+    date: order date
+    sql: sum(lineitem.l_extendedprice * (1 - lineitem.l_discount))
+  orders:
+    description: Number of different orders.
+    date: order date
+    sql: count(distinct lineitem.l_orderkey)
+    same_as: [count(distinct orders.o_orderkey)]
+  deliveries:
+    description: Delivered line items, grouped by customer nation, dated by l_receiptdate.
+    date: receipt date
+    sql: count(lineitem.l_orderkey)
+  gross_profit:
+    description: Net revenue minus supplier cost. Join partsupp on both its supplier and part keys.
+    date: order date
+    sql: sum(lineitem.l_extendedprice * (1 - lineitem.l_discount) - lineitem.l_quantity * partsupp.ps_supplycost)
+  late_rate:
+    description: Fraction of lines received after l_commitdate.
+    date: receipt date
+    sql: avg(lineitem.l_receiptdate > lineitem.l_commitdate)

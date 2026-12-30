@@ -1,5 +1,6 @@
-import datetime, json, os, re, sqlite3, sys, yaml
+import datetime, json, os, re, sqlite3, sys
 from pathlib import Path
+from pieces import load, names, schema_text
 root=Path(sys.argv[1])
 PARTS=['day','year','month','monthday']
 word=lambda x: isinstance(x,str) and x.strip()
@@ -33,12 +34,13 @@ def check_review(case):
 release={'revision':os.getenv('CI_COMMIT_SHA','development'),'models':{}}
 for name,count in dict(delivery=2,flights=5,racing=47,commerce=8).items():
     folder=root/name
-    y=(folder/'schema.yml').read_text()
+    files={n:(folder/n).read_text(encoding='utf-8') for n in names(folder)}
     skills=(folder/'skills.md').read_text()
     checks=(folder/'checks.json').read_text()
     # Before anything reads these files, because an error or a listing would repeat the key in the job log.
-    assert not re.search(r'(?i)glpat-|github_pat_|sk-(or-v1-)?[a-z0-9]{16}|PRIVATE KEY',y+skills+checks)
-    model=yaml.safe_load(y)
+    assert not re.search(r'(?i)glpat-|github_pat_|sk-(or-v1-)?[a-z0-9]{16}|PRIVATE KEY',''.join(files.values())+skills+checks)
+    y=schema_text(files)
+    model=load(y)
     tables=model['tables']
     assert model['dataset']==name and len(tables)==count and model['metrics']
     assert len(skills)>50 and len(y)+len(skills)<32000

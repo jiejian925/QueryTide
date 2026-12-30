@@ -1,0 +1,9 @@
+table: nation
+keys: [[n_nationkey], [n_name]]
+words: [country, nation, national]
+columns:
+  n_name:
+    words: [country]
+    values: [[ALGERIA, Algerian], [ARGENTINA, Argentine, Argentinian], [BRAZIL, Brazilian], [CANADA, Canadian], [EGYPT, Egyptian], [ETHIOPIA, Ethiopian], [FRANCE, French], [GERMANY, German], [INDIA, Indian], [INDONESIA, Indonesian], [IRAN, Iranian], [IRAQ, Iraqi], [JAPAN, Japanese], [JORDAN, Jordanian], [KENYA, Kenyan], [MOROCCO, Moroccan], [MOZAMBIQUE, Mozambican], [PERU, Peruvian], [CHINA, Chinese], [ROMANIA, Romanian], [SAUDI ARABIA, Saudi, Saudi Arabian], [VIETNAM, Vietnamese], [RUSSIA, Russian], [UNITED KINGDOM, UK, Britain, British], [UNITED STATES, US, USA, United States of America, American]]
+  n_nationkey:
+  n_regionkey:

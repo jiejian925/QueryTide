@@ -1,0 +1,12 @@
+table: customer
+keys: [[c_custkey], [c_name]]
+words: [customer, buyer, client, account]
+columns:
+  c_custkey:
+  c_mktsegment:
+    words: [market segment, industry]
+    values: [BUILDING, AUTOMOBILE, MACHINERY, HOUSEHOLD, FURNITURE]
+  c_name:
+    words: [customer]
+  c_nationkey:
+    words: [country, nation]

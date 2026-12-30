@@ -101,9 +101,9 @@ assert.deepEqual((await ask([[broken],[broken]],{release:old})).first.warning,tw
 
 // Files with keys and no scope come from before metrics had dates. Lateness is still dated by the receipt and not by the order.
 const studio=JSON.parse(readFileSync("hosted/_studio.json")), files=studio.files.commerce;
-const early={...files,"schema.yml":files["schema.yml"].replace(/\nscope:\n(?:  .*\n)+/,"\n").replace(/^    date: .*\n/gm,"")};
+const {yaml:text}=built.models.commerce, early={"schema.yml":text.replace(/\nscope:\n(?:  .*\n)+/,"\n").replace(/^    date: .*\n/gm,""),"skills.md":files["skills.md"],"checks.json":files["checks.json"]};
 assert(!early["schema.yml"].includes("date: receipt"));
-const keyed={revision:"early",models:{...structuredClone(built.models),commerce:validateFiles("commerce",early,studio)}};
+const keyed={revision:"early",models:{...structuredClone(built.models),commerce:validateFiles("commerce",early,{...studio,files:{commerce:early}})}};
 const late=(from,day)=>query(`select avg(l.l_receiptdate>l.l_commitdate) as late_rate from ${from} where ${day}>='1997-01-01' and ${day}<'1998-01-01'`,{measures:["late_rate"]});
 const lateness={release:keyed,dataset:"commerce",question:"What was the late rate in 1997?"};
 assert.equal((await ask([[late("lineitem l","l.l_receiptdate")]],lateness)).first.warning,undefined);

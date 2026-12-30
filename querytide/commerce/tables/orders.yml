@@ -1,0 +1,13 @@
+table: orders
+keys: [[o_orderkey]]
+words: [order, purchase, basket, volume, placed, buy, bought, buying]
+columns:
+  o_custkey:
+    words: [customer, buyer, client]
+  o_orderdate:
+  o_orderkey:
+  o_orderpriority:
+    words: [priority, urgency]
+    values: [['1-URGENT', urgent], ['2-HIGH', high priority], ['3-MEDIUM', medium priority], ['4-NOT SPECIFIED', not specified], ['5-LOW', low priority]]
+dates:
+  order date: {day: [o_orderdate], through: '1998-08-02', words: [ordered, placed, sold, bought, purchased, order dates]}

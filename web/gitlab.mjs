@@ -1,7 +1,8 @@
-import {parse,parseDocument} from "yaml";
+import {parseDocument} from "yaml";
 import {expression} from "./sql.mjs";
 import {formulas} from "./guard.mjs";
 import {statement} from "./analysis.mjs";
+import {load,schemaText} from "./pieces.mjs";
 import {definition,faultOf,reviewedCases,wording} from "./reviewed.mjs";
 import {createRemoteJWKSet,jwtVerify} from "jose";
 const project="90796439", enc=encodeURIComponent;
@@ -80,9 +81,9 @@ function scoped({scope,tables,metrics,coverage}){
 export function validateFiles(db,files,reference){
   const names=Object.keys(reference.files[db]);
   safe(names.length===Object.keys(files).length && names.every(n=>clean(files[n],n)),"Keep the model files complete and free of credentials.");
-  const load=s=>parse(s,{maxAliasCount:0,schema:"core"});
-   safe(files["schema.yml"].length+files["skills.md"].length<32000,"Keep the model under 32,000 characters.");
-  const model=load(files["schema.yml"]),expected=reference.models[db];
+  const yaml=schemaText(files);
+  safe(yaml.length+files["skills.md"].length<32000,"Keep the model under 32,000 characters.");
+  const model=load(yaml),expected=reference.models[db];
   safe(model.dataset===db && model.dialect==="sqlite","Dataset or SQL dialect mismatch.");
   safe(JSON.stringify(model.tables)===JSON.stringify(expected.tables),"Physical columns differ from the deployed database.");
   safe(JSON.stringify(model.coverage)===JSON.stringify(expected.coverage),"Date coverage differs from the warehouse.");
@@ -105,7 +106,7 @@ export function validateFiles(db,files,reference){
   // A changed metric is no fault: its reviewed answers wait until they are checked again.
   for(const x of reviewed)statement(model,{...x,parameters:[]});
   for(const n of names.filter(n=>n.endsWith(".yml")&&n!=="schema.yml"))load(files[n]);
-  return {...expected,yaml:files["schema.yml"],skills:files["skills.md"],reviewed,
+  return {...expected,yaml,skills:files["skills.md"],reviewed,
     // Files written before keys existed use the keys and formulas shipped with this build.
     ...(model.keys&&{keys:model.keys,metrics:model.scope?model.metrics:dated(model.metrics,expected.metrics)}),...(model.scope&&{scope:model.scope})};
 }
@@ -116,9 +117,12 @@ function checked(data,reference){
   }
   return {revision:data.revision,pipeline:Number(data.pipeline),models,files:data.files};
 }
+const sameNames=(a,b)=>Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(n=>Object.hasOwn(b,n));
 async function snapshot(env,reference){
   const {data,etag}=await read(env,stage);
-  return {data:data&&data.pipeline>=reference.pipeline?data:reference,etag};
+  // Files stored under another layout, by an earlier or a later build of the site, cannot be edited with this one.
+  const fits=data&&Object.entries(reference.files).every(([db,files])=>sameNames(files,data.files[db]||{}));
+  return {data:fits&&data.pipeline>=reference.pipeline?data:reference,etag};
 }
 async function publish(env,bundle,reference,expected){
   const {data,etag}=await read(env,production);
@@ -169,7 +173,7 @@ async function propose({api,head},db,branch,title,files,description){
     return {commit:c.id,merge:mr.iid,branch,url:mr.web_url};
   }catch{return {commit:c.id,branch,warning:"Branch pushed. Open a merge request in GitLab."}}
 }
-export const joins=yaml=>parse(yaml,{maxAliasCount:0,schema:"core"}).relationships;
+export const joins=yaml=>load(yaml).relationships;
 /** The main branch as last read, which is where a corrected answer goes. */
 export const mainFiles=async(env,reference)=>(await snapshot(env,reference)).data;
 /** checks.json with one line for each part of a reviewed case, so that a merge request shows what changed. */
@@ -229,7 +233,7 @@ export async function studioAPI(request,env,reference){
     let snap=current.data;
     const live=(await read(env,production)).data||reference;
     const status=()=>respond({revision:snap.revision,pipeline:snap.pipeline,files:snap.files[db],production:live.revision,
-      active:{'schema.yml':live.models[db].yaml,'skills.md':live.models[db].skills},
+      active:{yaml:live.models[db].yaml,skills:live.models[db].skills},
       history:(live.previous||[]).map(x=>x.revision),connection:info||null});
     if(action==="open")return status();
     if(action==="connect"){
@@ -283,4 +287,4 @@ export async function studioAPI(request,env,reference){
   }
 }
 /** The reason in words for the owner. Any other error could quote a file or a request. */
-export const said=e=>/^(GitLab returned|Connect GitLab|Another release|Main has|Required project|Use querytide|A valid api|No changes|A join|A unique key|A metric formula|Physical columns|Date coverage|Dataset or|Include a reviewed|Missing grain|Keep the model|Enter a short|Production changed|Check the (?:wordings|date|shape) of|Two reviewed|Protect the)/.test(e.message)?e.message:"Request failed. Check the model syntax, connection and revision.";
+export const said=e=>/^(GitLab returned|Connect GitLab|Another release|Main has|Required project|Use querytide|A valid api|No changes|A join|A unique key|A date, role|A metric formula|Physical columns|Date coverage|Dataset or|Include a reviewed|Missing grain|Keep the model|Enter a short|Production changed|Check the (?:wordings|date|shape) of|Two reviewed|Protect the)/.test(e.message)?e.message:"Request failed. Check the model syntax, connection and revision.";

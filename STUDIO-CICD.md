@@ -8,6 +8,25 @@ Sign in as site owner and open [Admin](https://querytide.vibrantgoldfish3.chatgp
 
 STUDIO_KEY is a stable server secret containing 32 random bytes encoded in base64. Only encrypted token material and display metadata go into the private bucket. Reconnect after replacing the key. Disconnect clears the stored credential. Revoke the token separately at GitLab.
 
+## The files of Global Commerce
+
+| File | What it holds |
+| --- | --- |
+| `model.yml` | The list of tables and the columns that join them. Also the date coverage, the default date, and which country is the customer's and which the supplier's. |
+| `tables/<table>.yml` | One file for each of the eight tables: its columns, unique keys, everyday words, stored values, date columns and metrics. |
+| `skills.md`, `checks.json` | Guidance for the AI, and the SQL tests. |
+
+- A metric belongs to the table whose rows it adds up or counts. All five read order lines, so they are in `tables/lineitem.yml`. Inside a `sql` line, write each column as `table.column`.
+- In the lists of a table file, write the column alone, such as `day: [o_orderdate]`.
+- The AI gets the columns, keys and metrics of all files as one text, in the order of `tables` in `model.yml`. The words, values, dates and comments stay out of it.
+- A part that is misspelled, empty or defined twice is refused instead of ignored. When the shape of a file is wrong, Validate names the file. When a column or date does not exist, it names the kind of mistake.
+
+[pieces.mjs](web/pieces.mjs) joins the files on the site and [pieces.py](ci/pieces.py) does so in GitLab. `cloud/test-studio.mjs` checks that both give the same text. A release stores that text, so releases from before the split can still be restored. **Compare live** shows it too, sorted, because production has no separate files.
+
+A site built before the split expects `schema.yml`. Until the newer site is published, `sync_studio`, `release_models` and **Refresh from GitLab** fail there and its answers stay as they are. If you go back to such a site after a newer release, its answers keep working, but Studio cannot edit Commerce there, and flagged Commerce answers cannot be compared or sent. After the next commit to main it cannot refresh, so no dataset can be edited until the newer site is back.
+
+The other three datasets keep one `schema.yml`.
+
 ## Review and recovery
 
 1. Connected Studio opens with a GitLab refresh. A pull requires protected main, the exact commit and a successful push pipeline with both required jobs. Without a token, Studio reads the signed snapshot or packaged baseline.

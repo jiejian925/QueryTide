@@ -1,0 +1,10 @@
+table: partsupp
+keys: [[ps_partkey, ps_suppkey]]
+words: [supplier, vendor, supply]
+columns:
+  ps_partkey:
+    words: [part, product]
+  ps_suppkey:
+    words: [supplier, vendor]
+  ps_supplycost:
+    words: [supply cost, profit, margin, gross]

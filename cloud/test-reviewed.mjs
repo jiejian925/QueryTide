@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {dirname,join} from "node:path";
 import {DatabaseSync} from "node:sqlite";
 import {parse} from "../web/node_modules/yaml/dist/index.js";
 import {generateKeyPair,exportJWK,SignJWT} from "../web/node_modules/jose/dist/webapi/index.js";
@@ -43,7 +43,7 @@ function runner(shape){
   };
 }
 function fixture(db,right,wrong,given){
-  const model=parse(bundle.files[db]["schema.yml"]), shape=used(model,right,wrong);
+  const model=parse(bundle.models[db].yaml), shape=used(model,right,wrong);
   const real=given||Object.fromEntries(shape.tables.map(t=>[t,rowsOf(db,spread(t,shape.columns[t],rowsOf(db,"select max(rowid) as n from "+t)[0].n))]));
   return buildFixture(model,right,wrong,real,runner(shape));
 }
@@ -76,7 +76,7 @@ function site(){
     if(path.endsWith("/pipelines"))return Response.json([{sha:head,id:pipelineId,status:"success"}]);
     if(path.endsWith("/jobs"))return Response.json(["schema_contracts","querytide_model"].map(name=>({name,status:"success"})));
     if(path.includes("/repository/files/")){
-      const [db,f]=path.split("/").slice(-2);
+      const [db,...rest]=path.split("/querytide/")[1].split("/"), f=rest.join("/");
       return Response.json({content:Buffer.from(files[db][f]).toString("base64")});
     }
     if(path.endsWith("/commits")){commits.push(JSON.parse(opts.body));return Response.json({id:"abc"})}
@@ -96,7 +96,7 @@ function site(){
     /** Merge new files into main, build the release as the pipeline does, and publish it with a signed identity. */
     async release(changed){
       files=structuredClone(files);
-      for(const {file_path,content} of changed){const [,db,name]=file_path.split("/");files[db][name]=content}
+      for(const {file_path,content} of changed){const [,db,...rest]=file_path.split("/");files[db][rest.join("/")]=content}
       head=crypto.randomUUID().replaceAll("-","").padEnd(40,"0");
       const built={...contracts(files),revision:head,files};
       const identity=await new SignJWT({ref:"main",ref_type:"branch",ref_protected:"true",project_id:"90796439",sha:head,pipeline_source:"push",pipeline_id:String(++pipelineId)})
@@ -113,7 +113,10 @@ function contracts(files){
     cpSync("ci",join(at,"ci"),{recursive:true});
     for(const [db,list] of Object.entries(files)){
       mkdirSync(join(at,"models",db),{recursive:true});
-      for(const [name,text] of Object.entries(list))writeFileSync(join(at,"models",db,name),text);
+      for(const [name,text] of Object.entries(list)){
+        mkdirSync(dirname(join(at,"models",db,name)),{recursive:true});
+        writeFileSync(join(at,"models",db,name),text);
+      }
     }
     const run=script=>execFileSync("python",[script,"models"],{cwd:at,encoding:"utf8",stdio:"pipe",env:{...process.env,PYTHONUTF8:"1"}});
     run("ci/contracts.py");run("ci/bundle.py");
@@ -226,9 +229,9 @@ for(const p of [pairs.find(x=>x.kind==="missing"&&x.dataset==="flights"),pairs.f
   assert.deepEqual([replaced.length,replaced.at(-1).question,replaced.at(-1).review.variants],[cases.length,p.question,[variant]]);
 
   // Its metric gets a new definition: no reuse until the owner has checked the answer again.
-  const metric=added.review.metrics[0], schema=parse(built.files[dataset]["schema.yml"]), known=Object.keys(schema.metrics);
+  const metric=added.review.metrics[0], file=dataset==="commerce"?"tables/lineitem.yml":"schema.yml", schema=parse(built.files[dataset][file]), known=Object.keys(schema.metrics);
   schema.metrics[metric||known[0]].description+=" Changed.";
-  const later=await s.release([{file_path:"querytide/"+dataset+"/schema.yml",content:JSON.stringify(schema)}]);
+  const later=await s.release([{file_path:"querytide/"+dataset+"/"+file,content:JSON.stringify(schema)}]);
   assert.equal(later.models[dataset].reviewed.length,1);
   assert.equal((await s.ask(dataset,p.question,{only:"reviewed"})).decision,null);
   const {again}=await s.desk("list");

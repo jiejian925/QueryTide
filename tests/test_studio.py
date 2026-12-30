@@ -214,13 +214,19 @@ def test_contracts_refuse_a_pasted_key(tmp_path, pasted):
 
     result = run()
     assert result.returncode == 0, result.stderr
-    for name in ["schema.yml", "skills.md", "checks.json"]:
-        file = models / "flights" / name
+    for name in [
+        "flights/schema.yml",
+        "flights/skills.md",
+        "flights/checks.json",
+        "commerce/model.yml",
+        "commerce/tables/orders.yml",
+    ]:
+        file = models / name
         safe = file.read_text()
         # In a question for checks.json, so that the file stays valid JSON.
         file.write_text(
             safe.replace("Which", pasted + " Which", 1)
-            if name == "checks.json"
+            if name.endswith("checks.json")
             else safe + "\n" + pasted + "\n"
         )
         assert pasted in file.read_text()

@@ -1,0 +1,8 @@
+table: region
+keys: [[r_regionkey], [r_name]]
+words: [region, continent]
+columns:
+  r_name:
+    words: [region]
+    values: [[AFRICA, African], [AMERICA, Americas, American region], [ASIA, Asian], [EUROPE, European], [MIDDLE EAST, Middle Eastern]]
+  r_regionkey:

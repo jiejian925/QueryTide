@@ -1,0 +1,9 @@
+table: supplier
+keys: [[s_suppkey], [s_name]]
+words: [supplier, vendor]
+columns:
+  s_name:
+    words: [supplier]
+  s_nationkey:
+    words: [country, nation]
+  s_suppkey:

@@ -1,0 +1,33 @@
+# How the tables of Global Commerce connect. Each table has its own file in the tables folder.
+dataset: commerce
+dialect: sqlite
+coverage:
+- '1992-01-01'
+- '1998-12-31'
+grain: One line per order and line number
+tables:
+- lineitem
+- orders
+- customer
+- nation
+- region
+- part
+- supplier
+- partsupp
+# The columns that join two tables.
+relationships:
+- lineitem.l_orderkey = orders.o_orderkey
+- orders.o_custkey = customer.c_custkey
+- customer.c_nationkey = nation.n_nationkey
+- nation.n_regionkey = region.r_regionkey
+- lineitem.l_suppkey = supplier.s_suppkey
+- supplier.s_nationkey = nation.n_nationkey
+- lineitem.l_partkey = part.p_partkey
+- lineitem.l_partkey = partsupp.ps_partkey AND lineitem.l_suppkey = partsupp.ps_suppkey
+# Read by the checks after a query, and never sent to the AI.
+scope:
+  default_date: order date
+  roles:
+    nation: {customer.c_nationkey: [customer, buyer], supplier.s_nationkey: [supplier, vendor]}
+  words:
+    lacks: [heavy, light, bulky]

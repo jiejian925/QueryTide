@@ -102,7 +102,7 @@ async function reviewDesk(r,env){
     if(!Object.hasOwn(main.models,db||""))return fail("Unknown dataset.",400);
     const model=rulesOf(main.models[db],db), {queries,compiled}=readQueries(model,db,body.question,body.queries);
     if(action==="check"){
-      const shape={tables:model.tables,keys:model.keys,relationships:joins(main.files[db]["schema.yml"])};
+      const shape={tables:model.tables,keys:model.keys,relationships:joins(main.models[db].yaml)};
       const answer={queries:queries.map(({metrics,...x})=>x),compiled,shape};
       if(db!=="commerce")return json(answer);
       const wrong=(Array.isArray(body.wrong)?body.wrong:[]).filter(x=>typeof x==="string").slice(0,4);

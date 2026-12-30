@@ -1,0 +1,10 @@
+table: part
+keys: [[p_partkey]]
+words: [part, product, item]
+columns:
+  p_brand:
+  p_name:
+    words: [part]
+  p_partkey:
+  p_type:
+    words: [material, finish]
