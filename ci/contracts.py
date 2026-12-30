@@ -23,11 +23,13 @@ for name,count in dict(delivery=2,flights=5,racing=47,commerce=8).items():
     folder=root/name
     y=(folder/'schema.yml').read_text()
     skills=(folder/'skills.md').read_text()
+    checks=(folder/'checks.json').read_text()
+    # Before anything reads these files, because an error or a listing would repeat the key in the job log.
+    assert not re.search(r'(?i)glpat-|github_pat_|sk-(or-v1-)?[a-z0-9]{16}|PRIVATE KEY',y+skills+checks)
     model=yaml.safe_load(y)
     tables=model['tables']
     assert model['dataset']==name and len(tables)==count and model['metrics']
     assert len(skills)>50 and len(y)+len(skills)<32000
-    assert not re.search(r'glpat-|sk-(or-v1-)?[a-z0-9]{16}|PRIVATE KEY',y+skills)
     for link in model['relationships']:
         for pair in link.split(' AND '):
             left,right=pair.split(' = ')
@@ -61,7 +63,7 @@ for name,count in dict(delivery=2,flights=5,racing=47,commerce=8).items():
         assert all(name in dates for name in [scope['default_date'],*(m['date'] for m in model['metrics'].values() if isinstance(m,dict) and 'date' in m)])
         for rule in scope.get('filters',[]):
             db.execute(f'select 1 from {rule.split(".")[0]} where {rule}')
-    tests=json.loads((folder/'checks.json').read_text())
+    tests=json.loads(checks)
     for case in tests:
         for table,rows in case['sample'].items():
             for row in rows:

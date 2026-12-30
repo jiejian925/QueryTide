@@ -116,7 +116,10 @@ async function plan(r, env) {
       for(const [i,query] of compiled.entries()){
         const now=performance.now();
         const faster=route(model,query.sql);
-        const run=async sql=>(await env.DB.prepare(sql).bind(...query.args).all()).results;
+        const run=async sql=>{
+          try{return (await env.DB.prepare(sql).bind(...query.args).all()).results}
+          catch(e){e.database=true;throw e}
+        };
         let rows;
         if(faster&&await useTotals(env)){
           // The totals can be taken away for a reload while this Worker keeps running.
@@ -155,7 +158,7 @@ async function plan(r, env) {
         continue;
       }
       // A second try that fits the question less well is no improvement.
-      if(kept&&draft.warnings>kept.warnings){draft=kept;kept=null}
+      if(kept&&draft.warnings>kept.warnings){draft=kept;kept=null;decision=draft.decision}
       return await deliver(draft,kept);
     }catch(failure){
       let e=failure;
@@ -167,11 +170,13 @@ async function plan(r, env) {
       }
       if(e instanceof ModelFailure)return failed(id,e,owner,q);
       const message=String(e.message||""), cut=e instanceof CutOff;
+      // Only the database has a time limit. SQLITE_ERROR marks a mistake in the SQL, whose names can sound like one.
+      const limit=e.database&&!message.includes("SQLITE_ERROR")&&/timeout|timed out|overloaded|exceeded|reset/i.test(message);
       issue=cut?"The model returned an incomplete answer.":/^(Use |Check |Only |Missing |The query)/.test(message)?message:
-        /timeout|timed out|overloaded|exceeded|reset/i.test(message)?"This query exceeded the cloud database time limit.":
+        limit?"This query exceeded the cloud database time limit.":
         message.includes("D1_ERROR")?"The generated SQL did not run in SQLite.":"The model returned an invalid response.";
       console.warn("Query failure",db,attempt,issue,message.match(/no such (?:table|column|function): [\w.]+/i)?.[0]||"");
-      if(mended||/timeout|timed out|overloaded|exceeded|reset/i.test(message))break;
+      if(mended||limit)break;
       mended=true;
       data.correction={issue:cut?"Your last reply was empty or cut off. Return the whole JSON.":/^(D1_ERROR:|Check |Use |Only |Missing |The query)/.test(message)?message.slice(0,420):"Check SQLite syntax, field names and JSON.",previous:bare(decision?.queries)};
     }

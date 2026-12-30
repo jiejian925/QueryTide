@@ -177,7 +177,10 @@ def test_portable_ci(tmp_path, source):
     assert run().returncode != 0
 
 
-def test_contracts_refuse_a_pasted_key(tmp_path):
+@pytest.mark.parametrize(
+    "pasted", [pasted, "sk-" + "aB3xY9Qw" * 6, "github_" + "pat_" + "0a1B" * 8]
+)
+def test_contracts_refuse_a_pasted_key(tmp_path, pasted):
     models = copytree(root / "querytide", tmp_path / "querytide")
 
     def run():
@@ -191,10 +194,20 @@ def test_contracts_refuse_a_pasted_key(tmp_path):
 
     result = run()
     assert result.returncode == 0, result.stderr
-    skills = models / "flights" / "skills.md"
-    skills.write_text(skills.read_text() + "\n" + pasted + "\n")
-    result = run()
-    assert result.returncode != 0 and "assert not re.search" in result.stderr
+    for name in ["schema.yml", "skills.md", "checks.json"]:
+        file = models / "flights" / name
+        safe = file.read_text()
+        # In a question for checks.json, so that the file stays valid JSON.
+        file.write_text(
+            safe.replace("Which", pasted + " Which", 1)
+            if name == "checks.json"
+            else safe + "\n" + pasted + "\n"
+        )
+        assert pasted in file.read_text()
+        result = run()
+        assert result.returncode != 0 and "assert not re.search" in result.stderr, name
+        assert pasted[:16] not in result.stdout + result.stderr, "Kept out of the job log"
+        file.write_text(safe)
 
 
 class Remote:

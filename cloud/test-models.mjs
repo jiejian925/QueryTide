@@ -141,6 +141,40 @@ for(const content of ["Request timed out","limit exceeded","I am sorry"]){
   assert.match(a.detail,/^The model returned an invalid response/,content);
   assert.equal((await (await site([words,reply(right)])).ask()).status,200,content);
 }
+// A name in the SQL that sounds like a time limit is no time limit. The mistake is repaired like any other.
+{
+  const s=await site([reply([query("select sum(exceeded) as "+pair.measure+" from flights")]),reply(right)]);
+  assert.deepEqual([(await s.ask()).status,s.sent.length],[200,2]);
+}
+{
+  const counted=name=>reply([{title:"Orders",sql:"select count(*) as "+name+" from orders",parameters:[],fields:[],measures:[name]}]);
+  const failing=fault=>({env:{DB:{prepare:()=>({bind:()=>({all:async()=>{throw Error("D1_ERROR: "+fault)}})})}}});
+  const asked={dataset:"commerce",question:"How many orders are there?"};
+  const wrong=await site([counted("exceeded_count")],failing("misuse of aliased window function exceeded_count: SQLITE_ERROR"));
+  assert.match((await wrong.ask(asked)).detail,/^The generated SQL did not run/);
+  // A real limit stays one, also when the SQL has the same word in it.
+  for(const [name,fault] of [["orders","D1 DB storage operation exceeded timeout which caused object to be reset."],["overloaded","D1 DB is overloaded. Requests queued for too long."]]){
+    const slow=await site([counted(name)],failing(fault)), a=await slow.ask(asked);
+    assert.match(a.detail,/^This query exceeded the cloud database time limit/,fault);
+    assert(slow.sent.length<wrong.sent.length,"A real limit is not tried again");
+  }
+}
+// When the first answer is kept over a worse second one and then fails, the repair is about the first.
+{
+  const asked={dataset:"commerce",question:"How many orders were there in 1997 for BUILDING?"};
+  const counted=(count,where)=>reply([{title:"Orders",sql:"select "+count+" as orders from orders"+where,parameters:where?["1997-01-01","1998-01-01"]:[],fields:[],measures:["orders"]}]);
+  const s=await site([counted("exceeded(o_orderkey)"," where o_orderdate>=? and o_orderdate<?"),counted("count(o_orderkey)","")],
+    {env:{DB:{prepare:()=>({bind:()=>({all:async()=>{throw Error("D1_ERROR: no such function: exceeded: SQLITE_ERROR")}})})}}});
+  await s.ask(asked);
+  const {correction}=JSON.parse(s.sent[2].messages[1].content);
+  assert.match(correction.issue,/no such function: exceeded/);
+  assert.match(correction.previous[0].sql,/exceeded/);
+}
+// An answer of any shape is repaired once, and never breaks the handling of its own error.
+for(const queries of [{flatMap:1},[{sql:{toString:1}}],[{sql:[{toString:null}]}],[null],"exceeded"]){
+  const s=await site([reply(queries),reply(right)]);
+  assert.deepEqual([(await s.ask()).status,s.sent.length],[200,2],JSON.stringify(queries));
+}
 // Queries that never run also stop at three calls to the same model.
 {
   const s=await site([reply([query("select nothing from flights")])]), a=await s.ask();
