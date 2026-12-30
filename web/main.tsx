@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BookOpen, Check, CodeXml, FlaskConical, History, Settings2, Table2 } from "lucide-react";
+import { BookOpen, Check, CodeXml, Flag, FlaskConical, History, Settings2, Table2 } from "lucide-react";
 import { Answer } from "./answer";
 import { AddToBoard, Board, BoardNotice, BoardTray } from "./board";
 import { fromBoard, remember, startsOnBoard, useBack, useBoards } from "./boards";
 import { Commerce } from "./commerce";
 import { Dialog, Frame } from "./frame";
 import type { MenuItem } from "./frame";
-import { failure, offersDeepSeek, setModel, useModel } from "./model";
+import { failure, flaggedText, offersDeepSeek, setModel, useModel } from "./model";
 import type { Model } from "./model";
 import { Benchmark, Benchmarks, Catalog, Details, Records } from "./panels";
+import { Queue } from "./queue";
 import Studio from "./studio";
 import { dailyWave, filterKey, sentence, titles, totals } from "./view";
 import { Workbench } from "./workbench";
@@ -231,6 +232,7 @@ function App() {
     { text: "Metric catalog", icon: BookOpen, run: () => P("Metric catalog") },
     { text: "History", icon: History, run: () => P("History") },
     { text: "Benchmarks", icon: FlaskConical, run: () => go("tests") },
+    ...(cloud && c?.admin ? [{ text: flaggedText(account?.flags), icon: Flag, href: "#review" }] : []),
     ...(!pack && (!cloud || c?.admin) ? [{ text: "Developer", icon: CodeXml, run: () => go("studio") }] : []),
     ...(!pack ? [{ text: "AI questions", icon: Settings2, run: () => P("AI questions") }] : []),
   ];
@@ -429,6 +431,7 @@ function Root() {
   }, []);
   if (cloud && ["#studio", "#admin"].includes(route))
     return <Workbench db={picked === "commerce" ? "commerce" : db} admin={route === "#admin"} />;
+  if (cloud && route === "#review") return <Queue db={picked === "commerce" ? "commerce" : db} />;
   return cloud && picked === "commerce" ? <Commerce /> : <App />;
 }
 createRoot(document.getElementById("root")!).render(<Root />);

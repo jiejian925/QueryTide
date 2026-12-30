@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, CodeXml, History, Plus, Settings2 } from "lucide-react";
+import { BookOpen, CodeXml, Flag, History, Plus, Settings2 } from "lucide-react";
 import { Answer } from "./answer";
 import { AddToBoard, Board, BoardNotice, BoardTray } from "./board";
 import { fromBoard, remember, startsOnBoard, useBack, useBoards } from "./boards";
 import { Sea } from "./charts";
 import { Dialog, Frame } from "./frame";
-import { failure, offersDeepSeek, setModel, useModel } from "./model";
+import { failure, flaggedText, offersDeepSeek, setModel, useModel } from "./model";
 import type { Model } from "./model";
 import { waveOf } from "./view";
 import type { Scope } from "./view";
@@ -91,7 +91,7 @@ export function Commerce() {
         body: JSON.stringify({ dataset: "commerce", question: text, previous, fresh, model: to }),
       });
       const body = await response.json();
-      const { decision, results, revision, detail, cached, answered_by } = body;
+      const { decision, results, revision, detail, cached, answered_by, review } = body;
       if (decision?.action === "clarify") {
         clarification.current = { question: text, clarification: decision.message };
         Q("");
@@ -110,8 +110,9 @@ export function Commerce() {
         revision,
         cached,
         answered_by,
+        review,
         previous,
-        plan: { question: text, queries: decision.queries },
+        plan: { question: text, queries: decision.queries, ...(review && { review }) },
         assumptions: decision.assumptions,
       };
       show(item);
@@ -146,6 +147,7 @@ export function Commerce() {
         ...(history.length ? [{ text: "History", icon: History, run: () => P("History") }] : []),
         ...(account?.admin
           ? [
+              { text: flaggedText(account.flags), icon: Flag, href: "#review" },
               { text: "Developer", icon: CodeXml, href: "#studio" },
               { text: "GitLab settings", icon: Settings2, href: "#admin" },
             ]
@@ -157,11 +159,11 @@ export function Commerce() {
         note: !account
           ? undefined
           : !account.live
-            ? "The AI is unavailable."
+            ? "The AI is unavailable. Questions with a reviewed answer still work."
             : account.admin
               ? "You can ask the AI without a limit."
               : (left ?? 10) + " of 10 AI questions left. The six hours start with the first one.",
-        busy: busy || !account?.live,
+        busy: busy || !account,
         text: q,
         setText: Q,
         ask: (x) => ask(x),

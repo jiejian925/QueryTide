@@ -1,6 +1,8 @@
 import {parse,parseDocument} from "yaml";
 import {expression} from "./sql.mjs";
 import {formulas} from "./guard.mjs";
+import {statement} from "./analysis.mjs";
+import {definition,faultOf,reviewedCases,wording} from "./reviewed.mjs";
 import {createRemoteJWKSet,jwtVerify} from "jose";
 const project="90796439", enc=encodeURIComponent;
 const host="https://gitlab.com/api/v4", base=host+"/projects/"+project;
@@ -35,7 +37,8 @@ function client(token){
     return r.json();
   };
 }
-const clean=text=>typeof text==="string"&&text.length<=65536&&!!text.trim()&&!/glpat-|github_pat_|sk-(or-v1-)?[a-z0-9]{16}|PRIVATE KEY/i.test(text);
+// Each reviewed answer adds its test to checks.json, so that file may grow. bundle.py has the same limit.
+const clean=(text,name)=>typeof text==="string"&&text.length<=(name==="checks.json"?500000:65536)&&!!text.trim()&&!/glpat-|github_pat_|sk-(or-v1-)?[a-z0-9]{16}|PRIVATE KEY/i.test(text);
 /** The schema as the AI reads it. The scope lists words for the checks after a query, and its dates and roles are in skills.md. */
 export function guidance(yaml){
   const doc=parseDocument(yaml), pairs=doc.contents?.items||[], at=pairs.findIndex(p=>String(p.key)==="scope");
@@ -76,7 +79,7 @@ function scoped({scope,tables,metrics,coverage}){
 }
 export function validateFiles(db,files,reference){
   const names=Object.keys(reference.files[db]);
-  safe(names.length===Object.keys(files).length && names.every(n=>clean(files[n])),"Keep the model files complete and free of credentials.");
+  safe(names.length===Object.keys(files).length && names.every(n=>clean(files[n],n)),"Keep the model files complete and free of credentials.");
   const load=s=>parse(s,{maxAliasCount:0,schema:"core"});
    safe(files["schema.yml"].length+files["skills.md"].length<32000,"Keep the model under 32,000 characters.");
   const model=load(files["schema.yml"]),expected=reference.models[db];
@@ -97,8 +100,12 @@ export function validateFiles(db,files,reference){
   try{formulas(model)}catch{safe(false,"A metric formula does not match the physical schema.")}
   const tests=JSON.parse(files["checks.json"]);
   safe(Array.isArray(tests)&&tests.length&&tests.every(t=>t.question&&t.reference&&Array.isArray(t.expected)),"Include a reviewed test with expected results.");
+  const fault=faultOf(tests), reviewed=reviewedCases(tests);
+  safe(!fault,fault);
+  // A changed metric is no fault: its reviewed answers wait until they are checked again.
+  for(const x of reviewed)statement(model,{...x,parameters:[]});
   for(const n of names.filter(n=>n.endsWith(".yml")&&n!=="schema.yml"))load(files[n]);
-  return {...expected,yaml:files["schema.yml"],skills:files["skills.md"],
+  return {...expected,yaml:files["schema.yml"],skills:files["skills.md"],reviewed,
     // Files written before keys existed use the keys and formulas shipped with this build.
     ...(model.keys&&{keys:model.keys,metrics:model.scope?model.metrics:dated(model.metrics,expected.metrics)}),...(model.scope&&{scope:model.scope})};
 }
@@ -120,6 +127,68 @@ async function publish(env,bundle,reference,expected){
   const previous=[{revision:live.revision,models:live.models,pipeline:live.pipeline},...(live.previous||[])]
     .filter(x=>x.revision!==bundle.revision).slice(0,4);
   await save(env,production,{revision:bundle.revision,pipeline:bundle.pipeline,models:bundle.models,previous},etag);
+}
+/** GitLab through the token that the owner stored, with the head of the protected main branch. */
+async function connected(env){
+  const {data}=await read(env,credential);
+  safe(data?.info,"Connect GitLab for on-demand repository access.");
+  const api=client(await crypt(env,data,false));
+  const main=await api("/repository/branches/main");
+  safe(main.protected,"Protect the main branch first.");
+  return {api,head:main.commit.id};
+}
+async function passing({api,head},snap){
+  const [pipe]=await api("/pipelines?ref=main&sha="+enc(head)+"&source=push&per_page=1");
+  safe(pipe?.sha===head&&pipe.status==="success","Main has no passing pipeline for this exact revision.");
+  const jobs=await api("/pipelines/"+pipe.id+"/jobs?per_page=100");
+  safe(["schema_contracts","querytide_model"].every(n=>jobs.some(j=>j.name===n&&j.status==="success")),"Required project checks have not passed.");
+  safe(pipe.id>=snap.pipeline,"A newer snapshot is already available.");
+  return pipe;
+}
+/** The model files of the main branch, read from GitLab when the stored ones are older. */
+async function refreshed(env,reference,{api,head},pipe,current){
+  if(head===current.data.revision&&pipe.id<=current.data.pipeline)return current.data;
+  const files={};
+  for(const [name,folder] of Object.entries(reference.files)){
+    files[name]={};
+    await Promise.all(Object.keys(folder).map(async f=>{
+      const file=await api("/repository/files/"+enc("querytide/"+name+"/"+f)+"?ref="+enc(head));
+      files[name][f]=decodeText(bytes(file.content.replace(/\s/g,"")));
+    }));
+  }
+  const snap=checked({revision:head,pipeline:pipe.id,files},reference);
+  await save(env,stage,snap,current.etag);
+  return snap;
+}
+/** Commit files to a new branch and open its merge request. */
+async function propose({api,head},db,branch,title,files,description){
+  const c=await api("/repository/commits",{branch,start_sha:head,commit_message:title,
+    actions:Object.entries(files).map(([n,content])=>({action:"update",file_path:"querytide/"+db+"/"+n,content}))});
+  try{
+    const mr=await api("/merge_requests",{source_branch:branch,target_branch:"main",title,description});
+    return {commit:c.id,merge:mr.iid,branch,url:mr.web_url};
+  }catch{return {commit:c.id,branch,warning:"Branch pushed. Open a merge request in GitLab."}}
+}
+export const joins=yaml=>parse(yaml,{maxAliasCount:0,schema:"core"}).relationships;
+/** The main branch as last read, which is where a corrected answer goes. */
+export const mainFiles=async(env,reference)=>(await snapshot(env,reference)).data;
+/** checks.json with one line for each part of a reviewed case, so that a merge request shows what changed. */
+const written=tests=>"[\n"+tests.map(t=>t.review?"{\n"+Object.entries(t).map(([k,v])=>"  "+JSON.stringify(k)+": "+JSON.stringify(v)).join(",\n")+"\n}":JSON.stringify(t)).join(",\n")+"\n]\n";
+/**
+ * Send a corrected answer to GitLab: one case for each query, with its test. `earlier` is the question of the reviewed
+ * answer that this one replaces, if any. The metric definitions are those of the main branch at this moment.
+ */
+export async function sendReview(env,reference,db,{question,earlier,cases}){
+  const lab=await connected(env), current=await snapshot(env,reference);
+  const snap=await refreshed(env,reference,lab,await passing(lab,current.data),current);
+  const tests=JSON.parse(snap.files[db]["checks.json"]), replaced=[earlier,question].filter(Boolean).map(wording);
+  const kept=tests.filter(t=>!t.review||!replaced.includes(wording(t.question)));
+  const next=cases.map(({review,...x})=>({question,...x,review:{...review,definition:definition(snap.models[db],review.metrics)}}));
+  const text=written([...kept,...next]);
+  validateFiles(db,{...snap.files[db],"checks.json":text},reference);
+  const short=question.length>60?question.slice(0,59)+"…":question;
+  return propose(lab,db,"querytide/answer-"+db+"-"+Date.now().toString(36),"fix("+db+"): review the answer to “"+short+"”",{"checks.json":text},
+    "Adds a reviewed answer from QueryTide Studio.\n\nThe question, the accepted SQL and a small test are in `querytide/"+db+"/checks.json`. After release, QueryTide gives this answer to the same question without an AI call.");
 }
 export async function pipeline(request,env,reference,sync){
   let step="payload";
@@ -187,11 +256,7 @@ export async function studioAPI(request,env,reference){
       validateFiles(db,body.files,reference);
       return respond({ok:true});
     }
-    safe(info,"Connect GitLab for on-demand repository access.");
-    const api=client(await crypt(env,cred.data,false));
-    const main=await api("/repository/branches/main");
-    safe(main.protected,"Protect the main branch first.");
-    const head=main.commit.id;
+    const lab=await connected(env), {head}=lab;
     if(action==="push"){
       validateFiles(db,body.files,reference);
       safe(head===body.revision&&head===snap.revision,"Main has changed. Keep your draft and refresh before committing.");
@@ -201,39 +266,21 @@ export async function studioAPI(request,env,reference){
       safe(changes.length,"No changes to commit.");
       const title=String(body.title||"").trim();
       safe(clean(title)&&title.length<=120,"Enter a short commit title.");
-      const c=await api("/repository/commits",{branch,start_sha:head,commit_message:title,
-        actions:changes.map(n=>({action:"update",file_path:"querytide/"+db+"/"+n,content:body.files[n]}))});
-      try{
-        const mr=await api("/merge_requests",{source_branch:branch,target_branch:"main",title,description:"QueryTide Studio · "+db+" · "+changes.join(", ")});
-        return respond({commit:c.id,merge:mr.iid,branch});
-      }catch{return respond({commit:c.id,branch,warning:"Branch pushed. Open a merge request in GitLab."})}
+      const sent=await propose(lab,db,branch,title,Object.fromEntries(changes.map(n=>[n,body.files[n]])),"QueryTide Studio · "+db+" · "+changes.join(", "));
+      return respond(sent);
     }
     safe(action==="refresh"||action==="promote","Unsupported operation.");
-    const pipes=await api("/pipelines?ref=main&sha="+enc(head)+"&source=push&per_page=1");
-    const pipe=pipes[0];
-    safe(pipe?.sha===head&&pipe.status==="success","Main has no passing pipeline for this exact revision.");
-    const jobs=await api("/pipelines/"+pipe.id+"/jobs?per_page=100");
-    safe(["schema_contracts","querytide_model"].every(n=>jobs.some(j=>j.name===n&&j.status==="success")),"Required project checks have not passed.");
-    safe(pipe.id>=snap.pipeline,"A newer snapshot is already available.");
+    const pipe=await passing(lab,snap);
     if(action==="promote"){
       safe(head===body.revision&&head===snap.revision&&pipe.id===snap.pipeline&&body.expected===live.revision,"Main has changed. Refresh and review before promoting.");
       await publish(env,snap,reference,body.expected);
       return respond({revision:head});
     }
-    if(head!==snap.revision || pipe.id>snap.pipeline){
-      const files={};
-      for(const [name,folder] of Object.entries(reference.files)){
-        files[name]={};
-        await Promise.all(Object.keys(folder).map(async f=>{
-          const file=await api("/repository/files/"+enc("querytide/"+name+"/"+f)+"?ref="+enc(head));
-          files[name][f]=decodeText(bytes(file.content.replace(/\s/g,"")));
-        }));
-      }
-      snap=checked({revision:head,pipeline:pipe.id,files},reference);
-      await save(env,stage,snap,current.etag);
-    }
+    snap=await refreshed(env,reference,lab,pipe,current);
     return status();
   }catch(e){
-    return respond({detail:/^(GitLab returned|Connect GitLab|Another release|Main has|Required project|Use querytide|A valid api|No changes|A join|A unique key|A metric formula|Physical columns|Date coverage|Dataset or|Include a reviewed|Missing grain|Keep the model|Enter a short|Production changed)/.test(e.message)?e.message:"Request failed. Check the model syntax, connection and revision."},400);
+    return respond({detail:said(e)},400);
   }
 }
+/** The reason in words for the owner. Any other error could quote a file or a request. */
+export const said=e=>/^(GitLab returned|Connect GitLab|Another release|Main has|Required project|Use querytide|A valid api|No changes|A join|A unique key|A metric formula|Physical columns|Date coverage|Dataset or|Include a reviewed|Missing grain|Keep the model|Enter a short|Production changed|Check the (?:wordings|date|shape) of|Two reviewed|Protect the)/.test(e.message)?e.message:"Request failed. Check the model syntax, connection and revision.";

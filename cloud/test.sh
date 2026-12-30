@@ -16,3 +16,4 @@ node cloud/test-view.mjs
 node cloud/test-boards.mjs
 node cloud/verify.mjs
 node cloud/test-studio.mjs
+node cloud/test-reviewed.mjs

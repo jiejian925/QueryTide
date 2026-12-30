@@ -52,6 +52,7 @@ export function store(){
       items.set(k,item);
       return item;
     },
+    async delete(k){items.delete(k)},
   };
 }
 export async function replicas(bucket){

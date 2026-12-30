@@ -18,6 +18,18 @@ def check_shape(scope,coverage):
     text=lambda x: word(x) or type(x) in (int,float)
     assert all(listed(x,lambda v: text(v) or listed(v,text)) for x in scope.get('values',{}).values()),'values'
     assert isinstance(scope.get('filters',[]),list),'filters'
+def near(a,b):
+    """Sums of prices can differ in the last digit between two SQLite versions. The older checks compare whole numbers."""
+    if isinstance(a,(int,float)) and isinstance(b,(int,float)): return a==b or abs(a-b)<=1e-9*max(abs(a),abs(b))
+    return a==b
+def same(a,b):
+    return len(a)==len(b) and all(len(x)==len(y) and all(map(near,x,y)) for x,y in zip(a,b))
+def check_review(case):
+    """The parts that the site reads from a reviewed answer. gitlab.mjs checks the wordings and the names in full."""
+    review=case['review']
+    datetime.date.fromisoformat(review['on'])
+    assert word(review['title']) and all(map(word,review['variants'])),case['question']
+    assert all(isinstance(review[k],list) for k in ['variants','fields','measures','metrics']) and review['definition']['metrics'],case['question']
 release={'revision':os.getenv('CI_COMMIT_SHA','development'),'models':{}}
 for name,count in dict(delivery=2,flights=5,racing=47,commerce=8).items():
     folder=root/name
@@ -65,14 +77,23 @@ for name,count in dict(delivery=2,flights=5,racing=47,commerce=8).items():
             db.execute(f'select 1 from {rule.split(".")[0]} where {rule}')
     tests=json.loads(checks)
     for case in tests:
+        db.execute('pragma query_only=off')
+        for table in tables: db.execute(f'delete from "{table}"')
         for table,rows in case['sample'].items():
             for row in rows:
                 assert set(row)<=set(tables[table])
                 db.execute(f'insert into "{table}" ('+','.join(row)+') values ('+','.join('?'*len(row))+')',list(row.values()))
         db.execute('pragma query_only=on')
         result=[list(r) for r in db.execute(case['reference'])]
-        assert result==case['expected'],(case['question'],result)
+        if 'review' in case:
+            check_review(case)
+            assert same(result,case['expected']),(case['question'],result)
+            if 'wrong' in case:
+                # The sample must tell the accepted query from the one that was flagged, or it proves nothing.
+                assert not same([list(r) for r in db.execute(case['wrong'])],case['expected']),(case['question'],'the flagged query passes too')
+        else:
+            assert result==case['expected'],(case['question'],result)
         print(name,case['question'],result)
-    release['models'][name]={'yaml':y,'skills':skills,'tables':tables,'coverage':model['coverage'],
+    release['models'][name]={'yaml':y,'skills':skills,'reviewed':[{**c['review'],'question':c['question'],'sql':c['reference']} for c in tests if 'review' in c],'tables':tables,'coverage':model['coverage'],
                               **({'keys':model['keys']} if 'keys' in model else {}),'metrics':model['metrics'],**({'scope':scope} if scope else {})}
 Path('release.json').write_text(json.dumps(release))

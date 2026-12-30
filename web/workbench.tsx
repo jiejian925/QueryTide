@@ -1,6 +1,6 @@
 import {useState,useRef,useEffect} from "react";
 import {createTwoFilesPatch} from "diff";
-import {CodeXml,Settings2,GitBranch,GitPullRequest,RefreshCw,FileCode2,ShieldCheck} from "lucide-react";
+import {CodeXml,Flag,Settings2,GitBranch,GitPullRequest,RefreshCw,FileCode2,ShieldCheck} from "lucide-react";
 import Studio,{Editor,Patch} from "./studio";
 import {Frame,Seg} from "./frame";
 
@@ -44,7 +44,7 @@ export function Workbench({db,admin}:{db:string,admin:boolean}){
   const patches=(source:Files)=>Object.keys(source).filter(n=>source[n]!==files[n]).map(n=>createTwoFilesPatch(n,n,source[n],files[n])).join("\n");
   return <Frame db={db} datasets={["delivery","flights","racing","commerce"]} view="page"
     onView={()=>{location.hash="dashboard"}} onDataset={x=>{location.href="?dataset="+x+location.hash}}
-    menu={[{text:"Model Studio",icon:CodeXml,href:"#studio"},{text:"GitLab settings",icon:Settings2,href:"#admin"}]}>
+    menu={[{text:"Flagged answers",icon:Flag,href:"#review"},{text:"Model Studio",icon:CodeXml,href:"#studio"},{text:"GitLab settings",icon:Settings2,href:"#admin"}]}>
   <main className="qtdev">
     <h1>{admin?"GitLab connection":"Model Studio"}</h1>
     {notice&&<div className="warn" role="status">{notice}</div>}

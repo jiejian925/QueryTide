@@ -70,3 +70,5 @@ export const offersDeepSeek = (from: unknown, account: any) =>
   !account.quota?.unavailable &&
   !account.quota?.blocked &&
   account.quota?.remaining !== 0;
+/** The owner's menu entry, with how many answers wait. */
+export const flaggedText = (waiting?: number) => "Flagged answers" + (waiting ? " (" + waiting + ")" : "");

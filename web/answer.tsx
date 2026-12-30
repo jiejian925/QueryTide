@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronLeft, CircleCheck, Download, TriangleAlert } from "lucide-react";
 import { Bars, Columns, Comparison, Sea } from "./charts";
+import { FlagAnswer } from "./flag";
 import { Dialog, Pick, Seg, useWidth } from "./frame";
 import { useLook } from "./look";
 import { nameOf } from "./model";
@@ -525,7 +526,9 @@ function Shown(props: any) {
               ...(built[filterKey(c)] ? [{ label: cap(name(filterDim(c))), text: place(c, built[filterKey(c)]) }] : []),
             ]),
       ];
-  const chosen = (r?.receipt || []).filter((x: any) => x.by === "ai");
+  const chosen = (r?.receipt || [])
+    .filter((x: any) => x.by === "ai")
+    .map((x: any) => (a.review && /\bAI\b/.test(x.note) ? { ...x, note: "a formula written for this question" } : x));
   const notes = [
     ...(r ? [] : a.warnings || []).map((x: string) => x.replace(/\.?$/, ".")),
     ...(a.analysis?.limit ? [`Totals cover only the ${a.rows.length} groups shown.`] : []),
@@ -674,7 +677,7 @@ function Shown(props: any) {
             )}
             {(chosen.length > 0 || a.assumptions) && (
               <>
-                <h3>Chosen by the AI</h3>
+                <h3>Chosen by the {a.review ? "reviewer" : "AI"}</h3>
                 <Facts rows={chosen} />
                 {a.assumptions && (
                   <p>
@@ -697,8 +700,18 @@ function Shown(props: any) {
                 </button>
               </p>
             )}
+            {a.review && (
+              <p>
+                Reviewed on {new Date(a.review.on + "T12:00").toLocaleDateString([], { dateStyle: "medium" })}. No AI
+                question was used.{" "}
+                <button type="button" className="link" onClick={again}>
+                  Ask again
+                </button>
+              </p>
+            )}
             <Sql sql={r ? r.sql : a.sql} parameters={r ? r.parameters : a.parameters} rollup={r?.rollup} details={details} />
           </div>
+          {(a.answered_by || a.review) && <FlagAnswer key={a.id} a={a} />}
           {tray?.({
             a,
             view,

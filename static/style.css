@@ -134,7 +134,8 @@ svg.lucide {
 }
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -155,7 +156,8 @@ button:disabled {
   border-radius: 4px;
 }
 input,
-select {
+select,
+textarea {
   background: var(--sunk);
   border: 1px solid var(--hair);
   border-radius: 7px;
@@ -977,6 +979,15 @@ tfoot td {
 .sql {
   margin-top: 4px;
 }
+.flag {
+  align-self: start;
+  color: var(--mute);
+  font-weight: 550;
+}
+.flag svg.lucide {
+  width: 15px;
+  height: 15px;
+}
 pre,
 code {
   font:
@@ -1149,6 +1160,34 @@ a.option:hover {
 }
 .fields p {
   margin: 0;
+}
+.fields textarea {
+  width: 100%;
+  font-weight: 450;
+  resize: vertical;
+}
+.fields fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.fields legend {
+  padding: 0 0 4px;
+  font-weight: 600;
+}
+.fields fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  font-weight: 450;
+}
+.fields [type="radio"] {
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--act);
 }
 .fields [role="alert"] {
   color: var(--bad);

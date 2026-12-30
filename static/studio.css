@@ -371,3 +371,85 @@
     min-height: 320px;
   }
 }
+.queue {
+  max-width: 1180px;
+}
+.queue h1,
+.queue li {
+  overflow-wrap: anywhere;
+}
+.queue h2 {
+  margin-top: 28px;
+}
+.queue ul {
+  margin: 12px 0 0;
+  padding-left: 20px;
+}
+.queue small,
+.queue dt {
+  color: var(--mute);
+}
+.queue .option small {
+  display: block;
+  margin-top: 3px;
+}
+.queue .option span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.queue .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0 0 14px -4px;
+  font-weight: 550;
+}
+.queue .warn {
+  color: var(--warn);
+}
+.queue fieldset {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 18px 0 0;
+  padding: 0;
+  border: 0;
+}
+.queue label {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+.queue label > :is(input, textarea) {
+  width: 100%;
+  min-height: 42px;
+  font-weight: 450;
+}
+.queue .code {
+  font:
+    12px/1.5 ui-monospace,
+    Consolas,
+    monospace;
+}
+.queue .sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 8px 28px;
+}
+.queue .sides > div {
+  min-width: 0;
+}
+.queue .sent {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.queue .sent a {
+  flex: none;
+}
+@media (max-width: 719px) {
+  .queue label > :is(input, textarea) {
+    font-size: 16px;
+  }
+}

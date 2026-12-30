@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
 import worker from "../dist/server/index.js";
 import {statement} from "../web/analysis.mjs";
+import {sameRow} from "../web/reviewed.mjs";
 const models=JSON.parse(readFileSync("hosted/_models.json")).models;
 for (const sql of ["UPDATE orders SET x=1","SELECT * FROM other","SELECT * FROM sqlite_master","SELECT 1 FROM orders; DELETE FROM orders","WITH RECURSIVE r AS (SELECT * FROM orders) SELECT * FROM r"])
   assert.throws(()=>statement(models.commerce,{sql,fields:["x"],measures:[]}));
@@ -14,7 +15,12 @@ assert.equal((await (await ask("commerce","Which customer led in 2025?")).json()
 for(const dataset of Object.keys(models)){
   const db=new DatabaseSync(dataset==="commerce"?".querytide/commerce/commerce.sqlite":".querytide/replicas/"+dataset+".sqlite",{readOnly:true});
   env.DB={prepare(sql){return {bind:(...args)=>({all:()=>({results:db.prepare(sql).all(...args)})})}}};
-  const test=JSON.parse(readFileSync("models/"+dataset+"/checks.json"))[0];
+  const tests=JSON.parse(readFileSync("models/"+dataset+"/checks.json")), test=tests[0];
+  // A reviewed answer still returns on the real data what the owner accepted.
+  for(const x of tests.filter(t=>t.review&&t.full)){
+    const rows=db.prepare(x.reference).all().map(Object.values);
+    assert(rows.length===x.full.length&&rows.every((r,i)=>sameRow(r,x.full[i])),dataset+" no longer returns the reviewed answer to "+x.question);
+  }
   globalThis.fetch=async(url,opts)=>{
     calls++;
     const prompt=JSON.parse(opts.body).messages[0].content;

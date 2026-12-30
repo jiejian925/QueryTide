@@ -97,24 +97,85 @@ async function savedAnswer(env,key){
     return value?.at>Date.now()-saved?value:null;
   }catch{return null}
 }
+const knownModel=id=>typeof id==="string"&&Object.hasOwn(providers,id);
+/** What a request asks, or nothing when it names no dataset or question. A flag reads it again to find the saved answer. */
+async function asking(env,input){
+  const db=input?.dataset, id=input?.model===undefined?"glm":input.model, pack=await activeModels(env);
+  if(!knownModel(id)||typeof db!=="string"||!Object.hasOwn(pack.models,db)||typeof input.question!=="string"||
+     !input.question.trim()||input.question.length>800)return;
+  const model=pack.models[db], rules=rulesOf(model,db), question=input.question.trim();
+  const context={"schema.yml":guidance(model.yaml),"skills.md":model.skills};
+  const data={question};
+  let previous=input.previous&&typeof input.previous==="object"?{...input.previous,...(input.previous.queries&&{queries:bare(input.previous.queries)})}:null;
+  if(previous&&JSON.stringify(previous).length>=6000)previous=null;
+  if(previous){
+    const {queries,review,...rest}=previous;
+    // The AI may learn which question came before, but never the reviewed SQL that answered it.
+    const secret=review||Array.isArray(queries)&&queries.some(q=>rules.reviewed?.some(x=>x.sql===q?.sql));
+    data.previous=secret?rest:previous;
+  }
+  return {id,pack,db,model,rules,question,context,data,previous,key:await answerKey(id,db,pack,context,data)};
+}
+/**
+ * What code finds in a question when the query has no filter that would hide it. Two spellings can mean two things: SHIP is
+ * a way to ship and "ship" is not. Where they do, only the listed spelling was reviewed.
+ */
+function meaning(rules,db,question,sql){
+  const table=Object.keys(rules.tables).find(t=>new RegExp("\\b"+t+"\\b","i").test(sql)), bare="select count(*) as n from "+table;
+  const {measures,reviewed,read}=inspect(rules,bare,["n"],[]);
+  const [{warnings}]=receipts(rules,names(db),question,null,[{sql:bare,parameters:[],measures,reviewed,read}]);
+  return JSON.stringify(warnings.map(w=>w.text.toLowerCase()).sort());
+}
+/** The reviewed answer to this question, found by code. It uses no AI call and no allowance. */
+async function reviewedAnswer(env,{pack,db,model,rules,question}){
+  const found=reviewedFor(rules,question);
+  if(!found)return;
+  const queries=found.map(x=>({title:x.title,sql:x.sql,parameters:[],fields:x.fields,measures:x.measures,chart:x.chart}));
+  let compiled;
+  try{
+    const listed=wordings(found[0]).find(w=>wording(w)===wording(question));
+    if(meaning(rules,db,listed,found[0].sql)!==meaning(rules,db,question,found[0].sql))return;
+    ({compiled}=examine(model,rules,db,question,null,queries));
+  }catch{return}
+  queries.forEach(x=>delete x.warning);
+  let results=[];
+  if(db==="commerce"){
+    // Anyone can ask this for free, so the database runs it once a day.
+    const key="answers/reviewed-"+await digest(JSON.stringify([pack.revision,db,found.map(x=>x.sql)]));
+    results=(await savedAnswer(env,key))?.results;
+    if(!results){
+      results=await runCloud(env,model,compiled,queries);
+      try{await env.BUCKET.put(key,JSON.stringify({at:Date.now(),results}))}catch{}
+    }
+    results.forEach((x,i)=>{
+      x.receipt=queries[i].receipt;
+      delete x.warning;
+      if(x.rollup)queries[i].rollup=true;
+    });
+  }
+  return {decision:{action:"query",queries,assumptions:""},results,revision:pack.revision,review:{on:found[0].on}};
+}
 async function plan(r, env) {
-  const input=await r.json(), db=input?.dataset, id=input?.model===undefined?"glm":input.model, owner=admin(r,env);
-  if(typeof id!=="string"||!Object.hasOwn(providers,id))return fail("Choose GLM 5.3 or DeepSeek.",400);
-  const pack=await activeModels(env);
-  if(typeof db!=="string"||!Object.hasOwn(pack.models,db)||typeof input.question!=="string"||
-     !input.question.trim()||input.question.length>800)return fail("Check your question.",400);
-  const model=pack.models[db], [start,end]=model.coverage;
-  const question=input.question.trim();
+  const input=await r.json(), owner=admin(r,env);
+  if(input?.model!==undefined&&!knownModel(input.model))return fail("Choose GLM 5.3 or DeepSeek.",400);
+  const asked=await asking(env,input);
+  if(!asked)return fail("Check your question.",400);
+  const {id,pack,db,model,rules,question,context,data,previous,key}=asked, [start,end]=model.coverage;
+  // Someone who asks again wants a new answer, and a reply to the AI's own question means nothing by itself.
+  if(input.fresh!==true&&!previous?.clarification){
+    let answer;
+    try{answer=await reviewedAnswer(env,asked)}
+    catch(e){
+      console.warn("Reviewed answer failure",db,String(e.message).slice(0,120));
+      return fail("The reviewed answer could not load. Try again in a minute.",503);
+    }
+    if(answer)return json({...answer,quota:await quota(r,env)});
+  }
+  if(input.only==="reviewed")return json({decision:null});
   const years=question.replace(/\b(?:id|order|number|top|#)\s*#?\s*(?:19|20)\d\d\b/gi,"").match(/\b(?:19|20)\d{2}\b/g)||[];
   if(years.length && years.every(y=>y<start.slice(0,4)) || years.length && years.every(y=>y>end.slice(0,4))){
     return json({decision:{action:"clarify",message:"This dataset covers "+start+" through "+end+". "+(db==="commerce"?"Orders end on 1998-08-02. Receipts continue through 1998-12-31. Try 1997 for a complete year. ":"")+"No data exists for the requested year. No AI credit was used."}});
   }
-  const context={"schema.yml":guidance(model.yaml),"skills.md":model.skills};
-  const data={question};
-  const previous=input.previous&&typeof input.previous==="object"?{...input.previous,...(input.previous.queries&&{queries:bare(input.previous.queries)})}:null;
-  if(previous && JSON.stringify(previous).length<6000)data.previous=previous;
-  const key=await answerKey(id,db,pack,context,data);
-  const rules=rulesOf(model,db);
   const hit=input.fresh===true?null:await savedAnswer(env,key);
   if(hit&&stillFits(hit.body))return json({...hit.body,cached:hit.at,quota:await quota(r,env)});
   // Checked before the allowance, so a question that cannot be sent costs the reader nothing.
@@ -131,7 +192,7 @@ async function plan(r, env) {
    */
   function stillFits({decision,results}){
     const count=()=>decision.queries.flatMap(x=>x.warning||[]).length, before=count();
-    try{examine(model,rules,db,question,data.previous||null,decision.queries)}catch{return false}
+    try{examine(model,rules,db,question,previous,decision.queries)}catch{return false}
     results.forEach((x,i)=>{x.receipt=decision.queries[i].receipt;x.warning=decision.queries[i].warning});
     return count()<=before;
   }
@@ -156,7 +217,7 @@ async function plan(r, env) {
       try{decision=JSON.parse(reply.content)}catch{throw Error("Not JSON")}
       if(decision.action==="clarify")return json({decision:{action:"clarify",message:String(decision.message).slice(0,600)},quota:q});
       if(!Array.isArray(decision.queries)||!decision.queries.length||decision.queries.length>4)throw Error("Return 1 to 4 SELECTs.");
-      const {compiled,mismatches}=examine(model,rules,db,question,data.previous||null,decision.queries);
+      const {compiled,mismatches}=examine(model,rules,db,question,previous,decision.queries);
       let draft={decision,compiled,warnings:decision.queries.flatMap(x=>x.warning||[]).length};
       if(mismatches.length&&!compared){
         compared=true;

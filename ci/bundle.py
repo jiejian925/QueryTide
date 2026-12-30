@@ -10,7 +10,8 @@ for db in data['models']:
     files={}
     for name in sorted(allowed):
         path=root/db/name
-        if path.is_symlink() or path.stat().st_size>65536: raise ValueError('Invalid model file')
+        # Each reviewed answer adds its test to checks.json. gitlab.mjs has the same limit.
+        if path.is_symlink() or path.stat().st_size>(500000 if name=='checks.json' else 65536): raise ValueError('Invalid model file')
         files[name]=path.read_text()
     data['files'][db]=files
 data['pipeline']=int(os.getenv('CI_PIPELINE_ID','0'))

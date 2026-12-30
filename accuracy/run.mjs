@@ -102,7 +102,8 @@ function plan(q) {
     new Request(origin + "/plan", {
       method: "POST",
       headers: { Origin: origin, "X-QueryTide": "studio", "oai-authenticated-user-id": "accuracy", "oai-authenticated-user-email": admin },
-      body: JSON.stringify({ dataset: q.dataset, question: q.question, model }),
+      // Fresh, so that the AI answers. A reviewed answer would only prove that code can look it up.
+      body: JSON.stringify({ dataset: q.dataset, question: q.question, fresh: true, model }),
     }),
     env,
   );

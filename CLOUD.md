@@ -16,6 +16,14 @@ A board keeps the queries and never the numbers. Each tile runs again when the b
 
 When a metric's definition changes, the tile turns hollow and shows the old and the new text. A question built on the page already uses the new definition, which the owner can accept. An answer from the AI keeps its earlier query until the owner asks again and updates the tile. An answer that differs from its question cannot be added. The site holds 30 boards of 24 tiles. They are stored in the `BUCKET` binding under `board-list` and `boards/`, and Commerce runs under `board-runs/`.
 
+### Reviewed answers
+
+**Flag this answer** is beside every answer from the AI. Anyone can choose a reason and add a note, with no sign-in. A network address can send five flags in six hours, counted apart from questions. The site keeps the question, its own copy of the SQL and, for Commerce, the first 50 rows. An answer can be flagged for as long as the site has it saved, which is 24 hours or until the next model release.
+
+The owner opens **More → Flagged answers**, corrects the SQL, compares the results and sends the correction to GitLab as a merge request. [The release guide](STUDIO-CICD.md) has the steps. After release, the same question gets the reviewed answer with its review date. Code finds it by the words of the question or a listed other wording. Capitals, spaces and closing marks do not matter, unless they change what the question means. It uses no AI question and works when the AI is off or the allowance is used up. **Ask again** asks the AI instead.
+
+The AI never receives reviewed SQL. When the definition of a metric behind a reviewed answer changes, the site stops giving that answer and lists it under **Check again**. Flags are stored in the `BUCKET` binding under `flags/`, at most 200 waiting ones. The local Python server gives no reviewed answers.
+
 The question box has a model button with two choices. **GLM 5.3** is the default and free, through OpenRouter. **DeepSeek** is for difficult questions and uses paid credit, through Tok. Both are asked to think at High. A choice lasts for the browser tab, and each new visit starts on GLM 5.3. The server never moves a question to the other model. When a GLM 5.3 answer has a warning, or GLM 5.3 cannot answer, the page offers **Ask DeepSeek** for that one question.
 
 GLM 5.3 requests name only the free route, carry a price cap of zero and allow only hosts that keep no prompts. A reply that reports another model or a cost is refused. OpenRouter limits the free requests of the whole account each day and minute, and one question takes up to three. When the day's requests are used up, the page says when they return, and the question is not sent or counted.
@@ -43,7 +51,7 @@ The build generates the site assets under `hosted/` and a deployable Worker in `
 
 The Node suite runs the browser SQL implementation with all 30 benchmark reference results, model previews and releases. A mock provider and conditional object store exercise administrator checks, anonymous access, races, quotas and resets without incurring AI charges.
 
-`node cloud/journey.mjs` uses the built site in an installed Edge or Chrome, with stand-ins for the AI and the storage. It adds, arranges, shares, refreshes and deletes boards, makes storage and downloads fail, and checks sizes, contrast and touch targets on a computer and a phone. It is not part of `cloud/test.sh`, because it needs a browser.
+`node cloud/journey.mjs` uses the built site in an installed Edge or Chrome, with stand-ins for the AI and the storage. It adds, arranges, shares, refreshes and deletes boards, makes storage and downloads fail, and checks sizes, contrast and touch targets on a computer and a phone. `node cloud/journey-reviewed.mjs` does the same for a flag, its correction and the reviewed answer. They are not part of `cloud/test.sh`, because they need a browser.
 
 ## Relational edition and owner setup
 
@@ -55,6 +63,6 @@ The browser replicas contain separate order and shipment tables, all five flight
 
 ### Model releases
 
-The GitLab repository uses querytide/<dataset>/schema.yml and skills.md. Here models is a link to that folder. Checks.json files are only for tests. Older files keep working with the keys shipped in the site build. GitLab checks the original Studio definitions and the new schema contracts. The protected main pipeline offers a manual release job signed by a GitLab OIDC identity scoped to project 90796439 and the production audience. The Worker verifies the revision, pipeline order and table contract. Schema changes require a corresponding data deployment. The currently deployed bundle was pinned directly from the verified feature branch. The signed main release requires a merge and has not been exercised on production.
+The GitLab repository uses querytide/<dataset>/schema.yml and skills.md. Here models is a link to that folder. Checks.json files hold tests and reviewed answers, and are never sent to the AI. Older files keep working with the keys shipped in the site build. GitLab checks the original Studio definitions and the new schema contracts. The protected main pipeline offers a manual release job signed by a GitLab OIDC identity scoped to project 90796439 and the production audience. The Worker verifies the revision, pipeline order and table contract. Schema changes require a corresponding data deployment. The currently deployed bundle was pinned directly from the verified feature branch. The signed main release requires a merge and has not been exercised on production.
 
 The original Model Studio controls manual dashboard metrics. Its saved definitions do not replace the GitLab AI context. Submit changes to the AI files through the GitLab branch workflow.

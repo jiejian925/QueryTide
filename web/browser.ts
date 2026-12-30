@@ -34,6 +34,8 @@ const database = (db: string) =>
     engine.run("PRAGMA query_only=ON");
     return engine;
   });
+/** Each reviewed answer adds its test to checks.json. The server and the pipeline have the same limits. */
+const sizeOf = (name: string) => (name === "checks.json" ? 500000 : 65536);
 const yaml = (v: string) => parse(v, { maxAliasCount: 0, schema: "core" });
 function model(ctx: any, files: any) {
   const base = ctx.catalog,
@@ -47,7 +49,7 @@ function model(ctx: any, files: any) {
     check(
       typeof t === "string" &&
         t.trim() &&
-        new TextEncoder().encode(t).length <= 65536,
+        new TextEncoder().encode(t).length <= sizeOf(k),
       "Check " + k,
     );
     check(
@@ -319,6 +321,12 @@ async function workspace(db: string, ctx: any) {
     },
   };
 }
+/** The owner's corrected queries on the real data, beside the flagged ones, with a small test for each. */
+export const compare = (db: string, review: any): Promise<any> => {
+  const job = queue.then(() => batch(db, [], undefined, review));
+  queue = job.catch(() => {});
+  return job;
+};
 let runner: Worker | undefined;
 let queue: Promise<any> = Promise.resolve();
 /** One batch at a time. All of them share one worker, whose next message must belong to the batch that waits. */
@@ -327,15 +335,17 @@ function runBatch(db: string, plans: any[], metrics: any): Promise<any[]> {
   queue = job.catch(() => {});
   return job;
 }
-async function batch(db: string, plans: any[], metrics: any) {
-  if (typeof Worker === "undefined")
-    return (await import("./records")).execute(db, plans, metrics);
+async function batch(db: string, plans: any[], metrics: any, review?: any): Promise<any> {
+  if (typeof Worker === "undefined") {
+    const records = await import("./records");
+    return review ? records.compare(db, review) : records.execute(db, plans, metrics);
+  }
   return new Promise<any[]>((resolve, reject) => {
     const worker = (runner ??= new Worker("/records.js"));
     const stop = () => {
       worker.terminate();
       runner = undefined;
-      reject(Error("Query could not finish. Try a narrower date range."));
+      reject(Error(review ? "The comparison took too long. Try a simpler query." : "Query could not finish. Try a narrower date range."));
     };
     const timer = setTimeout(stop, 45000);
     worker.onerror = () => {
@@ -347,7 +357,7 @@ async function batch(db: string, plans: any[], metrics: any) {
       if (data.error) reject(Error(data.error));
       else resolve(data.results);
     };
-    worker.postMessage({ db, plans, metrics });
+    worker.postMessage({ db, plans, metrics, review });
   });
 }
 let snapshot: any;
@@ -445,7 +455,17 @@ async function ask(
   let d: any = custom?.queries ? custom : { plan: custom },
     usage = custom?.usage,
     answered_by = custom?.answered_by,
-    cached = custom?.cached;
+    cached = custom?.cached,
+    review = custom?.review;
+  const take = (body: any) => {
+    d = body.decision;
+    review = body.review;
+    if (d?.action === "query" && d.queries) {
+      d.revision = body.revision;
+      d.queries = runnable(d.queries);
+      d.fallback = body.fallback && { ...body.fallback, queries: runnable(body.fallback.queries) };
+    }
+  };
   if (live && !custom) {
     check(account.live, "The AI is unavailable. Change the words of the question instead.");
 
@@ -466,12 +486,7 @@ async function ask(
           .catch(() => {});
       throw Object.assign(Error(body.detail || "Planner unavailable"), { reply: body });
     }
-    d = body.decision;
-    if(d?.action==="query" && d.queries){
-      d.revision=body.revision;
-      d.queries=runnable(d.queries);
-      d.fallback=body.fallback&&{...body.fallback,queries:runnable(body.fallback.queries)};
-    }
+    take(body);
     usage = body.usage;
     cached = body.cached;
     answered_by = body.answered_by;
@@ -486,6 +501,15 @@ async function ask(
       db === "delivery"
     )
       d = { plan: { ...previous, state: "SP" } };
+    // With the AI off, a question can still have a reviewed answer.
+    if (!d) {
+      const r = await fetch("/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-QueryTide": "studio" },
+        body: JSON.stringify({ dataset: db, question: q, only: "reviewed" }),
+      }).catch(() => undefined);
+      if (r?.ok) take(await r.json());
+    }
   }
   if (d?.action === "query" && Array.isArray(d.queries)) {
     const start = performance.now();
@@ -497,12 +521,13 @@ async function ask(
       if (d.fallback)
         return ask(db, q, previous, live, { ...d.fallback, action: "query", revision: d.revision, usage, cached, answered_by });
       // This SQL runs only in the browser, so a saved answer may never have worked.
-      if (!cached)
+      const broken = !/^Could not load/.test((e as Error).message);
+      if (!cached && !(review && live && broken))
         throw Object.assign(e as Error, {
           reply: {
             detail: (e as Error).message,
             // Data that did not load is no fault of the model, and another one would not help.
-            model: /^Could not load/.test((e as Error).message) ? undefined : answered_by?.model,
+            model: broken ? answered_by?.model : undefined,
             sent: true,
             quota: account.quota,
           },
@@ -516,13 +541,15 @@ async function ask(
       mode: live ? "live" : "query",
       model: answered_by?.name || "SQLite",
       answered_by,
+      review,
       usage,
       cached,
       previous,
       results,
       total_ms: Math.round(performance.now() - start),
       data_version: c.snapshot.version,
-      plan: { queries: d.queries.map(({generated,...p}:any)=>p) },
+      // A follow-up names the reviewed question, because the AI does not get its SQL.
+      plan: { ...(review && { question: q, review }), queries: d.queries.map(({generated,...p}:any)=>p) },
       assumptions:d.assumptions, revision:d.revision,
       sql: results.map((x) => x.sql).join(";\n\n"),
       parameters: results.map((x) => x.parameters),
@@ -635,7 +662,7 @@ export async function studio(db: string, a: any) {
       Object.keys(ctx.files).map(async (k) => {
         const r = await file(prefix + k, sha);
         if (!r) return;
-        check(r.size <= 65536, "Model file too large");
+        check(r.size <= sizeOf(k), "Model file too large");
         data[k] = new TextDecoder("utf-8", { fatal: true }).decode(
           Uint8Array.from(atob(r.content), (c) => c.charCodeAt(0)),
         );
@@ -873,4 +900,4 @@ export async function studio(db: string, a: any) {
     diff: patch(versions[refs.main].files, active),
   };
 }
-export const cloud = { ask, catalog, studio, account, query, days, run };
+export const cloud = { ask, catalog, studio, account, query, days, run, compare };

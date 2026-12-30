@@ -93,7 +93,7 @@ flowchart TD
 | `metrics` | A description, a default `date`, and optionally an exact `sql` formula and `same_as` spellings | AI, receipt |
 | `scope` | Date columns, country roles, everyday words for tables and columns, stored values and default filters | Receipt only. It is cut from the AI prompt |
 
-`skills.md` holds business defaults in prose, such as which date to use. It guides the AI. **No code enforces it.** The defaults that code checks are declared again in `scope`. `checks.json` holds a test question, reference SQL and expected rows. It is used in CI and never sent to the AI.
+`skills.md` holds business defaults in prose, such as which date to use. It guides the AI. **No code enforces it.** The defaults that code checks are declared again in `scope`. `checks.json` holds a test question, reference SQL and expected rows. It is used in CI and never sent to the AI. A case with a `review` is also a reviewed answer: after release, code gives its SQL to the same question without the AI. See [web/reviewed.mjs](../../web/reviewed.mjs).
 
 Two facts are easy to miss:
 

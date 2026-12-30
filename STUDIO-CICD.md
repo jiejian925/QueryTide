@@ -16,6 +16,16 @@ STUDIO_KEY is a stable server secret containing 32 random bytes encoded in base6
 4. With the CI template installed, a passing protected main push runs sync_studio. Run release_models manually in that pipeline to update production AI schemas and instructions across all projects. Jobs use GitLab ID tokens independent of the administrator credential. Restrict changes to main and CI scripts. The server trusts authorized jobs on that branch.
 5. If sync fails, inspect the job and retry. Studio can independently pull a validated revision with the connected token. After reviewing the revision, the owner can use Promote verified main to recheck the current commit and CI before publishing it. The optional connectivity job checks anonymous rejection without a token. A green pipeline alone does not prove promotion. Verify the release job and production revision. To undo a release, choose a previous revision in Studio and confirm. Four previous releases are retained. This restores AI context only. Git history, data and sandbox state remain unchanged.
 
+## Correct a flagged answer
+
+1. Open **More → Flagged answers** and choose a question. The page shows the reasons, the flagged SQL and how it was scoped.
+2. Correct the SQL and add other wordings if they mean the same. The question must stand alone, because its words are what finds the answer.
+3. **Compare results** runs both queries on the real data. It also makes a small sample on which the two queries differ. If no sample tells them apart, the page says so and the test checks only the new query.
+4. **Send to GitLab** opens a merge request that adds the question, the accepted SQL and the test to `querytide/<dataset>/checks.json`. These become public. The pipeline fails if the accepted SQL gives another result, or if the flagged SQL passes too.
+5. Merge it and run release_models. The flag leaves the list once the site gives the corrected answer.
+
+Merge one correction for a dataset before you send the next, because both add to the end of the same file. If two overlap, open the second under **Sent to GitLab** and send it again. A site built before reviewed answers existed must be redeployed before the first release that has one.
+
 ## CI/CD design review
 
 | Official reference | QueryTide choice and boundary |

@@ -7,6 +7,7 @@ import { kinds } from "./pairs.mjs";
 import { statement } from "../web/analysis.mjs";
 import { inspect } from "../web/guard.mjs";
 import { receipts } from "../web/receipt.mjs";
+import { wordings } from "../web/reviewed.mjs";
 
 const plain = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const wordsOf = (text) => new Set(plain(text).split(" "));
@@ -24,7 +25,7 @@ const faultsOf = (list, check) =>
     }
   });
 
-/** The mix of the exam, and no question that repeats or nearly repeats a tuned one or another held-out one. */
+/** The mix of the exam, and no question that repeats or nearly repeats a tuned, reviewed or other held-out one. */
 export function composition(unseen, models) {
   const faults = [], count = (f) => unseen.filter(f).length;
   if (unseen.length !== 100) faults.push("expected 100 questions, found " + unseen.length);
@@ -33,6 +34,9 @@ export function composition(unseen, models) {
   unseen.forEach((q, i) => {
     const twin = [...questions, ...unseen.slice(0, i)].find((o) => o.dataset === q.dataset && overlap(o.question, q.question) > 0.7);
     if (twin) faults.push(q.id + " repeats " + twin.id);
+    // A reviewed answer is known to the site, so its question can no longer test the AI.
+    const known = (models[q.dataset]?.reviewed || []).flatMap(wordings).find((text) => overlap(text, q.question) > 0.7);
+    if (known) faults.push(q.id + " repeats the reviewed answer to “" + known + "”");
   });
   return [
     ...faults,

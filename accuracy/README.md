@@ -40,7 +40,7 @@ The check, which also runs before every held-out AI run, confirms that:
 
 The report counts correct, wrong, declined and error, and the wrong answers shown without a warning. An answer has a warning when the Worker returns `warning` on one of its queries, which the page shows as **Check this answer**. The run fails when a wrong answer has no warning, or when more than 5 percent of the right ones have one. No unflagged wrong answer in 100 questions is a result for this sample, not proof of a rate.
 
-**Keep it held out.** Do not change a prompt, schema or skill because of a result here. If a held-out question has to guide a change, move it to the tuned set and write a new one in its place.
+**Keep it held out.** The check fails when a held-out question repeats a reviewed answer, and the run asks for new answers, so code cannot answer in place of the AI. Do not change a prompt, schema or skill because of a result here. If a held-out question has to guide a change, move it to the tuned set and write a new one in its place.
 
 ## Broken and right queries
 

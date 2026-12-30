@@ -28,7 +28,8 @@ async function write(bucket, key, value, tag) {
     throw e;
   }
 }
-export async function quota(req, env, consume = false, now = Date.now()) {
+/** What one network address has used of an allowance. Questions and flags are counted apart, by the same digest. */
+export async function quota(req, env, consume = false, now = Date.now(), prefix = "quota/", most = limit) {
   if (admin(req, env)) return { admin: true };
   // Cloudflare sets CF-Connecting-IP at the edge. Ignore client forwarding headers.
   const ip = req.headers.get("cf-connecting-ip")?.toLowerCase();
@@ -44,7 +45,7 @@ export async function quota(req, env, consume = false, now = Date.now()) {
     new TextEncoder().encode(env.IP_SALT + "|" + ip),
   );
   const key =
-    "quota/" +
+    prefix +
     Array.from(new Uint8Array(hash), (n) =>
       n.toString(16).padStart(2, "0"),
     ).join("");
@@ -52,15 +53,15 @@ export async function quota(req, env, consume = false, now = Date.now()) {
     const { value, etag } = await read(env.BUCKET, key);
     const current =
       value?.reset > now ? value : { used: 0, reset: now + period };
-    if (!consume || current.used >= limit)
+    if (!consume || current.used >= most)
       return {
-        remaining: limit - current.used,
+        remaining: most - current.used,
         reset: current.used ? current.reset : null,
-        blocked: current.used >= limit,
+        blocked: current.used >= most,
       };
     current.used++;
     if (await write(env.BUCKET, key, current, etag))
-      return { remaining: limit - current.used, reset: current.reset };
+      return { remaining: most - current.used, reset: current.reset };
   }
   return { unavailable: true };
 }
@@ -92,6 +93,8 @@ export default {
         if(!isAdmin)return fail("Owner access required.",403);
         return studioAPI(r,env,studioBase());
       }
+      if (path === "/admin/flags" && r.method === "POST")
+        return isAdmin ? await reviewDesk(r, env) : fail("Owner access required.", 403);
       if (path === "/account" && r.method === "GET") {
         const info = await quota(r, env);
         return json({
@@ -99,10 +102,11 @@ export default {
           live: !!(env.OPENROUTER_API_KEY || env.TOK_API_KEY) && !info.unavailable,
           models: await modelStates(env, isAdmin),
           quota: info,
-          ...(isAdmin ? { ending: env.TOK_API_KEY?.slice(-4) } : {}),
+          ...(isAdmin ? { ending: env.TOK_API_KEY?.slice(-4), flags: await waiting(env) } : {}),
         });
       }
       if (path === "/plan" && r.method === "POST") return await plan(r, env);
+      if (path === "/flag" && r.method === "POST") return await flag(r, env);
       if (path === "/months" && r.method === "GET") return await monthsOf(u.searchParams, env);
       if (/^\/boards(\/|$)/.test(path)) return await boardsAPI(r, env, path, isAdmin);
       if (/^\/state\/(delivery|flights|racing)$/.test(path)) {

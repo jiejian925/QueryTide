@@ -4,7 +4,7 @@
 
 ## Decision
 
-Keep the existing Sites database and object store for this release. Visitors need no local database, account or upload. The AI provider receives the relevant model files, the question and limited prior context. The application executes generated SQL and computes the answer and chart from returned rows. Neither the reviewed test questions nor their results are included in the model package.
+Keep the existing Sites database and object store for this release. Visitors need no local database, account or upload. The AI provider receives the relevant model files, the question and limited prior context. The application executes generated SQL and computes the answer and chart from returned rows. The test questions and their results are never sent to the AI. Reviewed answers travel with a release, and only code reads them.
 
 ### Cloud options
 
