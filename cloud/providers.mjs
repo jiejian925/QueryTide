@@ -16,6 +16,9 @@ const providers={
     name:"DeepSeek",secret:"TOK_API_KEY",url:"https://tok.my/v1/chat/completions",
     // It ignores temperature while it thinks.
     request:{model:"deepseek-v4.1-flash-1214",response_format:{type:"json_object"},max_tokens:16000,thinking:{type:"enabled"},reasoning_effort:"high"},
+    // The same request can take 4 seconds or 11, so a new question is sent twice and the first checked answer is shown.
+    // Thinking off (reasoning_effort "none") took about 2 seconds, and gave 3 wrong answers to 20 unseen questions.
+    twice:true,
     accepts:()=>true
   }
 };
@@ -40,12 +43,12 @@ function refusal(status,error,headers){
   return new ModelFailure(status===408?"slow":"unavailable");
 }
 /** One request to one model. The planner decides whether the free backup then steps in. */
-async function complete(id,env,messages,ms){
+async function complete(id,env,messages,ms,stop){
   const {url,secret,request,accepts}=providers[id];
   let response,body;
   try{
     response=await fetch(url,{method:"POST",redirect:"error",headers:{Authorization:"Bearer "+env[secret],"Content-Type":"application/json"},
-      body:JSON.stringify({...request,messages}),signal:AbortSignal.timeout(ms)});
+      body:JSON.stringify({...request,messages}),signal:stop?AbortSignal.any([AbortSignal.timeout(ms),stop]):AbortSignal.timeout(ms)});
     body=await response.json().catch(e=>{if(timedOut(e))throw e;return null});
   }catch(e){throw new ModelFailure(timedOut(e)?"slow":"unavailable")}
   // OpenRouter can also put an error in a reply with status 200.

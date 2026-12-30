@@ -90,7 +90,7 @@ function site(){
   };
   return {records,sent,commits,env,call,runs:()=>runs,
     says:(...list)=>void(replies=list),
-    ask:(dataset,question,more)=>call("/plan",{dataset,question,model:"deepseek",...more}),
+    ask:(dataset,question,more)=>call("/plan",{dataset,question,model:"deepseek",twice:false,...more}),
     desk:(action,body)=>call("/admin/flags",{action,...body},{as:"owner"}),
     connect:()=>call("/admin/gitlab",{action:"connect",db:"flights",token},{as:"owner"}),
     /** Merge new files into main, build the release as the pipeline does, and publish it with a signed identity. */

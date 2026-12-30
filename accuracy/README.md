@@ -13,7 +13,7 @@ TOK_API_KEY=... node accuracy/run.mjs ai 3 100  # each question three times, spe
 OPENROUTER_API_KEY=... node accuracy/run.mjs ai 1 20 free   # the same with the free models of OpenRouter, from its free daily requests
 ```
 
-DeepSeek is asked unless you add `free`. Both think at High, as on the site. Scores from before the model choice are DeepSeek with thinking off.
+DeepSeek is asked unless you add `free`. Both think at High, as on the site. DeepSeek gets each question twice at the same time. Add `single` to send it once and compare. Scores from before the model choice are DeepSeek with thinking off.
 
 The same run is available on GitHub under **Actions → AI accuracy** once the repository has a `TOK_API_KEY` secret. Choose the tuned or the held-out questions there. Start with 20 questions.
 

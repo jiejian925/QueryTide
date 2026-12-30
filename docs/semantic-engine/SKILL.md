@@ -184,7 +184,9 @@ It does not receive rows, test questions or reference SQL. Both models are asked
 | Model | Route | Request |
 |---|---|---|
 | OpenRouter, the backup | `z-ai/glm-5.3:free`, then `particle-ai/particle-1:free`, then `openrouter/free` | Temperature 0, High effort and a price cap of zero. OpenRouter moves to the next one when a model is busy or down. A host may keep the question and train on it. A reply that names no model or does not report a cost of 0 is refused |
-| DeepSeek, the default | `deepseek-v4.1-flash-1214` through Tok, paid | Thinking on at High effort. This model ignores temperature while it thinks |
+| DeepSeek, the default | `deepseek-v4.1-flash-1214` through Tok, paid | Thinking on at High effort, sent twice at the same time. This model ignores temperature while it thinks |
+
+The first of the two DeepSeek calls whose queries compile, run where the server runs them and match the question without a warning is shown. A question back to the reader is shown too when it comes first. One call is the twin. A mismatch or an error in its reply leaves the question to the other, which keeps its three tries. Its checked answer also goes before a second round that has not started, before a first answer with a warning when that round fails, and before OpenRouter.
 
 When DeepSeek is busy, too slow, unavailable, or its key or credit fails before it gave an answer, OpenRouter takes over the question, and `answered_by.backup` is true. `answered_by.served` names the free model. It has its own three calls within the same 150 seconds. The server never moves a question from OpenRouter to DeepSeek. The page offers **Ask DeepSeek** on an OpenRouter answer with a warning and when no free model can answer, and only a press sends the question there. The answer returns `answered_by` with the choice and the level that was asked for. A reply can show that a model thought, but not at which level.
 

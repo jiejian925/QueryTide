@@ -29,7 +29,7 @@ async function ask(replies,{question=pair.question,release,previous,store=new Ma
     get:async key=>key==="models/active"?release&&{etag:"1",json:async()=>release}:store.has(key)?{etag:"1",json:async()=>JSON.parse(store.get(key))}:null,
     put:async(key,body)=>{store.set(key,body);return {}}}};
   const response=await worker.fetch(new Request(origin+"/plan",{method:"POST",headers:{Origin:origin,"X-QueryTide":"studio","oai-authenticated-user-id":"owner","oai-authenticated-user-email":admin},
-    body:JSON.stringify({dataset,question,previous,model:"deepseek"})}),env);
+    body:JSON.stringify({dataset,question,previous,model:"deepseek",twice:false})}),env);
   const body=await response.json();
   assert.equal(response.status,200,body.detail);
   return {body,sent,first:body.decision.queries?.[0],asked:sent.map(m=>JSON.parse(m[1].content))};

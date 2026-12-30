@@ -31,7 +31,7 @@ const plan=(filter_value=null)=>({dataset:"flights",title:"Delay rate by month",
 
 const airlines=(await answer("flights",flights)).tile, second=(await answer("flights",several,1)).tile, revenue=await answer("commerce",sales);
 const calls=asked.length;
-assert.equal(calls,3);
+assert.equal(calls,6,"Three questions, each sent twice");
 
 // Only the owner of the site changes boards, from the site itself.
 const made=await call("/boards","POST",{title:" Operations ",tile:airlines}), id=made.board.id, path="/boards/"+id;

@@ -125,12 +125,12 @@ for (let i = 0; i < 11; i++) {
   });
   assert.equal(res.status, i < 10 ? 200 : 429);
 }
-assert.equal(calls, 10);
+assert.equal(calls, 20, "Ten questions, each sent twice");
 // A saved answer needs no AI call and no quota, even when the allowance is used up.
 const plan = async (body) => (await fetch("/plan", { method: "POST", body: JSON.stringify({ dataset: "delivery", ...body }) }));
 const again = await (await plan({ question: "  show   the NUMBER of orders by state? " })).json();
 assert.ok(again.cached && again.decision.queries.length);
-assert.equal(calls, 10);
+assert.equal(calls, 20, "Ten questions, each sent twice");
 assert.equal((await plan({ question: simple(0), previous: { question: "Other" } })).status, 429);
 assert.equal((await plan({ question: simple(0), fresh: true })).status, 429);
 assert.equal((await plan({ question: "Count the orders by state" })).status, 429);
@@ -144,7 +144,7 @@ for (const item of records.values())
   if (item.body.includes('"at"')) item.body = item.body.replace("from orders group by state", "from missing_table group by state");
 const before = calls;
 assert.equal((await cloud.ask("delivery", "What was the number of orders by state?", null, true)).results[0].rows.length, 4);
-assert.equal(calls, before + 1);
+assert.equal(calls, before + 2);
 assert.equal((await (await fetch("/account")).json()).ending, "ding");
 assert.equal(
   (await cloud.ask("delivery", "Compare the number of orders by state", null, true)).results[0].rows.length,
@@ -182,14 +182,14 @@ for (const question of [bothQuestion, aircraftOnlyReply]) {
   const age = await cloud.ask("flights", question, null, true);
   assert.equal(Number(age.results[0].rows[0].average_year).toFixed(1), "2000.5", question);
 }
-// A corrected query that fails in the browser leaves the first answer, with its warning. It costs no further question, also when saved.
+// A corrected query that fails in the browser leaves the first answer, with its warning. It costs no further question, also when saved. The calls are the two of every question and the correction.
 const asked = calls;
 for (const again of [false, true]) {
   const { results: [first], cached } = await cloud.ask("flights", julyQuestion, null, true);
   assert.equal(Math.round(first.rows[0].average_distance), 1040);
   assert.match(first.warning.join(" "), /July/);
   assert.equal(!!cached, again);
-  assert.equal(calls, asked + 2);
+  assert.equal(calls, asked + 3);
 }
 console.log(
   "Quota, concurrent requests, six-hour reset, admin isolation and planner passed",

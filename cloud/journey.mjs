@@ -172,7 +172,7 @@ async function flow(){
   await toast(page,"Updated on Board 1");
   assert.deepEqual([boardOf().tiles.map(t=>t.id),boardOf().tiles.find(t=>t.id===f).definitions.revenue.description],[[c,a,b,d,e,f],"Sales after discounts and tax."]);
   await page.see(()=>document.querySelector(".tray .add").textContent==="On your board");
-  assert.equal(asked.length,calls+1,"Only Ask again asks the AI");
+  assert.equal(asked.length,calls+2,"Only Ask again asks the AI");
   // The browser's Back and Forward move between the answer and the board.
   await page.click(".tray .mini");
   assert.deepEqual((await tiles(page)).filter(t=>t.hollow),[]);
@@ -242,7 +242,7 @@ async function flow(){
   await two.click("dialog .primary","Delete board");
   await two.see(()=>document.querySelector(".board h1 .pick span").textContent==="Board 1");
   passed("names and deletion");
-  assert.equal(asked.length,calls+1,"No board has asked the AI");
+  assert.equal(asked.length,calls+2,"No board has asked the AI");
 }
 async function faults(){
   // Storage and downloads that fail or are slow. Nothing is lost, doubled or stuck.
@@ -372,7 +372,7 @@ async function faults(){
   await page.click(".tray .add","Ask again to update");
   await page.click(".tray .add","Update on board");
   await toast(page,"Updated on First");
-  assert.equal(asked.length,before+1);
+  assert.equal(asked.length,before+2);
   assert.equal(saved(id),2);
   replies[sales]=reply;
   await page.click(".tray .mini");

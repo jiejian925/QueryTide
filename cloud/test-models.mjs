@@ -1,7 +1,8 @@
 /*
  * Which model gets a question, and what a reader is told when it cannot answer. Both AI services are scripted here.
  * Source of each rule: the approved model choice. DeepSeek is the default. OpenRouter never costs money, and steps in
- * when DeepSeek cannot answer. Questions here go to OpenRouter unless they name another model. Both think at High. Saved answers stay apart. Both keys stay on the server. 10 questions cover both models.
+ * when DeepSeek cannot answer. Questions here go to OpenRouter unless they name another model. Both think at High. DeepSeek
+ * gets each question twice at the same time. Cases here send it once unless they say so, and the ones about it stand together. Saved answers stay apart. Both keys stay on the server. 10 questions cover both models.
  */
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
@@ -67,7 +68,7 @@ async function site(script=[reply(right)],{env={},left=1000,info}={}){
     return {status:response.status,...JSON.parse(text)};
   };
   return {sent,store,to:url=>sent.filter(x=>x.url===url).length,reads:()=>reads,
-    ask:(body={},admin)=>call("/plan",{model:"free",...body},admin),account:admin=>call("/account",undefined,admin)};
+    ask:(body={},admin)=>call("/plan",{model:"free",twice:false,...body},admin),account:admin=>call("/account",undefined,admin)};
 }
 
 // OpenRouter picked: only OpenRouter, and every part that keeps it free is there.
@@ -99,6 +100,98 @@ for(const model of ["deepseek",undefined]){
   assert.deepEqual(request,{model:"deepseek-v4.1-flash-1214",response_format:{type:"json_object"},max_tokens:16000,thinking:{type:"enabled"},reasoning_effort:"high"});
   assert.deepEqual(a.answered_by,{model:"deepseek",name:"DeepSeek",level:"High"});
   assert.equal(s.to(openRouter)+s.reads(),0);
+}
+// A DeepSeek question is sent twice at the same time, and the first answer that passes every check is shown.
+const after=(ms,answer)=>async url=>{await new Promise(done=>setTimeout(done,ms));return answer(url)};
+const both={model:"deepseek",twice:undefined}, wrote=x=>x.usage.input_tokens;
+const from=(n,queries)=>reply(queries,{usage:{prompt_tokens:n,completion_tokens:5}});
+{
+  const s=await site([from(1,right),after(30,from(2,right))]), a=await s.ask(both);
+  const [{url,messages,...request},other]=s.sent;
+  assert.deepEqual([url,s.sent.length],[tok,2]);
+  assert.deepEqual(other,{url,messages,...request},"Both calls are the same");
+  assert.deepEqual([request.thinking,request.reasoning_effort],[{type:"enabled"},"high"]);
+  assert.deepEqual(JSON.parse(messages[1].content),{question:pair.question});
+  assert.deepEqual([wrote(a),a.answered_by,a.quota.remaining],[1,{model:"deepseek",name:"DeepSeek",level:"High"},9]);
+  assert(( await s.ask(both)).cached);
+  const second=await site([after(30,from(1,right)),from(2,right)]);
+  assert.equal(wrote(await second.ask(both)),2);
+  await new Promise(done=>setTimeout(done,60));
+  const again=await second.ask(both);
+  assert.deepEqual([!!again.cached,wrote(again)],[true,2],"The slower answer does not replace the saved one");
+  const free=await site();
+  await free.ask({twice:undefined});
+  assert.equal(free.sent.length,1,"OpenRouter is asked once");
+}
+// Once the twin's answer is shown, the other call is stopped.
+{
+  const {any}=AbortSignal;
+  let stop;
+  AbortSignal.any=signals=>{stop=signals.at(-1);return any.call(AbortSignal,signals)};
+  try{await (await site([reply(right),after(30,reply(right))])).ask(both)}finally{AbortSignal.any=any}
+  assert.equal(stop.aborted,true);
+}
+// Any doubt about the twin leaves the question to the other call, which already has it.
+{
+  const said=content=>reply([],{choices:[{finish_reason:"stop",message:{content}}]});
+  const doubts={
+    "a mismatch with the question":reply(broken),
+    "SQL that cannot run":reply([query("select nothing from flights")]),
+    "no queries":reply([]),
+    "words":said("I am sorry"),
+    "an empty reply":said(" "),
+    "a question back without words":said(JSON.stringify({action:"clarify"})),
+    "a cut off reply":reply([],{choices:[{finish_reason:"length",message:{content:'{"action":"query","quer'}}]}),
+    "too slow":()=>{throw new DOMException("The operation timed out","TimeoutError")},
+    "a service that is busy":status(429)
+  };
+  for(const [name,answer] of Object.entries(doubts)){
+    const s=await site([answer,after(20,from(2,right))]), a=await s.ask(both);
+    assert.deepEqual([a.status,wrote(a),a.quota.remaining,s.sent.length],[200,2,9,2],name);
+  }
+  // The other call keeps both of its second tries.
+  const full=await site([reply(broken),after(20,reply([query("select nothing from flights")])),reply(broken),reply(right)]);
+  assert.equal((await full.ask(both)).decision.queries[0].sql,pair.right);
+  assert.equal(full.sent.length,4);
+  // When the second round fails, a checked answer of the twin goes before the first one with its warning.
+  const round=await site([after(30,from(1,right)),from(2,broken),after(90,status(503))]), whole=await round.ask(both);
+  assert.deepEqual([wrote(whole),whole.decision.queries[0].warning,round.sent.length],[1,undefined,3]);
+  // Either call may ask the reader something, and the first one is shown.
+  const asks=message=>said(JSON.stringify({action:"clarify",message}));
+  for(const script of [[asks("One?"),after(30,asks("Two?"))],[after(30,asks("Two?")),asks("One?")]]){
+    const back=await (await site(script)).ask(both);
+    assert.deepEqual([back.decision.action,back.decision.message,back.quota.remaining],["clarify","One?",9]);
+  }
+  // A question of the twin that comes after the other call's queries does not replace them.
+  const queries=await site([after(30,asks("One?")),from(2,broken),after(60,from(3,right))]);
+  assert.equal(wrote(await queries.ask(both)),3);
+}
+// One failing call leaves the other. Only when both fail does the backup come in, once.
+for(const code of [429,401,402,503]){
+  const s=await site([after(20,from(1,right)),status(code)]);
+  assert.deepEqual([wrote(await s.ask(both)),s.sent.length],[1,2],String(code));
+  const none=await site([status(code),status(code),reply(right)]), b=await none.ask(both);
+  assert.deepEqual([b.status,b.answered_by.backup,b.quota.remaining,none.to(tok),none.to(openRouter)],[200,true,9,2,1],String(code));
+}
+// A late answer of the twin is shown under its own name, and never as the backup's.
+{
+  const words=reply([],{choices:[{finish_reason:"stop",message:{content:"I am sorry"}}]});
+  const s=await site([after(20,reply(right)),words,after(60,status(503)),reply(broken)]), a=await s.ask(both);
+  assert.deepEqual([a.answered_by.model,a.answered_by.backup,s.sent.length],["deepseek",undefined,3]);
+  const late=await site([after(80,reply(right)),words,status(503),after(120,reply(broken)),reply(right)]), b=await late.ask(both);
+  assert.deepEqual([b.answered_by.model,b.answered_by.backup,late.sent.length],["free",true,5]);
+}
+// A database that refuses the twin's query gets the other one.
+{
+  let runs=0;
+  const orders=n=>from(n,[{title:"Orders",sql:"select count(*) as orders from orders",parameters:[],fields:[],measures:["orders"]}]);
+  const s=await site([orders(1),after(20,orders(2))],{env:{DB:{prepare:sql=>({bind:()=>({all:async()=>{
+    if(/qt_rollup/.test(sql))return {results:[]};
+    if(!runs++)throw Error("D1_ERROR: D1 DB storage operation exceeded timeout which caused object to be reset.");
+    return {results:[{orders:5}]};
+  }})})}}});
+  const a=await s.ask({...both,dataset:"commerce",question:"How many orders are there?"});
+  assert.deepEqual([a.status,wrote(a),s.sent.length],[200,2,2]);
 }
 // A name that is not in the table is refused before any call or allowance use.
 {
@@ -340,6 +433,10 @@ for(const bad of [reply([],{choices:[{finish_reason:"stop",message:{content:"I a
     assert.equal((await s.ask({model:"deepseek"})).decision.queries[0].sql,pair.right);
     assert.deepEqual(limits,[90000,70000]);
     limits.length=0;
+    const pairOf=await site([()=>{throw new DOMException("The operation timed out","TimeoutError")},taking(90,reply([query("select nothing from flights")])),taking(60,reply(broken))]);
+    assert.equal((await pairOf.ask(both)).status,200);
+    assert.deepEqual(limits,[90000,90000,60000]);
+    limits.length=0;
     const late=await site([taking(85,reply([query("select nothing from flights")])),taking(65,reply([query("select nothing from flights")]))]);
     assert.equal((await late.ask({model:"deepseek"})).status,422);
     const over=await site([taking(80,reply([query("select nothing from flights")])),taking(70,reply(broken))]);
@@ -367,4 +464,4 @@ for(const bad of [reply([],{choices:[{finish_reason:"stop",message:{content:"I a
   const mine=await s.account(true);
   assert.equal(mine.ending,"8765");
 }
-console.log("Model routing, High thinking, failures, saved answers, allowance, time limits and keys passed");
+console.log("Model routing, twin calls, High thinking, failures, saved answers, allowance, time limits and keys passed");

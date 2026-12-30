@@ -194,6 +194,21 @@ async function plan(r, env) {
   if(q.unavailable)return fail("Cannot verify the AI quota.",503);
   if(q.blocked)return json({detail:"10 questions used. Your allowance resets at "+new Date(q.reset).toISOString(),quota:q},429,{"Retry-After":String(Math.ceil((q.reset-Date.now())/1000))});
   let usage,decision,issue="",kept=null,compared=false,mended=false,limited=false;
+  const ask=(ms,stop)=>complete(id,env,[{role:"system",content:system+"\n"+JSON.stringify(context)},{role:"user",content:JSON.stringify(data)}],ms,stop);
+  const askBack=x=>json({decision:{action:"clarify",message:String(x.message).slice(0,600),
+    ...(stoodInFor&&{note:"DeepSeek could not answer, so a free model asked this through OpenRouter. Its host may keep the question and train on it."})},quota:q});
+  // Two equal calls start together. The twin counts when it asks the reader something or its answer passes every check, so
+  // a doubt about it costs no time.
+  const paired=!!providers[id].twice&&input.twice!==false, halt=new AbortController(), first=Math.min(firstCall,until-Date.now());
+  /** The answer of the twin once it passes every check, or nothing. */
+  let ready=null;
+  const twin=paired?askTwin().catch(e=>{
+    console.warn("Twin dropped",db,e instanceof Doubt?e.message:e.reason||"The answer failed");
+    return null;
+  }):null;
+  let early=paired?ask(first,halt.signal):null;
+  // It is awaited below, and may fail before that.
+  early?.catch(()=>{});
   /**
    * OpenRouter takes over a question that DeepSeek could not answer. Never the other way, because DeepSeek costs money.
    * Returns a saved answer of its own, true when it is to be asked, or false when it cannot be.
@@ -230,23 +245,60 @@ async function plan(r, env) {
     try{await env.BUCKET.put(key,JSON.stringify({at:Date.now(),body:answer}))}catch{}
     return json({...asBackup(answer),quota:q});
   }
-  // At most three calls to one model: the first, one after an error and one after a mismatch with the question.
+  async function askTwin(){
+    const reply=await ask(first), decision=JSON.parse(reply.content);
+    // Both calls think alike, so either may ask. Once the other has queries, those count.
+    if(decision.action==="clarify"&&typeof decision.message==="string"&&decision.message.trim())return {decision};
+    if(decision.action!=="query"||!Array.isArray(decision.queries)||!decision.queries.length||decision.queries.length>4)throw new Doubt("No query");
+    const {compiled,mismatches}=examine(model,rules,db,question,previous,decision.queries);
+    // A query that could not be compared has a warning and no mismatch.
+    if(mismatches.length||decision.queries.some(x=>x.warning?.length))throw new Doubt("Mismatch");
+    // Too late once the backup has the question, which would then be named as its author.
+    if(id!=="deepseek")throw new Doubt("Too late");
+    return ready={decision,compiled,usage:reply.usage};
+  }
+  /** Deliver the answer or question of the twin, or nothing when its queries do not run. */
+  async function settle(draft){
+    ready=null;
+    if(!draft)return;
+    if(!draft.compiled){
+      halt.abort();
+      return askBack(draft.decision);
+    }
+    try{
+      usage=draft.usage;
+      const done=await deliver(draft);
+      halt.abort();
+      return done;
+    }catch(e){console.warn("Twin dropped",db,"The query did not run")}
+  }
+  // Whichever is ready first. The other call goes on below when it is first, or when the twin is in doubt.
+  if(paired){
+    const done=await settle(await Promise.race([twin.then(x=>x||early.then(()=>null,()=>null)),early.then(()=>null,()=>twin)]));
+    if(done)return done;
+  }
+  // Besides the twin, at most three calls to one model: the first, one after an error and one after a mismatch with the question.
   for(let attempt=0;attempt<3;attempt++){
     try{
       const left=until-Date.now();
       if(left<1000)throw new ModelFailure("slow");
-      const reply=await complete(id,env,[{role:"system",content:system+"\n"+JSON.stringify(context)},{role:"user",content:JSON.stringify(data)}],attempt?left:Math.min(firstCall,left));
+      const begun=early;
+      early=null;
+      const reply=await (begun||ask(attempt?left:Math.min(firstCall,left)));
       usage=reply.usage;
       // The parser quotes the reply, and words such as "timed out" in it would read as a fault of the database below.
       try{decision=JSON.parse(reply.content)}catch{throw Error("Not JSON")}
-      if(decision.action==="clarify")return json({decision:{action:"clarify",message:String(decision.message).slice(0,600),
-        ...(stoodInFor&&{note:"DeepSeek could not answer, so a free model asked this through OpenRouter. Its host may keep the question and train on it."})},quota:q});
+      if(decision.action==="clarify")return askBack(decision);
       if(!Array.isArray(decision.queries)||!decision.queries.length||decision.queries.length>4)throw Error("Return 1 to 4 SELECTs.");
       // Each call can reach another free model, so the name stays with its own answer.
       decision.served=reply.served;
       const {compiled,mismatches}=examine(model,rules,db,question,previous,decision.queries);
       let draft={decision,compiled,warnings:decision.queries.flatMap(x=>x.warning||[]).length};
       if(mismatches.length&&!compared){
+        // An answer of the twin without a warning is better than a second round.
+        const done=await settle(ready);
+        if(done)return done;
+        usage=reply.usage;
         compared=true;
         kept=draft;
         data.correction={issue:"Code compared your query with the question. "+mismatches.join(" ").slice(0,900)+" Correct the query where this is right. Return it unchanged if it already answers the question. Clarify if the data cannot answer it.",previous:bare(decision.queries)};
@@ -257,6 +309,9 @@ async function plan(r, env) {
       return await deliver(draft,kept);
     }catch(failure){
       let e=failure;
+      // An answer of the twin that came in meanwhile has no warning, so it goes before a kept one, a repair and the backup.
+      const done=await settle(ready);
+      if(done)return done;
       if(kept){
         // The second try failed. The first answer still stands, with its warning.
         const first=kept;
@@ -293,6 +348,8 @@ async function plan(r, env) {
     issue+" Try a shorter date range or rephrase the calculation.";
   return json({detail,model:id,sent:true,quota:q},422);
 }
+/** An answer of the twin that code cannot stand behind. */
+class Doubt extends Error{name="Doubt"}
 const monthly=new Map();
 const nextMonth=m=>{const d=new Date(m+"-01T00:00:00Z");d.setUTCMonth(d.getUTCMonth()+1);return d.toISOString().slice(0,10)};
 /**
