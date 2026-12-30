@@ -45,6 +45,19 @@ assert(plain.first.receipt.every(x=>["code","ai"].includes(x.by)));
 const guidance=JSON.parse(plain.sent[0][0].content.split("\n").at(-1))["schema.yml"];
 assert(built.models.flights.yaml.includes("\nscope:")&&!guidance.includes("scope:")&&guidance.includes("\nmetrics:"));
 
+// How to draw the answer is no part of the data, so those words never send a right query back.
+for(const words of ["bar chart of the","stacked bar chart of the","100% stacked column chart of the","side-by-side bar chart of the","bar and line chart of the","Pie Chart of the","BAR CHART of the","area graph of the","scatter plot of the","heat map of the","bar, line and area charts of the","bar/line chart of the","stacked bar or line chart of the","3D bar chart of the","dual-axis chart of the","multi-line chart of the","combination chart of the","box and whisker plot of the","heatmap of the","horizontal diagram of the","visualization of the"]){
+  const drawn=await ask([[right]],{question:"Create a "+words+" "+pair.question.replace(/^What was the /,"")});
+  assert.deepEqual([drawn.sent.length,drawn.first.warning],[1,undefined],words);
+}
+for(const words of ["as bars","as a bar chart","as a stacked bar","as a pie with percentages","as bars sorted by rate","as bars please","with stacked bars","in horizontal bars","as a stacked area","as a scatter",", bar chart","in a bar and line chart","in bar and line charts","on the bar and line chart"])
+  assert.equal((await ask([[right]],{question:pair.question.replace("?","")+" "+words+"?"})).first.warning,undefined,words);
+// The same words outside such a phrase may name something in the data, and so may capitals.
+for(const [words,named] of [["at each bar","bar"],["in this area","area"],["per box","box"],["for BAR chart","BAR"],["as area managers","area managers"],["for a pie shop","pie shop"],["by area, pie chart","area"],["by sales area, bar chart","sales area"],["per box, bar chart","box"],["in each area or bar chart","area"],["for Bar, line chart","Bar"],["for Bar and line chart please","Bar"],["FOR BAR, LINE CHART","BAR"],["as an area","area"],["as Bar","Bar"],["as Bar over time","Bar"],["by origin, area and bar chart","area"]]){
+  const lost=await ask([[right],[right]],{question:pair.question.replace("?","")+" "+words+"?"});
+  assert.ok(lost.first.warning?.some(x=>x==="“"+named+"” is in your question but not in this query."),words+": "+lost.first.warning);
+}
+
 // A mismatch goes back once, with the reason.
 const mended=await ask([[broken],[right]]);
 assert.equal(mended.sent.length,2);

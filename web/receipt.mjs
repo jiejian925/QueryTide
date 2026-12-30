@@ -9,7 +9,7 @@
 import { conjuncts, isAggregate, leaves, reach, singular, walk } from "./guard.mjs";
 import { expression } from "./sql.mjs";
 import { asked, calendar, describe, each, passing, possible, unknown } from "./period.mjs";
-import { ordinary, amounts } from "./words.mjs";
+import { ordinary, amounts, drawing } from "./words.mjs";
 
 const flat = (text) => String(text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’‘]/g, "'").replace(/([a-z])'(?!s\b)([a-z])/gi, "$1$2").replace(/&/g, " and ");
 /** One spelling for the forms of a word: orders and ordered both give "order". */
@@ -712,7 +712,10 @@ function readQuestion(question, previous, model) {
   const period = asked(text);
   const scales = { hundred: 100, thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, billion: 1e9, bn: 1e9 };
   const inPeriod = (t) => period.spans.some((s) => t.at < s.end && t.end > s.at);
-  const list = tokens(text).filter((t) => !inPeriod(t)).flatMap((t, i, all) => {
+  // Capitals beside a small "chart" are a name, such as the team BAR.
+  const drawn = [...text.matchAll(drawing)].map((m) => ({ at: m.index, end: m.index + m[0].length, loud: m[0] === m[0].toUpperCase() }));
+  const onlyDraws = (t) => drawn.some((s) => t.at >= s.at && t.end <= s.end && (s.loud || /^\d/.test(t.raw) || t.raw !== t.raw.toUpperCase()));
+  const list = tokens(text).filter((t) => !inPeriod(t) && !onlyDraws(t)).flatMap((t, i, all) => {
     const scale = (x, y) => (x && y && /^\d/.test(x.raw) && /^ ?$/.test(text.slice(x.end, y.at)) && (y.raw.length > 2 || y.at === x.end) ? scales[y.raw.toLowerCase()] : 0);
     if (scale(all[i - 1], t)) return [];
     const by = scale(t, all[i + 1]);

@@ -497,6 +497,23 @@ async function sizes(){
     // Two tabs of one private window can fail in its cache. The page then loads the file again, and the numbers above prove it.
     assert.deepEqual(p.problems.filter(x=>!x.includes("ERR_CACHE_WRITE_FAILURE")),[]);
   })));
+  // The way to add an answer is on the screen before anyone scrolls, also on a low window and on a tablet.
+  const wide=await me.page(site.url+"/?dataset=flights");
+  const inSight=()=>{const b=document.querySelector(".tray .add"),r=b.getBoundingClientRect();return scrollY===0&&r.top>=0&&r.bottom<=innerHeight&&b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};
+  for(const [question,name] of [[sizesOf[1],"open"],["How many flights left JFK each month?","warned"]]){
+    await wide.size(1440,1000);
+    await ask(wide,question);
+    for(const [width,height] of [[1880,850],[1440,700],[1024,768],[961,700],[960,700],[800,1024],[768,600],[390,844]]){
+      await wide.size(width,height,width<700);
+      await wide.evaluate(()=>scrollTo(0,0));
+      await wait(300);
+      assert.ok(await wide.evaluate(inSight),name+" "+width+": the button is on the screen");
+      const {targets,...found}=await wide.evaluate(measure,width);
+      assert.deepEqual(found,{wide:0,out:[],small:[],faint:[]},name+" "+width);
+      if(pictures)fs.writeFileSync(path.join(pictures,["add",name,width].join("-")+".png"),Buffer.from((await wide.call("Page.captureScreenshot",{format:"png"})).data,"base64"));
+    }
+  }
+  assert.deepEqual(wide.problems,[]);
   const phone=await me.page(site.url+"/?dataset=flights");
   for(const width of [390,320]){
     await phone.size(width,844,true);

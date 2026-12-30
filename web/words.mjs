@@ -77,6 +77,8 @@ rarely rare readily relation respective rolling moving seasonality seasonal seve
 tough ultimate unchanged uneven uniform unusually vast verified weakly whichever widely
 grant granted raced
 analyze analyse analysis analyzed breakdowns broke dig drill insight insights visualize visualise overview snapshot dashboard query sql
+visual visuals visualization visualizations visualisation visualisations diagram diagrams axis axes trendline
+barchart barcharts piechart piecharts linechart linecharts scatterplot scatterplots heatmap heatmaps treemap treemaps
 `.trim().split(/\s+/);
 
 /** Numbers written as words, including places in a ranking. */
@@ -85,3 +87,18 @@ export const amounts = Object.assign(Object.create(null), {
   fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, hundred: 100, thousand: 1000, million: 1e6,
   half: 0.5, both: 2, once: 1, twice: 2, single: 1, first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10,
 });
+
+const looks = "(?:(?:horizontal|vertical|stacked|grouped|clustered|side[- ]by[- ]side|interactive|combination|dual[- ]axis|multi|[23]-?d|100 ?(?:%|percent))[ -])";
+const shapes = "(?:bar|column|line|pie|donut|doughnut|area|scatter|bubble|box(?: and whiskers?)?|dot|radar|gauge|funnel|waterfall|combo)";
+// "revenue by area, pie chart" names an area, so several shapes count only where a drawing is asked for.
+const several = `(?<=(?:^|[.?!])\\s*|\\b(?:an?|as|the|in|me|want|create|draw|make|build|show|show me|generate|plot|using|with) )${looks}*${shapes}(?:(?:, ?${shapes})*,? (?:and|or) (?:an? )?|/)${looks}*${shapes}`;
+/**
+ * Words that only say how to draw the answer: "a bar chart", "stacked area plot", "as bars". A shape counts only
+ * inside such a phrase, because "area", "box" or "bar" alone may name something in the data.
+ */
+export const drawing = new RegExp(
+  `\\b(?:(?:${several}|${looks}*${shapes}|${looks}+)[ -]?(?:charts?|graphs?|plots?|diagrams?)|(?:heat|tree) maps?` +
+    `|(?:as|with|in|using) (?:an? )?${looks}+(?:bars?|columns?)|as (?:an? )?${looks}+(?:areas?|lines?)` +
+    `|(?:as an? (?:bar|pie|donut|doughnut|scatter)|as (?:bars|pies|donuts|doughnuts))(?= (?:for|of|by|per|with|and|in|from|showing|sorted|ordered|over|please)\\b|\\s*(?:[,.;:?!]|$)))(?![a-z])`,
+  "gi",
+);

@@ -374,6 +374,8 @@ export type Item = {
   view: View;
   title: string;
   warned: boolean;
+  /** The only warning is a definition that changed since. */
+  outdated?: boolean;
   index: number;
   metric?: string;
   c?: any;
@@ -644,6 +646,20 @@ function Shown(props: any) {
             }
           />
         </div>
+        {tray?.({
+          a,
+          view,
+          title: plan ? sentence(c, plan) : r?.title || a.question,
+          warned: flagged,
+          outdated: flagged && !differs,
+          index,
+          metric,
+          c,
+          match,
+          r,
+          again,
+          ...(!r && c && { definitions: definitionsOf(c, a.plan.metric) }),
+        })}
         <aside className="rail">
           <div className="receipt">
             {(facts.length > 0 || flagged) && (
@@ -699,19 +715,6 @@ function Shown(props: any) {
             <Sql sql={r ? r.sql : a.sql} parameters={r ? r.parameters : a.parameters} rollup={r?.rollup} details={details} />
           </div>
           {(a.answered_by || a.review) && <FlagAnswer key={a.id} a={a} />}
-          {tray?.({
-            a,
-            view,
-            title: plan ? sentence(c, plan) : r?.title || a.question,
-            warned: flagged,
-            index,
-            metric,
-            c,
-            match,
-            r,
-            again,
-            ...(!r && c && { definitions: definitionsOf(c, a.plan.metric) }),
-          })}
         </aside>
       </main>
     </>

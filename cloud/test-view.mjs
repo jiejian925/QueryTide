@@ -79,6 +79,8 @@ const answer=(...results)=>({question:"What was the delay rate by month at JFK?"
 const warned=v.html(answer(generated(rows,{warning:[missing]}))), calm=v.html(answer(generated(rows)));
 assert.ok(warned.includes(missing)&&warned.includes("data-hollow")&&warned.includes("Differs from your question"));
 assert.match(warned,/<button[^>]*disabled=""[^>]*>Resolve the check to add/);
+assert.ok(warned.includes("This answer may not match your question. Reword the question")&&!calm.includes("Reword the question"),"The way out stands with the button");
+assert.ok(calm.indexOf("Add to board")<calm.indexOf("Checked by code"),"The button comes before the receipt");
 assert.ok(!calm.includes("data-hollow")&&/<button(?![^>]*disabled)[^>]*>(<svg.*?<\/svg>)?Add to board/.test(calm));
 const two=v.html(answer(generated(rows),generated(rows,{title:"Number of flights",warning:[missing]})));
 assert.ok(two.includes(missing)&&!two.includes("data-hollow"),"The result that fits its question keeps its number");

@@ -166,6 +166,13 @@ export function AddToBoard({ board, item }: { board: Boards; item: Item }) {
                   ? "Update on board"
                   : "Add to board"}
       </button>
+      {item.warned && (
+        <p className="why">
+          {item.outdated
+            ? "A definition changed after this answer was saved. Ask the question again, then add the new answer."
+            : "This answer may not match your question. Reword the question, then add the new answer."}
+        </p>
+      )}
       {board.error && <p role="alert">{board.error}</p>}
       {naming && (
         <Naming title="New board" value={nextName(board)} save={(x) => void board.create(x)} close={() => N(false)} />
