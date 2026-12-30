@@ -38,6 +38,14 @@ const isTotal = (e) => {
   walk(e, (x) => void ((x.over || isAggregate(x)) && (found = true)));
   return found;
 };
+/** Whether a total in a subquery reads only columns of the query around it. SQLite may then total it out there. */
+const fromOuter = (e, scope) => {
+  let outer = false, own = false;
+  for (const a of children(e)) walk(a, (x) => void (x.k === "base" && scope.byId.has(x.r) ? (own = true) : ["base", "outer"].includes(x.k) && (outer = true)));
+  return outer && !own;
+};
+/** SQLite refuses a query's own total anywhere in WHERE or in a join condition, also under a comparison or an output name. */
+const noTotal = (e, scope) => walk(e, (x) => void (isAggregate(x) && !fromOuter(x, scope) && refuse("Use HAVING to filter a total.")));
 export const leaves = (e) => {
   const out = [];
   walk(e, (x) => void (x.k === "base" && out.push(x)));
@@ -354,6 +362,7 @@ export class Checker {
       scope.alias.set(as, columns);
       for (const c of conjuncts(src.on)) {
         const e = this.resolve(c, scope);
+        noTotal(e, scope);
         join.on.push(e);
         if (e.k === "bin" && ["=", "is"].includes(e.op)) scope.eqs.push({ l: e.l, r: e.r, only });
       }
@@ -379,7 +388,7 @@ export class Checker {
     // SQLite lets WHERE use an output name.
     for (const c of conjuncts(s.where)) {
       const e = this.resolve(c, scope);
-      walk(e, (x) => isAggregate(x) && refuse("Use HAVING to filter a total."));
+      noTotal(e, scope);
       scope.where.push(e);
       if (e.k === "bin" && ["=", "is"].includes(e.op)) scope.eqs.push({ l: e.l, r: e.r });
       // A LEFT JOIN kept only where nothing matched adds no rows.

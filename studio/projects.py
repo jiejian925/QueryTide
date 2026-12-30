@@ -152,10 +152,11 @@ class Project:
             self.commit("main", seed(name), "Initialize " + name + " model", None)
 
     def git(self, *args, text=None, optional=False):
+        # Git itself understands /dev/null on Windows, where os.devnull is the name "nul".
         env = {
             **os.environ,
             "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_AUTHOR_NAME": "QueryTide Studio",
             "GIT_AUTHOR_EMAIL": "studio@localhost",
             "GIT_COMMITTER_NAME": "QueryTide Studio",
@@ -164,16 +165,16 @@ class Project:
         cmd = [
             "git",
             "-c",
-            "core.hooksPath=" + os.devnull,
+            "core.hooksPath=/dev/null",
             "--git-dir=" + str(self.repo),
             *args,
         ]
         p = subprocess.run(
             cmd,
-            input=text,
+            # Bytes, because text mode ends lines with CRLF on Windows and mktree then names files wrongly.
+            input=None if text is None else text.encode(),
             check=False,
             capture_output=True,
-            text=True,
             env=env,
             timeout=15,
         )
@@ -183,7 +184,7 @@ class Project:
             raise HTTPException(
                 409, "Local Git operation failed. Check the ref name and refresh."
             )
-        return p.stdout
+        return p.stdout.decode().replace("\r\n", "\n").replace("\r", "\n")
 
     def rev(self, branch):
         if branch != "main":

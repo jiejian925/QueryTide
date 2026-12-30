@@ -71,6 +71,26 @@ def test_real_git_and_data(dataset, count):
     assert call("publish", changed)["head"] == changed["head"]
 
 
+def test_git_on_windows(monkeypatch):
+    """Windows ends piped text lines with CRLF and names the null device in a way git may not open."""
+    run = subprocess.run
+
+    def windows(cmd, **options):
+        assert "nul" not in [options["env"]["GIT_CONFIG_GLOBAL"], *cmd]
+        assert not any(str(x).endswith("=nul") for x in cmd)
+        if options.get("text") and options.get("input"):
+            options["input"] = options["input"].replace("\n", "\r\n")
+        return run(cmd, **options)
+
+    monkeypatch.setattr(projects.os, "devnull", "nul")
+    monkeypatch.setattr(projects.subprocess, "run", windows)
+    s = call()
+    b = call("create", s, new_branch=feature)
+    files = edited(b, "late → on time")
+    assert call("commit", b, files=files, message="Größe")["files"] == files
+    assert call(branch=feature)["history"][0][2] == "Größe"
+
+
 def test_project_boundaries_and_catalog():
     s = call()
     b = call("create", s, new_branch=feature)

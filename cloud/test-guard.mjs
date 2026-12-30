@@ -95,6 +95,23 @@ const cases=[
 [0,"flights",`select avg(p.seats) as average_seats_per_flight from flights f join planes p on p.tailnum=f.tailnum join weather w on w.origin=f.origin and w.day=f.day`,["average_seats_per_flight"]],
 [0,"flights",`with t as (select tailnum,sum(distance) as miles from flights group by 1) select avg(t.miles) as average_miles_per_flight from flights f join t on t.tailnum=f.tailnum`,["average_miles_per_flight"]],
 [0,"racing",`select avg(d.totalRaceWins) as average_wins_per_driver from races_race_results f join drivers d on d.id=f.driverId`,["average_wins_per_driver"]],
+// SQLite: misuse of aggregate. The total can sit under a comparison, a function or an output name.
+...["sum(l_quantity)>1","total>1","not total>1","l_orderkey=1 or coalesce(sum(l_quantity),0)>1","count(*)>1","l_quantity between 1 and avg(l_quantity)","l_quantity in (max(l_quantity))",
+  "case when min(l_quantity)=1 then 1 else 0 end=1","exists (select 1 from orders where o_orderkey<sum(o_orderkey))"]
+  .map(x=>[0,"commerce",`select l_shipmode,sum(l_quantity) as total from lineitem where ${x} group by l_shipmode`,["total"]]),
+[0,"commerce",`select count(*) as order_lines from lineitem join orders on o_orderkey=l_orderkey and sum(l_quantity)>1`,["order_lines"]],
+// A total from a finished query, a window from a CTE and a two-value max are plain values.
+[1,"commerce",`select l_shipmode,sum(l_quantity) as total from lineitem group by l_shipmode having sum(l_quantity)>1`,["total"]],
+[1,"commerce",`with x as (select l_shipmode,sum(l_quantity) as total from lineitem group by l_shipmode) select l_shipmode,total from x where total>1`,["total"]],
+[1,"commerce",`with x as (select l_orderkey,l_quantity,sum(l_quantity) over (partition by l_orderkey) as total from lineitem) select l_orderkey,l_quantity from x where total>1`,["l_quantity"]],
+// A subquery may compare with a total of the query around it. Its FILTER counts too, and so does a subquery inside it.
+[1,"commerce",`select o_custkey,(select sum(l_quantity) from lineitem where l_orderkey<count(*) filter (where o_orderkey>1)) as total from orders group by o_custkey`,["total"]],
+[0,"commerce",`select o_custkey,(select sum(l_quantity) from lineitem where l_orderkey<sum(o_orderkey) filter (where l_quantity>1)) as total from orders group by o_custkey`,["total"]],
+[1,"commerce",`select o_custkey,(select sum(l_quantity) from lineitem where l_orderkey=max((select o_orderkey))) as total from orders group by o_custkey`,["total"]],
+[1,"commerce",`select o_custkey,(select sum(l_quantity) from lineitem where l_orderkey=max(o_orderkey)) as total from orders group by o_custkey`,["total"]],
+[1,"commerce",`select o_custkey,(select sum(l_quantity) from lineitem join supplier on s_suppkey=l_suppkey and l_orderkey=max(o_orderkey)) as total from orders group by o_custkey`,["total"]],
+[1,"commerce",`select l_shipmode,sum(l_quantity) as total from lineitem group by l_shipmode having (select count(*) from orders where o_orderkey>sum(l_quantity))>0`,["total"]],
+[1,"commerce",`select count(*) as order_lines from lineitem where max(l_quantity,5)>5 and l_quantity<(select avg(l_quantity) from lineitem)`,["order_lines"]],
 ];
 for(const [runs,db,sql,measures] of cases){
   if(!runs)assert.throws(()=>inspect(models[db],sql,measures),/^Error: (Check|Use) /,sql);
