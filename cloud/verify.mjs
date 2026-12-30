@@ -41,7 +41,7 @@ globalThis.fetch = async (path, opts = {}) => {
   if (path === "https://openrouter.ai/api/v1/key")
     return Response.json({ data: { free_model_daily_requests: { used: 0, limit: 1000, remaining: 1000 } } });
   // The page names no model here, so every question goes to the default one. cloud/test-models.mjs owns the routing.
-  if (path === "https://openrouter.ai/api/v1/chat/completions") {
+  if (["https://tok.my/v1/chat/completions", "https://openrouter.ai/api/v1/chat/completions"].includes(path)) {
     const payload=JSON.parse(opts.body);
     assert.match(payload.messages[0].content,/skills.md/);
     assert(!payload.messages[0].content.includes("607470092"));
@@ -62,7 +62,7 @@ globalThis.fetch = async (path, opts = {}) => {
       [aircraftOnlyReply]:named?aircraft:average(`select avg(p.year) as average_year ${planes}`,"average_year"),
     }[question];
     return Response.json({
-      model: "z-ai/glm-5.3:free",
+      model: "particle-ai/particle-1:free",
       usage: { cost: 0 },
       choices: [
         {
@@ -152,17 +152,22 @@ assert.equal(
 );
 // The page keeps the name of the model that answered, and passes on the one that the reader picked.
 assert.deepEqual((await cloud.ask("delivery", "Compare the number of orders by state", null, true)).answered_by, {
-  model: "glm",
-  name: "GLM 5.3",
+  model: "deepseek",
+  name: "DeepSeek",
   level: "High",
 });
 const key = env.TOK_API_KEY;
 delete env.TOK_API_KEY;
-await assert.rejects(cloud.ask("delivery", "Compare the number of orders by state", null, true, undefined, false, "deepseek"), (e) => {
+const { answered_by: stoodIn } = await cloud.ask("delivery", "Compare the number of orders by state", null, true, undefined, true, "deepseek");
+assert.deepEqual([stoodIn.model, stoodIn.name, stoodIn.backup], ["free", "Particle-1", true]);
+const spare = env.OPENROUTER_API_KEY;
+delete env.OPENROUTER_API_KEY;
+await assert.rejects(cloud.ask("delivery", "Compare the number of orders by state", null, true, undefined, true, "deepseek"), (e) => {
   assert.deepEqual([e.reply.model, e.reply.reason, e.reply.sent], ["deepseek", "key", false]);
   return true;
 });
 assert.equal(cloud.account.models.deepseek.available, false, "The menu learns that the model is out of use");
+env.OPENROUTER_API_KEY = spare;
 env.TOK_API_KEY = key;
 // The reported refusal of accuracy question flights-14. 136.7 is the total seats of flights with an aircraft record over their number.
 const seats = await cloud.ask("flights", seatsQuestion, null, true);

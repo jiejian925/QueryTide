@@ -101,7 +101,7 @@ export function Commerce() {
         F({ title, question: text, previous, from: body.model });
         throw Error(words);
       }
-      if (!results?.length) throw Error(detail || decision?.message || "The query could not run.");
+      if (!results?.length) throw Error(detail || [decision?.message, decision?.note].filter(Boolean).join(" ") || "The query could not run.");
       const item = {
         id: crypto.randomUUID(),
         dataset: "commerce",

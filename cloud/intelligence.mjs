@@ -102,7 +102,7 @@ const knownModel=id=>typeof id==="string"&&Object.hasOwn(providers,id);
 const plainSql=sql=>String(sql??"").toLowerCase().replace(/\s+/g,"").replace(/;+$/,"");
 /** What a request asks, or nothing when it names no dataset or question. A flag reads it again to find the saved answer. */
 async function asking(env,input){
-  const db=input?.dataset, id=input?.model===undefined?"glm":input.model, pack=await activeModels(env);
+  const db=input?.dataset, id=input?.model===undefined?"deepseek":input.model, pack=await activeModels(env);
   if(!knownModel(id)||typeof db!=="string"||!Object.hasOwn(pack.models,db)||typeof input.question!=="string"||
      !input.question.trim()||input.question.length>800)return;
   const model=pack.models[db], rules=rulesOf(model,db), question=input.question.trim();
@@ -159,10 +159,11 @@ async function reviewedAnswer(env,{pack,db,model,rules,question}){
 }
 async function plan(r, env) {
   const input=await r.json(), owner=admin(r,env);
-  if(input?.model!==undefined&&!knownModel(input.model))return fail("Choose GLM 5.3 or DeepSeek.",400);
+  if(input?.model!==undefined&&!knownModel(input.model))return fail("Choose Particle-1 or DeepSeek.",400);
   const asked=await asking(env,input);
   if(!asked)return fail("Check your question.",400);
-  const {id,pack,db,model,rules,question,context,data,previous,key}=asked, [start,end]=model.coverage;
+  const {pack,db,model,rules,question,context,data,previous}=asked, [start,end]=model.coverage;
+  let {id,key}=asked;
   // Someone who asks again wants a new answer, and a reply to the AI's own question means nothing by itself.
   if(input.fresh!==true&&!previous?.clarification){
     let answer;
@@ -180,14 +181,35 @@ async function plan(r, env) {
   }
   const hit=input.fresh===true?null:await savedAnswer(env,key);
   if(hit&&stillFits(hit.body))return json({...hit.body,cached:hit.at,quota:await quota(r,env)});
+  const until=Date.now()+wholeQuestion;
+  let q,stoodInFor=null;
   // Checked before the allowance, so a question that cannot be sent costs the reader nothing.
   const blocked=await obstacle(id,env);
-  if(blocked)return failed(id,blocked,owner,await quota(r,env));
-  const q=await quota(r,env,true);
+  if(blocked){
+    const backup=await stepIn(blocked);
+    if(backup instanceof Response)return backup;
+    if(!backup)return failed(id,blocked,owner,await quota(r,env));
+  }
+  q=await quota(r,env,true);
   if(q.unavailable)return fail("Cannot verify the AI quota.",503);
   if(q.blocked)return json({detail:"10 questions used. Your allowance resets at "+new Date(q.reset).toISOString(),quota:q},429,{"Retry-After":String(Math.ceil((q.reset-Date.now())/1000))});
-  let usage,decision,issue="",kept=null,compared=false,mended=false;
-  const until=Date.now()+wholeQuestion;
+  let usage,decision,issue="",kept=null,compared=false,mended=false,limited=false;
+  /**
+   * Particle-1 takes over a question that DeepSeek could not answer. Never the other way, because DeepSeek costs money.
+   * Returns a saved answer of its own, true when it is to be asked, or false when it cannot be.
+   */
+  async function stepIn(failure){
+    if(id!=="deepseek"||until-Date.now()<1000||await obstacle("free",env))return false;
+    stoodInFor=failure;
+    id="free";
+    key=await answerKey(id,db,pack,context,data);
+    // Outside Commerce a saved answer can still fail in the browser, which then asks again. After the allowance is taken that would cost a second question.
+    const theirs=input.fresh===true||q&&db!=="commerce"?null:await savedAnswer(env,key);
+    return theirs&&stillFits(theirs.body)?json({...asBackup(theirs.body),cached:theirs.at,quota:q||await quota(r,env)}):true;
+  }
+  // Marked on the reply alone. The saved answer also serves readers who pick Particle-1 themselves.
+  const bothFailed=()=>stoodInFor&&failed("deepseek",Object.assign(stoodInFor,{sent:true}),owner,q);
+  function asBackup(answer){return stoodInFor?{...answer,answered_by:{...answer.answered_by,backup:true}}:answer}
   /**
    * The key ignores capitals, but SHIP is a way to ship and "ship" is not. So a saved answer is compared with this
    * spelling of the question, and it is asked anew when that finds more to check.
@@ -206,18 +228,19 @@ async function plan(r, env) {
     if(first&&db!=="commerce")answer.fallback={queries:first.decision.queries,assumptions:String(first.decision.assumptions||"").slice(0,480)};
     // A failed save must not lose the answer.
     try{await env.BUCKET.put(key,JSON.stringify({at:Date.now(),body:answer}))}catch{}
-    return json({...answer,quota:q});
+    return json({...asBackup(answer),quota:q});
   }
-  // At most three calls, all to the chosen model: the first, one after an error and one after a mismatch with the question.
+  // At most three calls to one model: the first, one after an error and one after a mismatch with the question.
   for(let attempt=0;attempt<3;attempt++){
     try{
       const left=until-Date.now();
       if(left<1000)throw new ModelFailure("slow");
-      const reply=await complete(id,env,[{role:"system",content:system+"\n"+JSON.stringify(context)},{role:"user",content:JSON.stringify(data)}],attempt?left:firstCall);
+      const reply=await complete(id,env,[{role:"system",content:system+"\n"+JSON.stringify(context)},{role:"user",content:JSON.stringify(data)}],attempt?left:Math.min(firstCall,left));
       usage=reply.usage;
       // The parser quotes the reply, and words such as "timed out" in it would read as a fault of the database below.
       try{decision=JSON.parse(reply.content)}catch{throw Error("Not JSON")}
-      if(decision.action==="clarify")return json({decision:{action:"clarify",message:String(decision.message).slice(0,600)},quota:q});
+      if(decision.action==="clarify")return json({decision:{action:"clarify",message:String(decision.message).slice(0,600),
+        ...(stoodInFor&&{note:"DeepSeek could not answer, so Particle-1 asked this. Its host keeps questions and may train on them."})},quota:q});
       if(!Array.isArray(decision.queries)||!decision.queries.length||decision.queries.length>4)throw Error("Return 1 to 4 SELECTs.");
       const {compiled,mismatches}=examine(model,rules,db,question,previous,decision.queries);
       let draft={decision,compiled,warnings:decision.queries.flatMap(x=>x.warning||[]).length};
@@ -238,18 +261,32 @@ async function plan(r, env) {
         kept=null;
         try{return await deliver(first)}catch(x){e=x;decision=first.decision}
       }
-      if(e instanceof ModelFailure)return failed(id,e,owner,q);
+      if(e instanceof ModelFailure){
+        const backup=await stepIn(e);
+        if(backup instanceof Response)return backup;
+        if(backup){
+          // A new model starts over, with its own calls and without the last one's mistakes.
+          attempt=-1;compared=mended=false;decision=undefined;delete data.correction;
+          continue;
+        }
+        // When the backup fails too, the reader learns why the model they asked did not answer.
+        return bothFailed()||failed(id,e,owner,q);
+      }
       const message=String(e.message||""), cut=e instanceof CutOff;
       const limit=overLimit(e);
       issue=cut?"The model returned an incomplete answer.":/^(Use |Check |Only |Missing |The query)/.test(message)?message:
         limit?"This query exceeded the cloud database time limit.":
         message.includes("D1_ERROR")?"The generated SQL did not run in SQLite.":"The model returned an invalid response.";
       console.warn("Query failure",db,attempt,issue,message.match(/no such (?:table|column|function): [\w.]+/i)?.[0]||"");
+      limited=limit;
       if(mended||limit)break;
       mended=true;
       data.correction={issue:cut?"Your last reply was empty or cut off. Return the whole JSON.":/^(D1_ERROR:|Check |Use |Only |Missing |The query)/.test(message)?message.slice(0,420):"Check SQLite syntax, field names and JSON.",previous:bare(decision?.queries)};
     }
   }
+  // A database limit is no fault of the backup, and a shorter date range can help.
+  const lost=!limited&&bothFailed();
+  if(lost)return lost;
   const detail=/^Check the (joins|count)/.test(issue)?"The generated SQL could have counted some rows more than once, so it was not run. Ask for one total at a time, or name what to count.":
     issue+" Try a shorter date range or rephrase the calculation.";
   return json({detail,model:id,sent:true,quota:q},422);

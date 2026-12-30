@@ -1,7 +1,7 @@
 /*
  * Which model gets a question, and what a reader is told when it cannot answer. Both AI services are scripted here.
- * Source of each rule: the approved model choice. GLM 5.3 is the default and never costs money. DeepSeek answers only when a
- * person picks it. Both think at High. Saved answers stay apart. Both keys stay on the server. 10 questions cover both models.
+ * Source of each rule: the approved model choice. DeepSeek is the default. Particle-1 never costs money, and steps in
+ * when DeepSeek cannot answer. Questions here go to Particle-1 unless they name another model. Both think at High. Saved answers stay apart. Both keys stay on the server. 10 questions cover both models.
  */
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
@@ -26,7 +26,7 @@ const replies=[];
 
 /** A chat reply with these queries, in the shape that each service documents. */
 const reply=(queries,more={})=>url=>Response.json({
-  ...(url===openRouter?{model:"z-ai/glm-5.3-20260816:free"}:{model:"deepseek-v4.1-flash-1214"}),
+  ...(url===openRouter?{model:"particle-ai/particle-1-20261027:free"}:{model:"deepseek-v4.1-flash-1214"}),
   choices:[{finish_reason:"stop",message:{content:JSON.stringify({action:"query",queries}),reasoning:"private thoughts"}}],
   usage:{prompt_tokens:900,completion_tokens:500,...(url===openRouter?{cost:0}:{}),completion_tokens_details:{reasoning_tokens:400}},...more});
 const status=(code,headers={},error={message:"Upstream words"})=>()=>Response.json({error:{code,...error}},{status:code,headers});
@@ -67,24 +67,24 @@ async function site(script=[reply(right)],{env={},left=1000,info}={}){
     return {status:response.status,...JSON.parse(text)};
   };
   return {sent,store,to:url=>sent.filter(x=>x.url===url).length,reads:()=>reads,
-    ask:(body={},admin)=>call("/plan",body,admin),account:admin=>call("/account",undefined,admin)};
+    ask:(body={},admin)=>call("/plan",{model:"free",...body},admin),account:admin=>call("/account",undefined,admin)};
 }
 
-// With no model named, the question goes to the free route, and every part that keeps it free and private is there.
+// Particle-1 picked: only OpenRouter, and every part that keeps it free is there.
 {
   const s=await site(), a=await s.ask();
   const [{url,messages,...request}]=s.sent;
   assert.equal(url,openRouter);
-  assert.deepEqual(request,{model:"z-ai/glm-5.3:free",temperature:0,response_format:{type:"json_object"},max_tokens:16000,
-    reasoning:{effort:"high",exclude:true},provider:{max_price:{prompt:0,completion:0},zdr:true,data_collection:"deny",require_parameters:true}});
+  assert.deepEqual(request,{model:"particle-ai/particle-1:free",temperature:0,response_format:{type:"json_object"},max_tokens:16000,
+    reasoning:{effort:"high",exclude:true},provider:{max_price:{prompt:0,completion:0},require_parameters:true}});
   assert.equal(messages.length,2);
-  assert.deepEqual(a.answered_by,{model:"glm",name:"GLM 5.3",level:"High"});
+  assert.deepEqual(a.answered_by,{model:"free",name:"Particle-1",level:"High"});
   assert.equal(a.usage.thinking,true);
   assert.equal(s.to(tok),0);
 }
-// DeepSeek picked: only Tok, with thinking on.
-{
-  const s=await site(), a=await s.ask({model:"deepseek"});
+// DeepSeek picked, or no model named: only Tok, with thinking on.
+for(const model of ["deepseek",undefined]){
+  const s=await site(), a=await s.ask({model});
   const [{url,messages,...request}]=s.sent;
   assert.equal(url,tok);
   assert.deepEqual(request,{model:"deepseek-v4.1-flash-1214",response_format:{type:"json_object"},max_tokens:16000,thinking:{type:"enabled"},reasoning_effort:"high"});
@@ -94,19 +94,19 @@ async function site(script=[reply(right)],{env={},left=1000,info}={}){
 // A name that is not in the table is refused before any call or allowance use.
 {
   const s=await site();
-  for(const model of ["gpt","z-ai/glm-5.3","constructor","",null,["glm"],{url:"https://example.test"}])assert.equal((await s.ask({model})).status,400,JSON.stringify(model));
+  for(const model of ["gpt","z-ai/glm-5.3","constructor","",null,["free"],{url:"https://example.test"}])assert.equal((await s.ask({model})).status,400,JSON.stringify(model));
   assert.equal(s.sent.length,0);
   assert.equal((await s.account()).quota.remaining,10);
 }
 
-// Every way GLM can fail stops there. DeepSeek gets nothing, and the page gets the reason without the service's own words.
+// Every way the free route can fail stops there. DeepSeek gets nothing, and the page gets the reason without the service's own words.
 const failures={
   "limit per day":[status(429,{"X-RateLimit-Reset":String(midnight()+1)}),429,"used_up"],
   "limit per day inside a 200 reply":[()=>Response.json({error:{code:429,message:"Rate limit exceeded: free-models-per-day"}}),429,"used_up"],
   // Built when asked for, because the clock moves between cases and this reset must stay just ahead of it.
   "limit per minute":[()=>status(429,{"X-RateLimit-Reset":String(Date.now()+30000)})(),429,"busy"],
   "busy host":[status(429),429,"busy"],
-  "no host fits the price and privacy rules":[status(404),502,"unavailable"],
+  "no host fits the price rule":[status(404),502,"unavailable"],
   "no host free":[status(503),502,"unavailable"],
   "error inside a 200 reply":[()=>Response.json({error:{code:502,message:"Upstream words"}}),502,"unavailable"],
   "key refused":[status(401),502,"unavailable","key"],
@@ -116,12 +116,14 @@ const failures={
   "too slow":[()=>{throw new DOMException("The operation timed out","TimeoutError")},504,"slow"],
   "a cost":[reply(right,{usage:{cost:0.0001}}),502,"unavailable"],
   "no reported cost":[reply(right,{usage:{}}),502,"unavailable"],
-  "the paid flash model":[reply(right,{model:"z-ai/glm-5.3-flash"}),502,"unavailable"],
-  "another model":[reply(right,{model:"deepseek/deepseek-v4"}),502,"unavailable"]
+  "the paid model of another size":[reply(right,{model:"particle-ai/particle-1-large"}),502,"unavailable"],
+  "another model":[reply(right,{model:"deepseek/deepseek-v4"}),502,"unavailable"],
+  "no model named":[reply(right,{model:undefined}),502,"unavailable"],
+  "an empty model name":[reply(right,{model:""}),502,"unavailable"]
 };
 for(const [name,[answer,code,reason,forOwner=reason]] of Object.entries(failures)){
   const s=await site([answer]), a=await s.ask();
-  assert.deepEqual([a.status,a.reason,a.model,a.sent],[code,reason,"glm",true],name);
+  assert.deepEqual([a.status,a.reason,a.model,a.sent],[code,reason,"free",true],name);
   assert.equal(s.sent.length,1,name+" is not tried again");
   assert.equal(s.to(tok),0,name);
   assert(!/Upstream|database/.test(a.detail),name);
@@ -178,7 +180,7 @@ for(const queries of [{flatMap:1},[{sql:{toString:1}}],[{sql:[{toString:null}]}]
 // Queries that never run also stop at three calls to the same model.
 {
   const s=await site([reply([query("select nothing from flights")])]), a=await s.ask();
-  assert.deepEqual([a.status,a.model,s.to(openRouter),s.to(tok)],[422,"glm",2,0]);
+  assert.deepEqual([a.status,a.model,s.to(openRouter),s.to(tok)],[422,"free",2,0]);
   const three=await site([reply([query("select nothing from flights")]),reply(broken)]);
   assert.equal((await three.ask()).status,200);
   assert.deepEqual([three.to(openRouter),three.to(tok)],[3,0]);
@@ -198,7 +200,7 @@ for(const choice of [{finish_reason:"length",message:{content:'{"action":"query"
   const s=await site([reply(right)],{left:0}), a=await s.ask();
   assert.deepEqual([a.status,a.reason,a.sent,a.reset,a.quota.remaining,s.sent.length],[429,"used_up",false,midnight(),10,0]);
   const {models,live}=await s.account();
-  assert.deepEqual([live,models.glm,models.deepseek],[true,{available:false,reason:"used_up",reset:midnight()},{available:true}]);
+  assert.deepEqual([live,models.free,models.deepseek],[true,{available:false,reason:"used_up",reset:midnight()},{available:true}]);
   assert.equal((await s.ask({model:"deepseek"})).status,200,"The other model stays usable");
   assert.equal(s.reads(),1,"The count is kept for a minute");
 }
@@ -206,7 +208,7 @@ for(const choice of [{finish_reason:"length",message:{content:'{"action":"query"
 {
   const s=await site([failures["limit per day"][0]]);
   await s.ask();
-  assert.equal((await s.account()).models.glm.reason,"used_up");
+  assert.equal((await s.account()).models.free.reason,"used_up");
 }
 // A count that cannot be read stops nothing.
 for(const info of [status(500),()=>{throw new TypeError("fetch failed")},()=>new Response("<html>"),()=>Response.json({data:{}})])
@@ -216,20 +218,88 @@ for(const info of [status(500),()=>{throw new TypeError("fetch failed")},()=>new
 {
   const glm=await site([reply(right)],{env:{TOK_API_KEY:undefined}});
   const a=await glm.ask({model:"deepseek"});
-  assert.deepEqual([a.status,a.reason,a.sent,a.quota.remaining,glm.sent.length],[503,"unavailable",false,10,0]);
-  assert.equal((await glm.ask()).status,200);
+  assert.deepEqual([a.status,a.answered_by.model,a.answered_by.backup,a.quota.remaining,glm.to(tok)],[200,"free",true,9,0]);
+  assert.deepEqual((await glm.account()).models.deepseek,{available:true,backup:true});
+  const own=await glm.ask();
+  assert.deepEqual([!!own.cached,own.answered_by.backup],[true,undefined],"Picked by the reader, the same saved answer is no backup");
   const deep=await site([reply(right)],{env:{OPENROUTER_API_KEY:undefined}});
-  assert.deepEqual([(await deep.account()).live,(await deep.account()).models.glm.reason,(await deep.account(true)).models.glm.reason],[true,"unavailable","key"]);
+  assert.deepEqual([(await deep.account()).live,(await deep.account()).models.free.reason,(await deep.account(true)).models.free.reason],[true,"unavailable","key"]);
   assert.equal((await deep.ask()).status,503);
   assert.equal(deep.sent.length,0);
   assert.equal((await (await site([],{env:{TOK_API_KEY:undefined,OPENROUTER_API_KEY:undefined}})).account()).live,false);
-  assert.equal((await (await site([],{info:status(401)})).account(true)).models.glm.reason,"key");
+  assert.equal((await (await site([],{info:status(401)})).account(true)).models.free.reason,"key");
+}
+// Every way DeepSeek can fail brings in Particle-1 once, for one question of the allowance. Particle-1 never brings in DeepSeek.
+const lost={busy:status(429),"key refused":status(401),"no credit":status(402),down:status(503),"connection lost":()=>{throw new TypeError("fetch failed")},"too slow":()=>{throw new DOMException("The operation timed out","TimeoutError")}};
+for(const [name,answer] of Object.entries(lost)){
+  const s=await site([answer,reply(right)]), a=await s.ask({model:"deepseek"});
+  assert.deepEqual([a.status,a.answered_by.model,a.answered_by.backup,a.quota.remaining],[200,"free",true,9],name);
+  assert.deepEqual(s.sent.map(x=>x.url),[tok,openRouter],name);
+  assert.equal(JSON.parse(s.sent[1].messages[1].content).correction,undefined,name);
+  // Both fail: the reader learns about the model they asked, and nothing goes round in circles.
+  const none=await site([answer]), b=await none.ask({model:"deepseek"});
+  assert.deepEqual([b.model,b.sent,b.quota.remaining,none.to(tok),none.to(openRouter)],["deepseek",true,9,1,1],name);
+}
+// The backup may repair its own answer, and its answer is saved as its own.
+{
+  const s=await site([status(503),reply([query("select nothing from flights")]),reply(right),status(503)]), a=await s.ask({model:"deepseek"});
+  assert.deepEqual([a.status,s.to(tok),s.to(openRouter)],[200,1,2]);
+  assert.equal((await s.ask()).cached>0,true,"It is saved for readers who pick Particle-1");
+}
+// A saved backup answer can still fail in the browser, which asks again. So once the allowance is taken it does not serve.
+{
+  const s=await site([status(503),reply(right),status(503),reply(right)]);
+  await s.ask({model:"deepseek"});
+  const again=await s.ask({model:"deepseek"});
+  assert.deepEqual([again.cached,again.answered_by.backup,again.quota.remaining,s.to(openRouter)],[undefined,true,8,2]);
+}
+// When the backup answers badly, the reader still learns about the model they asked.
+for(const bad of [reply([],{choices:[{finish_reason:"stop",message:{content:"I am sorry"}}]}),reply([query("select nothing from flights")]),reply([],{choices:[{finish_reason:"stop",message:{content:" "}}]})]){
+  const s=await site([status(503),bad]), a=await s.ask({model:"deepseek"});
+  assert.deepEqual([a.status,a.model,a.reason,a.sent,a.quota.remaining,s.to(tok),s.to(openRouter)],[502,"deepseek","unavailable",true,9,1,2]);
+}
+// A database limit is no fault of either model, so its own advice stays.
+{
+  const orders=reply([{title:"Orders",sql:"select count(*) as orders from orders",parameters:[],fields:[],measures:["orders"]}]);
+  const s=await site([status(503),orders],{env:{DB:{prepare:()=>({bind:()=>({all:async()=>{throw Error("D1_ERROR: D1 DB is overloaded. Requests queued for too long.")}})})}}});
+  const a=await s.ask({model:"deepseek",dataset:"commerce",question:"How many orders are there?"});
+  assert.equal(a.status,422);
+  assert.match(a.detail,/^This query exceeded the cloud database time limit/);
+}
+// The backup never sees DeepSeek's SQL as its own.
+{
+  const s=await site([reply([query("select dsonly from flights")]),status(503),reply([],{choices:[{finish_reason:"stop",message:{content:" "}}]}),reply(right)]);
+  assert.equal((await s.ask({model:"deepseek"})).answered_by.backup,true);
+  assert.deepEqual([s.to(tok),s.to(openRouter)],[2,2]);
+  for(const x of s.sent.filter(x=>x.url===openRouter))assert(!x.messages[1].content.includes("dsonly"));
+}
+// A question back from the backup says who asked it. One from the chosen model needs no note.
+{
+  const back=reply([],{choices:[{finish_reason:"stop",message:{content:JSON.stringify({action:"clarify",message:"Which year?"})}}]});
+  const a=await (await site([status(503),back])).ask({model:"deepseek"});
+  assert.equal(a.decision.message,"Which year?");
+  assert.match(a.decision.note,/Particle-1 asked this\. Its host keeps questions and may train on them/);
+  for(const model of ["free","deepseek"])assert.equal((await (await site([back])).ask({model})).decision.note,undefined);
+}
+// DeepSeek's own first answer is kept over a backup, and an answer in the wrong form is no failure of the service.
+{
+  const kept=await site([reply(broken),status(503)]), a=await kept.ask({model:"deepseek"});
+  assert.deepEqual([a.answered_by.model,a.answered_by.backup,kept.to(openRouter)],["deepseek",undefined,0]);
+  const words=await site([reply([],{choices:[{finish_reason:"stop",message:{content:"I am sorry"}}]})]);
+  assert.deepEqual([(await words.ask({model:"deepseek"})).status,words.to(openRouter)],[422,0]);
+}
+// With no free requests left there is no backup, and no time left means none either.
+{
+  const s=await site([status(503)],{left:0}), a=await s.ask({model:"deepseek"});
+  assert.deepEqual([a.status,a.model,a.reason,s.to(openRouter)],[502,"deepseek","unavailable",0]);
+  const late=await site([()=>{ahead+=150000;throw new DOMException("The operation timed out","TimeoutError")}]);
+  assert.deepEqual([(await late.ask({model:"deepseek"})).reason,late.to(openRouter)],["slow",0]);
 }
 // The owner sees the free requests left. Nobody else does.
 {
   const s=await site([],{left:740});
-  assert.equal((await s.account(true)).models.glm.free_left,740);
-  assert.equal((await s.account()).models.glm.free_left,undefined);
+  assert.equal((await s.account(true)).models.free.free_left,740);
+  assert.equal((await s.account()).models.free.free_left,undefined);
 }
 
 // Each model keeps its own saved answer, which names the model that gave it.
@@ -238,7 +308,7 @@ for(const info of [status(500),()=>{throw new TypeError("fetch failed")},()=>new
   assert.equal((await s.ask()).cached,undefined);
   const other=await s.ask({model:"deepseek"});
   assert.deepEqual([other.cached,other.answered_by.model,s.sent.length],[undefined,"deepseek",2]);
-  for(const model of ["glm","deepseek"]){
+  for(const model of ["free","deepseek"]){
     const again=await s.ask({model});
     assert(again.cached);
     assert.equal(again.answered_by.model,model);
@@ -248,8 +318,8 @@ for(const info of [status(500),()=>{throw new TypeError("fetch failed")},()=>new
 // Ten questions for a visitor, whichever model they go to.
 {
   const s=await site();
-  for(let i=0;i<10;i++)assert.equal((await s.ask({model:i%2?"glm":"deepseek",fresh:true})).status,200);
-  for(const model of ["glm","deepseek"])assert.equal((await s.ask({model,fresh:true})).status,429);
+  for(let i=0;i<10;i++)assert.equal((await s.ask({model:i%2?"free":"deepseek",fresh:true})).status,200);
+  for(const model of ["free","deepseek"])assert.equal((await s.ask({model,fresh:true})).status,429);
   assert.equal(s.sent.length,10);
 }
 

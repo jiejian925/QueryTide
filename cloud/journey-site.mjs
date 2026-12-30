@@ -34,7 +34,7 @@ export async function standIn(url,body){
   const {question}=JSON.parse(JSON.parse(body).messages[1].content);
   asked.push(question);
   const queries=replies[question];
-  return Response.json({model:"z-ai/glm-5.3:free",usage:{prompt_tokens:900,completion_tokens:120,cost:0},choices:[{message:{content:JSON.stringify(queries?{action:"query",assumptions:"All scheduled records.",queries}:{action:"clarify",message:"Name a measure."})}}]});
+  return Response.json({model:"particle-ai/particle-1:free",usage:{prompt_tokens:900,completion_tokens:120,cost:0},choices:[{message:{content:JSON.stringify(queries?{action:"query",assumptions:"All scheduled records.",queries}:{action:"clarify",message:"Name a measure."})}}]});
 }
 /** An object store with the conditional writes of the real one. */
 export function store(){

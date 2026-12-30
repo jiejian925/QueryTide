@@ -1,7 +1,7 @@
 /*
  * node accuracy/run.mjs check              Run every accepted answer through the query checks. No AI, no cost.
  * node accuracy/run.mjs ai [repeats] [limit]   Ask the real AI. Needs TOK_API_KEY and spends provider credit.
- * Add "glm" to ask GLM 5.3 instead, which needs OPENROUTER_API_KEY and uses its free daily requests. "deepseek" is the default.
+ * Add "free" to ask Particle-1 instead, which needs OPENROUTER_API_KEY and uses the free daily requests. "deepseek" is the default.
  * Add "unseen" to either for the held-out questions of unseen.mjs. "tuned", the default, names the others.
  * node accuracy/run.mjs pairs              Run the broken and right queries of pairs.mjs. No AI, no cost.
  * Build the databases first with build_browser.py and commerce.py.
@@ -19,12 +19,12 @@ import { statement } from "../web/analysis.mjs";
 
 const words = process.argv.slice(2), isSet = (w) => w === "tuned" || w === "unseen";
 const sets = words.filter(isSet), heldOut = sets[0] === "unseen";
-const keys = { deepseek: "TOK_API_KEY", glm: "OPENROUTER_API_KEY" };
+const keys = { deepseek: "TOK_API_KEY", free: "OPENROUTER_API_KEY" };
 const isModel = (w) => Object.hasOwn(keys, w), chosen = words.filter(isModel), model = chosen[0] || "deepseek";
 const [mode = "check", repeats = "1", limit = "100", ...extra] = words.filter((w) => !isSet(w) && !isModel(w));
 // A typing mistake must never start a paid run, or a paid run of the other questions.
 if (!["check", "pairs", "ai"].includes(mode) || extra.length || sets.length > 1 || chosen.length > 1 || ![repeats, limit].every((n) => /^[1-9]\d*$/.test(n)))
-  throw Error("Use check, pairs or ai [repeats] [limit], then tuned or unseen, then deepseek or glm");
+  throw Error("Use check, pairs or ai [repeats] [limit], then tuned or unseen, then deepseek or free");
 const questions = heldOut ? unseen : tuned;
 const models = JSON.parse(readFileSync("hosted/_models.json")).models;
 const names = JSON.parse(readFileSync("hosted/_names.json"));
@@ -170,7 +170,7 @@ await Promise.all(
     }
   }),
 );
-const report = summary(runs, calls, "Live AI accuracy, " + { deepseek: "DeepSeek", glm: "GLM 5.3" }[model] + " at High thinking" + (heldOut ? ", held-out questions" : ""));
+const report = summary(runs, calls, "Live AI accuracy, " + { deepseek: "DeepSeek", free: "Particle-1" }[model] + " at High thinking" + (heldOut ? ", held-out questions" : ""));
 save("report.md", report);
 save("runs.json", JSON.stringify(runs, null, 1));
 console.log("\n" + report);

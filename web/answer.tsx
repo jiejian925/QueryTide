@@ -675,6 +675,9 @@ function Shown(props: any) {
                 rows={[{ label: "Answered by", text: a.answered_by.name + ", " + a.answered_by.level + " thinking" }]}
               />
             )}
+            {a.answered_by?.backup && (
+              <p>DeepSeek could not answer, so Particle-1 did. Its host keeps questions and may train on them.</p>
+            )}
             {(chosen.length > 0 || a.assumptions) && (
               <>
                 <h3>Chosen by the {a.review ? "reviewer" : "AI"}</h3>

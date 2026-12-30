@@ -1,14 +1,14 @@
 // The two models a person can choose. The page sends only a name from this table, never an address, model ID or price.
 const providers={
-  glm:{
-    name:"GLM 5.3",secret:"OPENROUTER_API_KEY",url:"https://openrouter.ai/api/v1/chat/completions",
+  free:{
+    name:"Particle-1",secret:"OPENROUTER_API_KEY",url:"https://openrouter.ai/api/v1/chat/completions",
     // The free model name and the zero price cap each keep this route from spending. A list of models or a plugin could reach a paid one.
-    request:{model:"z-ai/glm-5.3:free",temperature:0,response_format:{type:"json_object"},max_tokens:16000,
-      // This model thinks at Max when no level is sent.
+    // Its one free host keeps prompts and may train on them, so a rule against either would refuse every request.
+    request:{model:"particle-ai/particle-1:free",temperature:0,response_format:{type:"json_object"},max_tokens:16000,
       reasoning:{effort:"high",exclude:true},
-      provider:{max_price:{prompt:0,completion:0},zdr:true,data_collection:"deny",require_parameters:true}},
+      provider:{max_price:{prompt:0,completion:0},require_parameters:true}},
     // OpenRouter names the served model with or without its date and ":free".
-    accepts:body=>/^z-ai\/glm-5\.3(-\d{8})?(:free)?$/.test(body.model)&&body.usage?.cost===0
+    accepts:body=>/^particle-ai\/particle-1(-\d{8})?(:free)?$/.test(body.model)&&body.usage?.cost===0
   },
   deepseek:{
     name:"DeepSeek",secret:"TOK_API_KEY",url:"https://tok.my/v1/chat/completions",
@@ -37,7 +37,7 @@ function refusal(status,error,headers){
   if([401,402,403].includes(status))return new ModelFailure("key");
   return new ModelFailure(status===408?"slow":"unavailable");
 }
-/** One request to one model. A failure never leads to the other model: only a person's choice does. */
+/** One request to one model. The planner decides whether the free backup then steps in. */
 async function complete(id,env,messages,ms){
   const {url,secret,request,accepts}=providers[id];
   let response,body;
@@ -49,7 +49,7 @@ async function complete(id,env,messages,ms){
   // OpenRouter can also put an error in a reply with status 200.
   if(!response.ok||body?.error){
     const failure=refusal(response.ok?Number(body.error.code):response.status,body?.error,response.headers);
-    if(id==="glm"&&failure.reason==="used_up")freeRequests={at:Date.now(),remaining:0,reset:failure.reset};
+    if(id==="free"&&failure.reason==="used_up")freeRequests={at:Date.now(),remaining:0,reset:failure.reset};
     throw failure;
   }
   if(!body)throw new CutOff("No JSON");
@@ -84,7 +84,7 @@ async function freeLeft(env){
 /** Why a model cannot be used now, or nothing. */
 async function obstacle(id,env){
   if(!env[providers[id].secret])return new ModelFailure("key",{sent:false});
-  if(id!=="glm")return;
+  if(id!=="free")return;
   const {remaining,reset,refused}=await freeLeft(env);
   if(refused)return new ModelFailure("key",{sent:false});
   if(remaining<=0)return new ModelFailure("used_up",{reset,sent:false});
@@ -98,7 +98,9 @@ async function modelStates(env,owner){
     const failure=await obstacle(id,env);
     states[id]=failure?{available:false,reason:told(failure.reason,owner),...(failure.reset&&{reset:failure.reset})}:{available:true};
   }
-  if(owner&&env.OPENROUTER_API_KEY&&Number.isFinite(freeRequests?.remaining))states.glm.free_left=freeRequests.remaining;
+  // Particle-1 stands in for DeepSeek, so the default stays usable without it.
+  if(!states.deepseek.available&&states.free.available)states.deepseek={available:true,backup:true};
+  if(owner&&env.OPENROUTER_API_KEY&&Number.isFinite(freeRequests?.remaining))states.free.free_left=freeRequests.remaining;
   return states;
 }
 const failureWords={

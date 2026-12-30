@@ -1,16 +1,16 @@
 import { useSyncExternalStore } from "react";
 /** The two models of the question box. Every new visit starts on the first, and a choice lasts for this browser tab. */
 export const models = [
-  { id: "glm", name: "GLM 5.3", tag: "Default", text: "For everyday questions. Free." },
-  { id: "deepseek", name: "DeepSeek", tag: "Advanced", text: "For difficult questions. Uses paid credit." },
+  { id: "deepseek", name: "DeepSeek", tag: "Default", text: "Uses paid credit. Particle-1 steps in when it cannot answer." },
+  { id: "free", name: "Particle-1", tag: "Backup", text: "Free. Its host keeps questions and may train on them." },
 ] as const;
 export type Model = (typeof models)[number]["id"];
 export const nameOf = (id: Model) => models.find((m) => m.id === id)!.name;
-let model: Model = "glm";
+let model: Model = "deepseek";
 const listeners = new Set<() => void>();
 try {
   const saved = sessionStorage.getItem("querytide.model");
-  model = models.find((m) => m.id === saved)?.id || "glm";
+  model = models.find((m) => m.id === saved)?.id || "deepseek";
 } catch {
   // A browser that blocks storage still gets the default.
 }
@@ -63,10 +63,11 @@ export function failure(body: any): { title?: string; text: string } {
   const [title, more] = words[body.reason] || [undefined, text];
   return { title, text: more + cost };
 }
-/** Whether the page may offer DeepSeek for something GLM answered or failed at. Only a press then sends it there. */
+/** Whether the page may offer DeepSeek for something Particle-1 answered or failed at. Only a press then sends it there. */
 export const offersDeepSeek = (from: unknown, account: any) =>
-  from === "glm" &&
+  from === "free" &&
   !!account?.models?.deepseek?.available &&
+  !account.models.deepseek.backup &&
   !account.quota?.unavailable &&
   !account.quota?.blocked &&
   account.quota?.remaining !== 0;

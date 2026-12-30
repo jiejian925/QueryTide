@@ -83,51 +83,54 @@ assert.ok(!calm.includes("data-hollow")&&/<button(?![^>]*disabled)[^>]*>(<svg.*?
 const two=v.html(answer(generated(rows),generated(rows,{title:"Number of flights",warning:[missing]})));
 assert.ok(two.includes(missing)&&!two.includes("data-hollow"),"The result that fits its question keeps its number");
 
-// The question box: exactly two models, GLM first and chosen, thinking shown at High with nothing to change it.
+// The question box: exactly two models, DeepSeek first and chosen, thinking shown at High with nothing to change it.
 const text=html=>html.replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();
-const up={available:true}, both={glm:up,deepseek:up}, closed=v.box({value:"glm",states:both});
-assert.match(closed,/<button[^>]*aria-label="Model: GLM 5\.3, thinking High"[^>]*aria-expanded="false"/);
+const up={available:true}, both={free:up,deepseek:up}, closed=v.box({value:"deepseek",states:both});
+assert.match(closed,/<button[^>]*aria-label="Model: DeepSeek, thinking High"[^>]*aria-expanded="false"/);
 assert(!v.box(undefined).includes("Model:"),"The local edition has no model button");
-const menu=v.menu("glm",both);
-assert.equal(text(menu),"GLM 5.3 High GLM 5.3 Default For everyday questions. Free. DeepSeek Advanced For difficult questions. Uses paid credit. Thinking High");
+const menu=v.menu("deepseek",both);
+assert.equal(text(menu),"DeepSeek High DeepSeek Default Uses paid credit. Particle-1 steps in when it cannot answer. Particle-1 Backup Free. Its host keeps questions and may train on them. Thinking High");
 assert.deepEqual([...menu.matchAll(/<input[^>]*>/g)].map(([x])=>[/type="radio"/.test(x),x.match(/value="(\w+)"/)[1],/checked/.test(x),/disabled/.test(x)]),
-  [[true,"glm",true,false],[true,"deepseek",false,false]]);
+  [[true,"deepseek",true,false],[true,"free",false,false]]);
 const reset=new Date(2026,11,29,19).getTime(), used={available:false,reason:"used_up",reset};
-const spent=v.menu("glm",{glm:used,deepseek:up});
+const spent=v.menu("free",{free:used,deepseek:up});
 assert.match(text(spent),/No free requests left today\. It starts again at 7:00.PM\./);
-assert.deepEqual([...spent.matchAll(/<input[^>]*>/g)].map(([x])=>/disabled/.test(x)),[true,false]);
+assert.deepEqual([...spent.matchAll(/<input[^>]*>/g)].map(([x])=>/disabled/.test(x)),[false,true]);
 
 // The receipt names the model that answered, and an answer without AI names none.
-const by={model:"glm",name:"GLM 5.3",level:"High"}, named=v.html({...answer(generated(rows)),answered_by:by});
-assert.match(text(named),/Answered by GLM 5\.3, High thinking/);
+const by={model:"free",name:"Particle-1",level:"High"}, named=v.html({...answer(generated(rows)),answered_by:by});
+assert.match(text(named),/Answered by Particle-1, High thinking/);
+const stood=/DeepSeek could not answer, so Particle-1 did\. Its host keeps questions and may train on them\./;
+assert.match(text(v.html({...answer(generated(rows)),answered_by:{...by,backup:true}})),stood);
+assert.doesNotMatch(text(named),stood);
 assert(!text(calm).includes("Answered by"));
 assert.match(text(v.html({...answer(generated(rows)),answered_by:{...by,model:"deepseek",name:"DeepSeek"},cached:reset})),/Ask DeepSeek again/);
 // The wait names the model, counts seconds and shows no progress. The local edition keeps its own words.
-assert.equal(text(v.html(undefined,{busy:true,asked:"Which month?",waiting:"glm"})),"Which month? GLM 5.3 is thinking High thinking takes longer. 0 seconds so far.");
+assert.equal(text(v.html(undefined,{busy:true,asked:"Which month?",waiting:"free"})),"Which month? Particle-1 is thinking High thinking takes longer. 0 seconds so far.");
 assert.match(text(v.html(undefined,{busy:true,asked:"Which month?"})),/Working through your question/);
 
-// DeepSeek is offered for GLM alone, and only while a press could reach it.
+// DeepSeek is offered for the free route alone, and only while a press could reach it.
 const account={models:both,quota:{remaining:4}};
-assert.equal(v.offersDeepSeek("glm",account),true);
-for(const [from,a] of [["deepseek",account],[undefined,account],["glm",undefined],["glm",{...account,quota:{remaining:0}}],["glm",{...account,quota:{unavailable:true}}],["glm",{...account,models:{glm:up,deepseek:{available:false,reason:"unavailable"}}}]])
+assert.equal(v.offersDeepSeek("free",account),true);
+for(const [from,a] of [["deepseek",account],[undefined,account],["free",undefined],["free",{...account,models:{free:up,deepseek:{available:true,backup:true}}}],["free",{...account,quota:{remaining:0}}],["free",{...account,quota:{unavailable:true}}],["free",{...account,models:{free:up,deepseek:{available:false,reason:"unavailable"}}}]])
   assert.equal(v.offersDeepSeek(from,a),false,JSON.stringify([from,a]));
-assert.equal(v.offersDeepSeek("glm",{models:both,quota:{admin:true}}),true);
+assert.equal(v.offersDeepSeek("free",{models:both,quota:{admin:true}}),true);
 const offer=/<button[^>]*>Ask DeepSeek<\/button>/;
 assert.match(v.html({...answer(generated(rows,{warning:[missing]})),answered_by:by},{deeper(){}}),offer);
 assert.doesNotMatch(v.html({...answer(generated(rows)),answered_by:by},{deeper(){}}),offer,"An answer that fits needs no second model");
 
 // A failure names the model, what happens next and whether the question counted. It never blames the database.
-const failed=(reason,more)=>{const {title,text}=v.failure({model:"glm",reason,detail:"GLM 5.3 is unavailable. Check OPENROUTER_API_KEY and its spending limit.",sent:true,quota:{remaining:3},...more});return title+" | "+text};
+const failed=(reason,more)=>{const {title,text}=v.failure({model:"free",reason,detail:"Particle-1 is unavailable. Check OPENROUTER_API_KEY and its spending limit.",sent:true,quota:{remaining:3},...more});return title+" | "+text};
 const counted="Your question was sent, so it counts toward your 10.";
-assert.match(failed("used_up",{sent:false,reset}),/^GLM 5\.3 has no free requests left today \| It starts again at 7:00.PM\. Your question was not sent and did not use your allowance\.$/);
-assert.equal(failed("busy"),"GLM 5.3 is busy | Try again in a minute. "+counted);
-assert.equal(failed("slow"),"GLM 5.3 took too long | Try again, or ask a simpler question. "+counted);
-assert.equal(failed("unavailable"),"GLM 5.3 is unavailable | Try again later. "+counted);
-assert.equal(failed("key",{quota:{admin:true}}),"GLM 5.3 is unavailable | Its key or spending limit needs attention.");
+assert.match(failed("used_up",{sent:false,reset}),/^Particle-1 has no free requests left today \| It starts again at 7:00.PM\. Your question was not sent and did not use your allowance\.$/);
+assert.equal(failed("busy"),"Particle-1 is busy | Try again in a minute. "+counted);
+assert.equal(failed("slow"),"Particle-1 took too long | Try again, or ask a simpler question. "+counted);
+assert.equal(failed("unavailable"),"Particle-1 is unavailable | Try again later. "+counted);
+assert.equal(failed("key",{quota:{admin:true}}),"Particle-1 is unavailable | Its key or spending limit needs attention.");
 assert.deepEqual(v.failure({detail:"10 questions used."}),{text:"10 questions used."});
-const trouble=v.html(undefined,{msg:"Try again in a minute.",title:"GLM 5.3 is busy",asked:"Which month?",retry(){},deeper(){}});
+const trouble=v.html(undefined,{msg:"Try again in a minute.",title:"Particle-1 is busy",asked:"Which month?",retry(){},deeper(){}});
 assert.match(trouble,offer);
-assert.equal(text(trouble),"Which month? GLM 5.3 is busy Try again in a minute. Ask DeepSeek Edit question");
+assert.equal(text(trouble),"Which month? Particle-1 is busy Try again in a minute. Ask DeepSeek Edit question");
 
 // Commerce months come from the daily totals alone. These are real rows of that table.
 const db=new DatabaseSync(":memory:"), sql=readFileSync("cloud/migrations/0002_rollups.sql","utf8");

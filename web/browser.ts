@@ -449,7 +449,7 @@ async function ask(
   live: boolean,
   custom?: any,
   fresh = false,
-  model = "glm",
+  model = "deepseek",
 ): Promise<any> {
   const c = snapshot?.catalog.dataset === db ? snapshot : await catalog(db);
   let d: any = custom?.queries ? custom : { plan: custom },
@@ -558,7 +558,7 @@ async function ask(
   check(
     d?.plan,
     typeof d?.message === "string"
-      ? d.message
+      ? d.message + (d.note ? " " + d.note : "")
       : "Choose an example, change the words of the question or connect a live model.",
   );
   const result = await query(c, d.plan, d.analysis);
