@@ -12,7 +12,7 @@ import worker from "../dist/server/index.js";
 globalThis.fetch=async path=>path==="/account"?Response.json({}):path.startsWith("/state/")?Response.json(null)
   :new Response(readFileSync("hosted"+path),{headers:{"Content-Type":path.endsWith(".wasm")?"application/wasm":"application/octet-stream"}});
 const page=buildSync({stdin:{contents:`import {renderToStaticMarkup} from "react-dom/server";import {createElement as h} from "react";
-import {Answer} from "./answer";import {Ask,ModelMenu} from "./frame";export {failure,offersDeepSeek} from "./model";import {AddToBoard} from "./board";export {asking,identity} from "./boards";export * from "./view";export {cloud,query,days} from "./browser";
+import {Answer} from "./answer";import {Ask,ModelMenu} from "./frame";export {failure,offersDeepSeek} from "./model";export {requestPlan} from "./plan";import {AddToBoard} from "./board";export {asking,identity} from "./boards";export * from "./view";export {cloud,query,days} from "./browser";
 const board={list:[],runs:{},has:()=>false,old:()=>false,add(){}};
 export const box=(model)=>renderToStaticMarkup(h(Ask,{placeholder:"Ask",examples:[],busy:false,text:"",model}));
 export const menu=(value,states)=>renderToStaticMarkup(h(ModelMenu,{value,states,open:true,set(){},toggle(){}}));
@@ -106,9 +106,32 @@ assert.match(text(v.html({...answer(generated(rows)),answered_by:{...by,backup:t
 assert.doesNotMatch(text(named),stood);
 assert(!text(calm).includes("Answered by"));
 assert.match(text(v.html({...answer(generated(rows)),answered_by:{...by,model:"deepseek",name:"DeepSeek"},cached:reset})),/Ask DeepSeek again/);
-// The wait names the model, counts seconds and shows no progress. The local edition keeps its own words.
-assert.equal(text(v.html(undefined,{busy:true,asked:"Which month?",waiting:"free"})),"Which month? OpenRouter is thinking High thinking takes longer. 0 seconds so far.");
+// The wait lists the steps that started, the last one with its reason and its seconds. The local edition keeps its own words.
+const at=Date.now(), waits=(...steps)=>text(v.html(undefined,{busy:true,asked:"Which month?",waiting:"deepseek",steps})).replace("Which month? Working through your question… ","");
+assert.equal(waits(),"Preparing your answer 0 s");
+assert.equal(waits({step:"asking",model:"deepseek",twice:true,at}),"DeepSeek is writing the query 0 s It works on your question twice at once. The first answer that passes the checks is used.");
+assert.equal(waits({step:"asking",model:"free",at}),"OpenRouter is writing the query 0 s");
+assert.equal(waits({step:"asking",model:"deepseek",twice:true,at:at-9500},{step:"correcting",model:"deepseek",at:at-3200},{step:"running",at}),
+  "Asked DeepSeek to write the query 6 s Asked DeepSeek to correct the query 3 s Running the query on the data 0 s");
+assert.equal(waits({step:"asking",model:"deepseek",at:at-2000},{step:"backup",reason:"busy",at}),"Asked DeepSeek to write the query 2 s OpenRouter is writing the query 0 s DeepSeek is busy, so the free backup took over.");
+assert.equal(waits({step:"asking",model:"free",at},{step:"polishing",at}),"Asked OpenRouter to write the query 0 s Preparing your answer 0 s","A step from a newer server does not break an open page");
+assert.match(waits({step:"backup",reason:"key",at}),/DeepSeek is unavailable, so the free backup took over/);
+assert.equal(waits({step:"running",at},{step:"repairing",model:"deepseek",at}),"The query did not run 0 s DeepSeek is trying again 0 s The last query could not be used.");
 assert.match(text(v.html(undefined,{busy:true,asked:"Which month?"})),/Working through your question/);
+
+// The page reads the steps from any cut of the lines, and a reply that stops early is no answer.
+{
+  const plain=globalThis.fetch, lines=[{step:"asking",model:"deepseek"},{step:"running"},{status:429,body:{detail:"Médor is busy"}}].map(x=>JSON.stringify(x)+"\n").join("");
+  const read=async(bytes,size,type="application/x-ndjson")=>{
+    const heard=[];
+    globalThis.fetch=async()=>new Response(new ReadableStream({start(c){for(let i=0;i<bytes.length;i+=size)c.enqueue(bytes.slice(i,i+size));c.close()}}),{headers:{"Content-Type":type}});
+    try{return [heard,await v.requestPlan({},x=>heard.push(x.step))]}catch(e){return [heard,e.message]}finally{globalThis.fetch=plain}
+  };
+  const all=new TextEncoder().encode(lines), got=[["asking","running"],{ok:false,body:{detail:"Médor is busy"}}];
+  for(const size of [1,7,all.length])assert.deepEqual(await read(all,size),got);
+  assert.deepEqual(await read(all.slice(0,-9),5),[["asking","running"],"The connection was lost before the answer arrived. Try again."]);
+  assert.deepEqual(await read(new TextEncoder().encode('{"a":1}'),3,"application/json"),[[],{ok:true,body:{a:1}}]);
+}
 
 // DeepSeek is offered for the free route alone, and only while a press could reach it.
 const account={models:both,quota:{remaining:4}};

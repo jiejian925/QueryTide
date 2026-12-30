@@ -51,6 +51,8 @@ The build generates the site assets under `hosted/` and a deployable Worker in `
 
 The Node suite runs the browser SQL implementation with all 30 benchmark reference results, model previews and releases. A mock provider and conditional object store exercise administrator checks, anonymous access, races, quotas and resets without incurring AI charges.
 
+While an answer is prepared, the page lists the steps that have really started. A request to `/plan` with `Accept: application/x-ndjson` gets one JSON line for each step and a last line with the status and body of the plain reply, without its other headers. Without that header the reply is plain JSON. If a gateway holds the lines back, the page shows one waiting line and then the same answer.
+
 `node cloud/journey.mjs` uses the built site in an installed Edge or Chrome, with stand-ins for the AI and the storage. It adds, arranges, shares, refreshes and deletes boards, makes storage and downloads fail, and checks sizes, contrast and touch targets on a computer and a phone. `node cloud/journey-reviewed.mjs` does the same for a flag, its correction and the reviewed answer. They are not part of `cloud/test.sh`, because they need a browser.
 
 ## Relational edition and owner setup

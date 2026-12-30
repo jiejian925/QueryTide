@@ -11,6 +11,7 @@ import { failure, flaggedText, offersDeepSeek, setModel, useModel } from "./mode
 import type { Model } from "./model";
 import { Benchmark, Benchmarks, Catalog, Details, Records } from "./panels";
 import { Queue } from "./queue";
+import { useSteps } from "./steps";
 import Studio from "./studio";
 import { dailyWave, filterKey, sentence, titles, totals } from "./view";
 import { Workbench } from "./workbench";
@@ -59,6 +60,7 @@ function App() {
   const [failed, F] = useState<any>();
   const [busy, B] = useState(false);
   const [waiting, W] = useState<Model>();
+  const { steps, clear, add } = useSteps();
   const model = useModel();
   const [panel, P] = useState("");
   const [live, L] = useState(false);
@@ -91,6 +93,7 @@ function App() {
     S(question);
     B(useAI);
     W(cloud && useAI ? to : undefined);
+    clear();
     M("");
     F(undefined);
     P("");
@@ -105,6 +108,7 @@ function App() {
             o.records ? { action: "query", queries: o.records } : o.plan,
             !!o.fresh,
             to,
+            (step) => mine === turn.current && add(step),
           )
         : pack
           ? (question === LAST && a && pack.data[db].followups[a.question]) || pack.data[db].answers[question]
@@ -283,6 +287,7 @@ function App() {
           title={failed?.title}
           asked={asked}
           waiting={waiting}
+          steps={steps}
           deeper={
             troubled && offersDeepSeek(troubled.from, account)
               ? () => ask(troubled.question, { again: troubled, model: "deepseek" })

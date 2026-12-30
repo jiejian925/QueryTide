@@ -5,8 +5,9 @@ import { Bars, Columns, Comparison, Sea } from "./charts";
 import { FlagAnswer } from "./flag";
 import { Dialog, Pick, Seg, useWidth } from "./frame";
 import { useLook } from "./look";
-import { nameOf } from "./model";
 import type { Model } from "./model";
+import { Steps } from "./steps";
+import type { Started } from "./steps";
 import {
   cap,
   changeText,
@@ -396,6 +397,8 @@ type Props = {
   asked?: string;
   /** The model at work. The local edition names none. */
   waiting?: Model;
+  /** What that model and the server have done so far. */
+  steps?: Started[];
   /** Sends the same question to DeepSeek. Given only while the page may offer it. */
   deeper?: () => void;
   again?: () => void;
@@ -406,19 +409,8 @@ type Props = {
   actions?: ReactNode;
   tray?: (item: Item) => ReactNode;
 };
-/** Counts the seconds. Nobody can measure how far the model has come. */
-function Waited() {
-  const [seconds, S] = useState(0);
-  useEffect(() => {
-    const start = Date.now();
-    const timer = setInterval(() => S(Math.floor((Date.now() - start) / 1000)), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  // Inside a status region every second would be read aloud.
-  return <span aria-hidden="true">{seconds + (seconds === 1 ? " second" : " seconds")} so far.</span>;
-}
 export function Answer(props: Props) {
-  const { a, busy, msg, title, asked, waiting, deeper, retry, dismiss } = props;
+  const { a, busy, msg, title, asked, waiting, steps, deeper, retry, dismiss } = props;
   const [index, I] = useState(() => 0);
   // A new answer opens on its first result that draws a chart.
   const [last, L] = useState<any>();
@@ -429,26 +421,18 @@ export function Answer(props: Props) {
   }
   if (busy || msg)
     return (
-      <main className="message" role="status">
+      <main className="message" role="status" aria-atomic="false">
         <p className="asked">{asked}</p>
         <h1>
           {!busy
             ? title || "Let’s refine this question"
-            : waiting
-              ? nameOf(waiting) + " is thinking"
-              : "Working through your question…"}
+            : "Working through your question…"}
         </h1>
-        <p>
-          {!busy ? (
-            msg
-          ) : waiting ? (
-            <>
-              High thinking takes longer. <Waited />
-            </>
-          ) : (
-            "Choosing the data, checking the query and preparing your answer."
-          )}
-        </p>
+        {busy && waiting ? (
+          <Steps steps={steps || []} />
+        ) : (
+          <p>{busy ? "Choosing the data, checking the query and preparing your answer." : msg}</p>
+        )}
         {!busy && (
           <div className="row">
             {deeper && (

@@ -1,17 +1,17 @@
 /*
  * Live boards as people use them: the built site in Edge or Chrome, with real clicks, keys and drags.
  * It needs a browser, so it is not part of cloud/test.sh. Set PICTURES to a folder to keep pictures of the pages.
- * The parts flow, faults and sizes do not depend on each other. `node cloud/journey.mjs flow` runs one, so they can run side by side.
+ * The parts flow, faults, sizes and steps do not depend on each other. `node cloud/journey.mjs flow` runs one, so they can run side by side.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import {launch,until,wait} from "./browser.mjs";
-import {asked,owner,replies,serve} from "./journey-site.mjs";
+import {asked,owner,replies,serve,turns} from "./journey-site.mjs";
 
 const part=process.argv[2];
-const parts={flow,faults,sizes};
-if(part&&!Object.hasOwn(parts,part))throw Error("Use flow, faults, sizes or nothing for all.");
+const parts={flow,faults,sizes,steps};
+if(part&&!Object.hasOwn(parts,part))throw Error("Use flow, faults, sizes, steps or nothing for all.");
 let site=await serve();
 const browser=await launch(), pictures=process.env.PICTURES;
 let bucket=site.env.BUCKET;
@@ -41,6 +41,47 @@ async function add(page,form){
 }
 const same=(tile,said,why)=>assert.deepEqual([tile.num,tile.head,tile.body],[said.num,said.head,said.body],why);
 const sizesOf=["What was the delay rate for each airline at JFK in July?","What were the delay rate and the number of flights of each airport?","How did the delay rate of each airport compare by month?","What was the revenue of each region in 1997?"];
+/** The wait names what is happening, step by step, and leaves when the answer comes. */
+async function steps(){
+  const me=await browser.visitor({headers:owner}), page=await me.page(site.url+"/?dataset=flights");
+  const list=()=>[...document.querySelectorAll(".steps li")].map(x=>x.querySelector("b").textContent+(x.querySelector("p")?" | "+x.querySelector("p").textContent:""));
+  const shows=(...want)=>page.see(want=>JSON.stringify([...document.querySelectorAll(".steps li")].map(x=>x.querySelector("b").textContent))===want,JSON.stringify(want));
+  const send=async question=>{await page.type("#question",question);await page.key("Enter")};
+  await page.see(()=>document.querySelector(".says h1")&&document.querySelector(".tray .add"));
+  // The query leaves the airport out, so a second round follows.
+  turns.push({wait:1500},{wait:1500},{wait:1500});
+  await send("How many flights left JFK each month?");
+  await shows("DeepSeek is writing the query");
+  assert.match((await page.evaluate(list))[0],/twice at once/);
+  await picture(page,"steps-asking");
+  await shows("Asked DeepSeek to write the query","DeepSeek is correcting the query");
+  await wait(700);
+  await picture(page,"steps-correcting");
+  await page.see(()=>document.querySelector(".answer .receipt")&&!document.querySelector(".steps"));
+  // DeepSeek refuses both calls, so the backup takes over.
+  turns.push({wait:600,status:429},{wait:600,status:429},{wait:2000});
+  await send("How did the delay rate of each airport compare by month?");
+  await shows("Asked DeepSeek to write the query","OpenRouter is writing the query");
+  assert.match((await page.evaluate(list))[1],/DeepSeek is busy, so the free backup took over/);
+  await wait(700);
+  await picture(page,"steps-backup");
+  await page.see(()=>document.querySelector(".answer .receipt")&&!document.querySelector(".steps"));
+  // A new question starts its own list, on Commerce and on a phone too.
+  await page.size(390,844,true);
+  await page.goto(site.url+"/?dataset=commerce");
+  await page.see(()=>document.querySelector("#question")&&document.querySelector(".tabs"));
+  turns.push({wait:1500},{wait:1500});
+  await until(()=>page.evaluate(()=>!document.querySelector("#question").disabled),"the box is ready");
+  await wait(400);
+  await send("What was the revenue of each region in 1997?");
+  await shows("DeepSeek is writing the query");
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"The steps fit a phone");
+  await wait(500);
+  await picture(page,"steps-phone");
+  await page.see(()=>document.querySelector(".answer .receipt")&&!document.querySelector(".steps"));
+  assert.deepEqual(page.problems,[]);
+  passed("working-steps");
+}
 async function flow(){
   // mixed-board: answers, charts and both, from different questions and datasets, straight from the answer window.
   const me=await browser.visitor({headers:owner}), page=await me.page(site.url+"/?dataset=flights"), said={};

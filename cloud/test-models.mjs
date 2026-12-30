@@ -49,7 +49,8 @@ async function site(script=[reply(right)],{env={},left=1000,info}={}){
       return {};
     }}};
   let reads=0;
-  const call=async(path,body,admin)=>{
+  let answered=0;
+  const call=async(path,body,admin,accept,raw)=>{
     globalThis.fetch=async(url,o={})=>{
       url=String(url);
       // Each key goes to its own service only.
@@ -58,17 +59,25 @@ async function site(script=[reply(right)],{env={},left=1000,info}={}){
       if(url===keyInfo){reads++;return info?info():Response.json({data:{free_model_daily_requests:{used:1000-left,limit:1000,remaining:left}}})}
       assert([openRouter,tok].includes(url),url);
       sent.push({url,...JSON.parse(o.body)});
-      return script[Math.min(sent.length,script.length)-1](url);
+      const answer=await script[Math.min(sent.length,script.length)-1](url);
+      answered++;
+      return answer;
     };
     const response=await worker.fetch(new Request(origin+path,{method:body?"POST":"GET",
-      headers:{Origin:origin,"X-QueryTide":"studio","cf-connecting-ip":"192.0.2.7",...(admin?{"oai-authenticated-user-id":"owner","oai-authenticated-user-email":owner}:{})},
+      headers:{Origin:origin,"X-QueryTide":"studio","cf-connecting-ip":"192.0.2.7",...(accept&&{Accept:accept}),...(admin?{"oai-authenticated-user-id":"owner","oai-authenticated-user-email":owner}:{})},
       ...(body?{body:JSON.stringify({dataset:"flights",question:pair.question,...body})}:{})}),all);
+    if(raw)return response;
     const text=await response.text();
     replies.push(text);
+    if(response.headers.get("content-type")==="application/x-ndjson"){
+      const lines=text.trim().split("\n").map(x=>JSON.parse(x)), {status,body}=lines.pop();
+      return {status,...body,steps:lines};
+    }
     return {status:response.status,...JSON.parse(text)};
   };
   return {sent,store,to:url=>sent.filter(x=>x.url===url).length,reads:()=>reads,
-    ask:(body={},admin)=>call("/plan",{model:"free",twice:false,...body},admin),account:admin=>call("/account",undefined,admin)};
+    ask:(body={},admin,accept)=>call("/plan",{model:"free",twice:false,...body},admin,accept),answered:()=>answered,
+    open:async body=>(await call("/plan",{model:"free",...body},false,"application/x-ndjson",true)).body.pipeThrough(new TextDecoderStream())[Symbol.asyncIterator](),account:admin=>call("/account",undefined,admin)};
 }
 
 // OpenRouter picked: only OpenRouter, and every part that keeps it free is there.
@@ -192,6 +201,57 @@ for(const code of [429,401,402,503]){
   }})})}}});
   const a=await s.ask({...both,dataset:"commerce",question:"How many orders are there?"});
   assert.deepEqual([a.status,wrote(a),s.sent.length],[200,2,2]);
+}
+// A page that asks for the steps gets each one as it starts, and then the very reply that others get.
+{
+  const words=reply([],{choices:[{finish_reason:"stop",message:{content:"I am sorry"}}]});
+  const told=async(script,body={},more)=>{
+    const s=await site(script,more), a=await s.ask({...both,...body},false,"application/x-ndjson");
+    return [a.steps.map(({step,...x})=>[step,...Object.values(x)].join(" ")),a];
+  };
+  const [steps,a]=await told([reply(right)]);
+  assert.deepEqual(steps,["asking deepseek true"]);
+  const plain=await (await site([reply(right)])).ask(both);
+  delete a.steps;
+  delete a.quota.reset;delete plain.quota.reset;
+  assert.deepEqual(a,plain,"The steps change nothing in the answer");
+  assert.deepEqual((await told([reply(right)],{model:"free"}))[0],["asking free false"]);
+  assert.deepEqual((await told([reply(broken),reply(broken),reply(right)]))[0],["asking deepseek true","correcting deepseek"]);
+  assert.deepEqual((await told([words,words,reply(right)]))[0],["asking deepseek true","repairing deepseek"]);
+  assert.deepEqual((await told([status(429),status(429),reply(right)]))[0],["asking deepseek true","backup busy"]);
+  assert.deepEqual((await told([reply(right)],{},{env:{TOK_API_KEY:""}}))[0],["backup unavailable"],"Only the owner is told about a key");
+  const [none,lost]=await told([status(503)]);
+  assert.deepEqual([none,lost.status,lost.reason],[["asking deepseek true","backup unavailable"],502,"unavailable"]);
+  // What needs no AI has no steps.
+  const s=await site([reply(right)]);
+  await s.ask(both);
+  const again=await s.ask(both,false,"application/x-ndjson");
+  assert.deepEqual([again.steps,!!again.cached],[[],true]);
+  const bad=await s.ask({question:""},false,"application/x-ndjson");
+  assert.deepEqual([bad.steps,bad.status],[[],400]);
+  // A fault of the server itself still ends the reply.
+  const fault=await site([reply(right)]);
+  fault.store.get=()=>{throw Error("Storage words")};
+  fault.store.has=()=>true;
+  const cut=await fault.ask(both,false,"application/x-ndjson");
+  assert.deepEqual([cut.status,cut.detail],[500,"Request could not be processed."]);
+  // The database runs a Commerce query here, and the reader hears when it refuses the first one.
+  let runs=0;
+  const orders=[{title:"Orders",sql:"select count(*) as orders from orders",parameters:[],fields:[],measures:["orders"]}];
+  const env={DB:{prepare:sql=>({bind:()=>({all:async()=>{
+    if(/qt_rollup/.test(sql))return {results:[]};
+    if(!runs++)throw Error("D1_ERROR: no such column: x");
+    return {results:[{orders:5}]};
+  }})})}};
+  assert.deepEqual((await told([reply(orders),after(20,reply(orders))],{dataset:"commerce",question:"How many orders are there?"},{env}))[0],
+    ["asking deepseek true","running","other deepseek","running"]);
+}
+// The first step leaves the server while the AI still works.
+{
+  const s=await site([after(150,reply(right))]), lines=await s.open(both), first=await lines.next();
+  assert.deepEqual([JSON.parse(first.value).step,s.answered()],["asking",0]);
+  const last=JSON.parse((await lines.next()).value);
+  assert.deepEqual([last.status,last.body.decision.action],[200,"query"]);
 }
 // A name that is not in the table is refused before any call or allowance use.
 {

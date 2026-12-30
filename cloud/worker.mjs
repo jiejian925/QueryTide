@@ -74,6 +74,23 @@ const bytes = (path) => {
   for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
   return data;
 };
+/**
+ * An answer with the steps before it, one JSON object on each line. The last line has the status and body that the plain
+ * reply would have. The first line leaves at once, so the status of the reply itself is always 200.
+ */
+function withSteps(work) {
+  const { readable, writable } = new TransformStream(), writer = writable.getWriter(), encoder = new TextEncoder();
+  // A reader who has left needs no more lines.
+  const line = (x) => writer.write(encoder.encode(JSON.stringify(x) + "\n")).catch(() => {});
+  (async () => {
+    const last = async (answer) => ({ status: answer.status, body: await answer.json() });
+    line(await work(line).then(last).catch(() => last(broken())));
+    await writer.close().catch(() => {});
+  })();
+  return new Response(readable, { headers: { "Content-Type": steps, "Cache-Control": "private, no-store, no-transform" } });
+}
+const steps = "application/x-ndjson";
+const broken = () => fail("Request could not be processed.", 500);
 const studioBase=()=>JSON.parse(decode("/_studio.json"));
 export default {
   async fetch(r, env) {
@@ -105,7 +122,11 @@ export default {
           ...(isAdmin ? { ending: env.TOK_API_KEY?.slice(-4), flags: await waiting(env) } : {}),
         });
       }
-      if (path === "/plan" && r.method === "POST") return await plan(r, env);
+      if (path === "/plan" && r.method === "POST") {
+        // Read here, because a request cannot be read once its reply has begun.
+        const input = await r.json();
+        return r.headers.get("accept") === steps ? withSteps((tell) => plan(r, env, input, tell)) : await plan(r, env, input);
+      }
       if (path === "/flag" && r.method === "POST") return await flag(r, env);
       if (path === "/months" && r.method === "GET") return await monthsOf(u.searchParams, env);
       if (/^\/boards(\/|$)/.test(path)) return await boardsAPI(r, env, path, isAdmin);
@@ -161,7 +182,7 @@ export default {
         },
       });
     } catch {
-      return fail("Request could not be processed.", 500);
+      return broken();
     }
   },
 };

@@ -157,8 +157,9 @@ async function reviewedAnswer(env,{pack,db,model,rules,question}){
   }
   return {decision:{action:"query",queries,assumptions:""},results,revision:pack.revision,review:{on:found[0].on}};
 }
-async function plan(r, env) {
-  const input=await r.json(), owner=admin(r,env);
+/** `tell` reports each step of the work as it starts. Nothing waits for it. */
+async function plan(r, env, input, tell=()=>{}) {
+  const owner=admin(r,env);
   if(input?.model!==undefined&&!knownModel(input.model))return fail("Choose OpenRouter or DeepSeek.",400);
   const asked=await asking(env,input);
   if(!asked)return fail("Check your question.",400);
@@ -200,6 +201,8 @@ async function plan(r, env) {
   // Two equal calls start together. The twin counts when it asks the reader something or its answer passes every check, so
   // a doubt about it costs no time.
   const paired=!!providers[id].twice&&input.twice!==false, halt=new AbortController(), first=Math.min(firstCall,until-Date.now());
+  const toBackup=()=>tell({step:"backup",reason:told(stoodInFor.reason,owner)});
+  stoodInFor?toBackup():tell({step:"asking",model:id,twice:paired});
   /** The answer of the twin once it passes every check, or nothing. */
   let ready=null;
   const twin=paired?askTwin().catch(e=>{
@@ -237,9 +240,11 @@ async function plan(r, env) {
   }
   /** Run the queries where the data is here, and return the answer. `first` is the answer that this one corrects. */
   async function deliver({decision,compiled},first){
+    // The other datasets run in the browser, which knows this step itself.
+    if(db==="commerce")tell({step:"running"});
     const results=db==="commerce"?await runCloud(env,model,compiled,decision.queries):[];
     const answer={decision:{action:"query",queries:decision.queries,assumptions:String(decision.assumptions||"").slice(0,480)},results,revision:pack.revision,usage,answered_by:{model:id,name:providers[id].name,level,...(decision.served&&{served:decision.served})}};
-    // The other datasets run in the browser, so only the browser learns that a corrected query fails.
+    // So only the browser learns that a corrected query fails.
     if(first&&db!=="commerce")answer.fallback={...(first.decision.served&&{served:first.decision.served}),queries:first.decision.queries,assumptions:String(first.decision.assumptions||"").slice(0,480)};
     // A failed save must not lose the answer.
     try{await env.BUCKET.put(key,JSON.stringify({at:Date.now(),body:answer}))}catch{}
@@ -274,8 +279,9 @@ async function plan(r, env) {
   }
   // Whichever is ready first. The other call goes on below when it is first, or when the twin is in doubt.
   if(paired){
-    const done=await settle(await Promise.race([twin.then(x=>x||early.then(()=>null,()=>null)),early.then(()=>null,()=>twin)]));
+    const winner=await Promise.race([twin.then(x=>x||early.then(()=>null,()=>null)),early.then(()=>null,()=>twin)]), done=await settle(winner);
     if(done)return done;
+    if(winner)tell({step:"other",model:id});
   }
   // Besides the twin, at most three calls to one model: the first, one after an error and one after a mismatch with the question.
   for(let attempt=0;attempt<3;attempt++){
@@ -301,6 +307,7 @@ async function plan(r, env) {
         usage=reply.usage;
         compared=true;
         kept=draft;
+        tell({step:"correcting",model:id});
         data.correction={issue:"Code compared your query with the question. "+mismatches.join(" ").slice(0,900)+" Correct the query where this is right. Return it unchanged if it already answers the question. Clarify if the data cannot answer it.",previous:bare(decision.queries)};
         continue;
       }
@@ -324,6 +331,7 @@ async function plan(r, env) {
         if(backup){
           // A new model starts over, with its own calls and without the last one's mistakes.
           attempt=-1;compared=mended=false;decision=undefined;delete data.correction;
+          toBackup();
           continue;
         }
         // When the backup fails too, the reader learns why the model they asked did not answer.
@@ -338,6 +346,7 @@ async function plan(r, env) {
       limited=limit;
       if(mended||limit)break;
       mended=true;
+      tell({step:"repairing",model:id});
       data.correction={issue:cut?"Your last reply was empty or cut off. Return the whole JSON.":/^(D1_ERROR:|Check |Use |Only |Missing |The query)/.test(message)?message.slice(0,420):"Check SQLite syntax, field names and JSON.",previous:bare(decision?.queries)};
     }
   }

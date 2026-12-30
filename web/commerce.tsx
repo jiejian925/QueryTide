@@ -7,6 +7,8 @@ import { Sea } from "./charts";
 import { Dialog, Frame } from "./frame";
 import { failure, flaggedText, offersDeepSeek, setModel, useModel } from "./model";
 import type { Model } from "./model";
+import { requestPlan } from "./plan";
+import { useSteps } from "./steps";
 import { waveOf } from "./view";
 import type { Scope } from "./view";
 
@@ -41,6 +43,7 @@ export function Commerce() {
   const [msg, M] = useState("");
   const [failed, F] = useState<any>();
   const [waiting, N] = useState<Model>();
+  const { steps, clear, add } = useSteps();
   const model = useModel();
   const [sales, W] = useState<any>();
   const [onBoard, T] = useState(startsOnBoard);
@@ -78,6 +81,7 @@ export function Commerce() {
     if (!text || busy) return;
     B(true);
     N(to);
+    clear();
     M("");
     F(undefined);
     S(text);
@@ -85,18 +89,13 @@ export function Commerce() {
     T(false);
     const previous = again ? again.previous : clarification.current || a?.plan;
     try {
-      const response = await fetch("/plan", {
-        method: "POST",
-        headers: { "X-QueryTide": "studio", "Content-Type": "application/json" },
-        body: JSON.stringify({ dataset: "commerce", question: text, previous, fresh, model: to }),
-      });
-      const body = await response.json();
+      const { ok, body } = await requestPlan({ dataset: "commerce", question: text, previous, fresh, model: to }, add);
       const { decision, results, revision, detail, cached, answered_by, review } = body;
       if (decision?.action === "clarify") {
         clarification.current = { question: text, clarification: decision.message };
         Q("");
       }
-      if (!response.ok) {
+      if (!ok) {
         const { title, text: words } = failure(body);
         F({ title, question: text, previous, from: body.model });
         throw Error(words);
@@ -192,6 +191,7 @@ export function Commerce() {
           title={failed?.title}
           asked={asked}
           waiting={waiting}
+          steps={steps}
           deeper={
             troubled && offersDeepSeek(troubled.from, account)
               ? () => ask(troubled.question, troubled, "deepseek")

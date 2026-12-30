@@ -1028,6 +1028,63 @@ code {
 .message .row {
   margin-top: 20px;
 }
+/* A line joins the steps, and only the step at work has the full ink. */
+.steps {
+  max-width: 560px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.steps li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  gap: 2px 12px;
+  align-items: center;
+  padding-bottom: 18px;
+  color: var(--mute);
+  font-size: 16px;
+}
+.steps li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 24px;
+  bottom: 2px;
+  left: 9px;
+  width: 2px;
+  background: var(--hair);
+}
+.steps svg {
+  width: 18px;
+  height: 18px;
+  margin: 0 1px;
+  color: var(--down);
+}
+.steps .lucide-x {
+  color: var(--mute);
+}
+.steps i {
+  width: 10px;
+  height: 10px;
+  margin: 0 5px;
+  border-radius: 50%;
+  background: var(--act);
+}
+.steps b {
+  font-weight: 400;
+}
+.steps [aria-current] b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.steps span {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.message .steps p {
+  grid-column: 2 / -1;
+  font-size: 14px;
+}
 .page > p,
 .intro p {
   max-width: 72ch;
@@ -1676,5 +1733,13 @@ a.option:hover {
       background 0.15s,
       border-color 0.15s,
       color 0.15s;
+  }
+  .steps i {
+    animation: at-work 1.4s ease-in-out infinite;
+  }
+  @keyframes at-work {
+    50% {
+      box-shadow: 0 0 0 5px color-mix(in srgb, var(--act) 28%, transparent);
+    }
   }
 }

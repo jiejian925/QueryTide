@@ -1,6 +1,8 @@
 import init from "sql.js";
 import { parse } from "yaml";
 import { createTwoFilesPatch } from "diff";
+import { requestPlan } from "./plan";
+import type { Step } from "./plan";
 import { definitionsOf, matching } from "./view";
 const check = (ok: any, msg: string) => {
   if (!ok) throw Error(msg);
@@ -450,6 +452,7 @@ async function ask(
   custom?: any,
   fresh = false,
   model = "deepseek",
+  tell?: (step: Step) => void,
 ): Promise<any> {
   const c = snapshot?.catalog.dataset === db ? snapshot : await catalog(db);
   let d: any = custom?.queries ? custom : { plan: custom },
@@ -469,15 +472,10 @@ async function ask(
   if (live && !custom) {
     check(account.live, "The AI is unavailable. Change the words of the question instead.");
 
-    const r = await fetch("/plan", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-QueryTide": "studio" },
-      body: JSON.stringify({ dataset: db, question: q, previous, fresh, model }),
-    });
-    const body = await r.json();
+    const { ok, body } = await requestPlan({ dataset: db, question: q, previous, fresh, model }, tell);
     if (body.quota)
       account.quota = { ...body.quota, blocked: body.quota.remaining === 0 };
-    if (!r.ok) {
+    if (!ok) {
       // A model that just failed may be out of use, and the menu then says so.
       if (body.reason)
         await fetch("/account", { cache: "no-store" })
@@ -514,6 +512,7 @@ async function ask(
   if (d?.action === "query" && Array.isArray(d.queries)) {
     const start = performance.now();
     let results: any;
+    if (live) tell?.({ step: custom ? "first" : "running" });
     try {
       results = await runBatch(db, d.queries, c.catalog.metrics);
     } catch (e) {
@@ -528,7 +527,7 @@ async function ask(
           cached,
           // Another free model may have written the first ones.
           answered_by: served ? { ...answered_by, served } : answered_by,
-        });
+        }, false, model, tell);
       }
       // This SQL runs only in the browser, so a saved answer may never have worked.
       const broken = !/^Could not load/.test((e as Error).message);
@@ -542,7 +541,8 @@ async function ask(
             quota: account.quota,
           },
         });
-      return ask(db, q, previous, live, undefined, true, model);
+      tell?.({ step: "renew" });
+      return ask(db, q, previous, live, undefined, true, model, tell);
     }
     return {
       id: crypto.randomUUID(),
