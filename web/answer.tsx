@@ -8,10 +8,11 @@ import { nameOf } from "./model";
 import type { Model } from "./model";
 import {
   cap,
-  catalogView,
+  changeText,
   correction,
+  definitionsOf,
+  differences,
   drills,
-  driverLine,
   filterDim,
   filterKey,
   filterValues,
@@ -24,8 +25,7 @@ import {
   period,
   periods,
   place,
-  resultView,
-  scopeOf,
+  reading,
   sentence,
   shift,
   speak,
@@ -33,7 +33,7 @@ import {
   titles,
   value,
 } from "./view";
-import type { Scope, View, Wave } from "./view";
+import type { Change, Scope, View, Wave } from "./view";
 
 const list = (a: any[]) => new Intl.ListFormat("en").format(a.map(String));
 /** One fact of the receipt: what it says, and why the query has it. */
@@ -117,8 +117,30 @@ function Groups({ view, definition, limited }: { view: View; definition: any; li
   );
 }
 const PAGE = 15;
+/** What a changed definition said when the answer was saved, and what it says now. */
+export function Changes({ changed }: { changed: Change[] }) {
+  return changed.map((x) => (
+    <dl className="changes" key={x.metric}>
+      {differences(x).map((d) => (
+        <div key={d.label}>
+          <dt>
+            {d.label} of {name(x.metric).toLowerCase()}
+          </dt>
+          <dd>
+            <span>
+              <b>Before</b> {d.was}
+            </span>
+            <span>
+              <b>Now</b> {d.now}
+            </span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  ));
+}
 /** The rows of a generated query, as it returned them. */
-function Rows({ r }: { r: any }) {
+export function Rows({ r }: { r: any }) {
   const [page, P] = useState(0);
   if (!r.rows.length) return null;
   const cols = Object.keys(r.rows[0]);
@@ -344,8 +366,21 @@ function Sql({ sql, parameters, rollup, details }: any) {
     </div>
   );
 }
-/** What a board keeps of an answer. */
-export type Item = { a: any; view: View; title: string; warned: boolean };
+/** What a board needs of an answer: the result and measure it shows, and the definitions behind them. */
+export type Item = {
+  a: any;
+  view: View;
+  title: string;
+  warned: boolean;
+  index: number;
+  metric?: string;
+  c?: any;
+  match?: any;
+  definitions?: Record<string, any>;
+  /** Asks the same question again. */
+  again?: () => void;
+  r?: any;
+};
 type Props = {
   a?: any;
   /** The catalog, where one exists. With `run` it makes the question editable. */
@@ -388,7 +423,8 @@ export function Answer(props: Props) {
   const [last, L] = useState<any>();
   if (a && a !== last) {
     L(a);
-    I(Math.max(0, (a.results || []).findIndex((r: any) => r.chart !== "table")));
+    // One from a board opens on the result that its tile shows.
+    I(a.shown?.index ?? Math.max(0, (a.results || []).findIndex((r: any) => r.chart !== "table")));
   }
   if (busy || msg)
     return (
@@ -440,7 +476,7 @@ export function Answer(props: Props) {
 /** The same answer in the terms of the page: its view, its dates, and the builder query behind it if there is one. */
 function useShown({ a, c, run, query, daily, index }: any) {
   const r = a.results?.[index];
-  const [metric, M] = useState(r?.metric);
+  const [metric, M] = useState(a.shown?.index === index ? (a.shown.metric ?? r?.metric) : r?.metric);
   const [match, S] = useState<any>();
   const [sea, W] = useState<any>();
   const warnings = mismatches(a);
@@ -450,18 +486,9 @@ function useShown({ a, c, run, query, daily, index }: any) {
     matching(c, r, query).then((x) => live && x && S(x));
     return () => void (live = false);
   }, []);
-  const exact = match && metric === r.metric ? match : undefined;
+  const read = reading({ a, c, index, metric, match });
+  const { exact, scope } = read;
   const plan = run && c ? (r ? exact?.plan : a.analysis ? undefined : a.plan) : undefined;
-  const dates = c ? [c.snapshot.first_day, c.snapshot.stop_day] : ["1992-01-01", "1999-01-01"];
-  const built = r ? exact?.plan : a.plan;
-  const scope: Scope | undefined = built
-    ? {
-        metric: built.metric,
-        start: built.start,
-        end: built.end_exclusive,
-        ...(c && built[filterKey(c)] ? { filter: [filterDim(c), built[filterKey(c)]] } : {}),
-      }
-    : r && scopeOf({ ...r, metric }, dates as [string, string]);
   const wanted = JSON.stringify(scope);
   useEffect(() => {
     if (!daily || !scope) return W(undefined);
@@ -472,18 +499,20 @@ function useShown({ a, c, run, query, daily, index }: any) {
     );
     return () => void (live = false);
   }, [wanted]);
-  const plain = r ? resultView({ ...r, metric }) : catalogView(a);
-  const view = exact ? catalogView(plain.lowest ? { ...exact, analysis: { operation: "lowest" } } : exact) : plain;
-  return { r, view, plan, scope, sea, metric, setMetric: M, warnings, built, definition: exact?.definition || a.definition };
+  return { ...read, plan, sea, metric, match, setMetric: M, warnings, definition: exact?.definition || a.definition };
 }
 function Shown(props: any) {
   const { a, c, index, pick, run, again, deeper, back, details, actions, tray } = props;
   const shown = useShown(props);
-  const { r, view, plan, scope, sea, metric, warnings, built } = shown;
+  const { r, view, plan, scope, sea, metric, match, built, where } = shown;
+  const changed: Change[] = a.changed || [];
+  // The server puts a changed definition among the warnings of a generated query. A builder query has no such list.
+  const moved = changed.map((x) => changeText(x, !!r));
+  const warnings: [string, string[]][] = r ? shown.warnings : moved.map((x) => [x, []]);
   // The notice covers the whole answer. The number and marks turn hollow only on a result it names.
-  const flagged = r?.warning?.length > 0;
-  const fix = plan && flagged ? correction(c, plan, r.warning) : undefined;
-  const line = driverLine(a);
+  const flagged = r ? r.warning?.length > 0 : moved.length > 0;
+  const differs = r?.warning?.some((x: string) => !moved.includes(x));
+  const fix = plan && differs ? correction(c, plan, r.warning) : undefined;
   const facts: Fact[] = r
     ? (r.receipt || []).filter((x: any) => x.by === "code")
     : [
@@ -502,13 +531,6 @@ function Shown(props: any) {
     ...(a.analysis?.limit ? [`Totals cover only the ${a.rows.length} groups shown.`] : []),
     ...(a.change_pp != null && !a.analysis ? [fmt("change_pp", a.change_pp) + " from the month before."] : []),
   ];
-  const where =
-    scope?.filter && (c ? speak(c.catalog.dataset).join + " " + place(c, scope.filter[1]) : "in " + scope.filter[1]);
-  const alone =
-    r?.rows.length === 1 &&
-    !r.fields.length &&
-    scope &&
-    cap(name(r.metric)) + (where ? " " + where : "") + ", " + period(scope.start, scope.end);
   const Comp = r?.chart === "comparison" ? <Comparison r={r} metric={metric} hollow={flagged} /> : undefined;
   const groups = !r || view.avg !== undefined;
   return (
@@ -550,9 +572,10 @@ function Shown(props: any) {
                 {warnings.map(([text, results]: any) => (
                   <p key={text}>
                     {text}
-                    {a.results.length > 1 && " This is in " + list(results) + "."}
+                    {a.results?.length > 1 && " This is in " + list(results) + "."}
                   </p>
                 ))}
+                <Changes changed={changed} />
               </div>
               {fix && (
                 <button type="button" onClick={() => run(fix.plan)}>
@@ -562,6 +585,11 @@ function Shown(props: any) {
               {deeper && (
                 <button type="button" onClick={deeper}>
                   Ask DeepSeek
+                </button>
+              )}
+              {r && moved.length > 0 && again && (
+                <button type="button" onClick={again}>
+                  Ask again
                 </button>
               )}
             </div>
@@ -577,10 +605,10 @@ function Shown(props: any) {
             </div>
           )}
           <div className="says" aria-live="polite">
-            {view.num && !line && <div className="num">{view.num}</div>}
+            {shown.num && <div className="num">{shown.num}</div>}
             <div>
-              <h1>{line ? line[0] : alone && scope ? alone + "." : view.head}</h1>
-              {(line ? line[1] : view.body) && <p>{line ? line[1] : view.body}</p>}
+              <h1>{shown.head}</h1>
+              {shown.body && <p>{shown.body}</p>}
             </div>
           </div>
           <Figure
@@ -634,7 +662,7 @@ function Shown(props: any) {
             {(facts.length > 0 || flagged) && (
               <h2>
                 {flagged ? <TriangleAlert /> : <CircleCheck />}
-                {flagged ? "Differs from your question" : "Checked by code"}
+                {differs ? "Differs from your question" : flagged ? "Definition changed" : "Checked by code"}
               </h2>
             )}
             {flagged && facts.length > 0 && <h3>Checked by code</h3>}
@@ -671,7 +699,19 @@ function Shown(props: any) {
             )}
             <Sql sql={r ? r.sql : a.sql} parameters={r ? r.parameters : a.parameters} rollup={r?.rollup} details={details} />
           </div>
-          {tray?.({ a, view, title: plan ? sentence(c, plan) : r?.title || a.question, warned: flagged })}
+          {tray?.({
+            a,
+            view,
+            title: plan ? sentence(c, plan) : r?.title || a.question,
+            warned: flagged,
+            index,
+            metric,
+            c,
+            match,
+            r,
+            again,
+            ...(!r && c && { definitions: definitionsOf(c, a.plan.metric) }),
+          })}
         </aside>
       </main>
     </>

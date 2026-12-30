@@ -526,6 +526,78 @@ export function correction(c: any, plan: any, warnings: string[]): { label: stri
   }
   return parts.length ? { label: "Limit to " + parts.join(" and "), plan: next } : undefined;
 }
+/** What the catalog says about a measure, and about the counts behind it. A board keeps it to notice a change. */
+export function definitionsOf(c: any, metric: string): Record<string, any> {
+  const all = c.catalog.metrics;
+  const { numerator, denominator } = all[metric] || {};
+  return Object.fromEntries(
+    [metric, numerator, denominator]
+      .filter((k) => k && Object.hasOwn(all, k))
+      .map((k) => [
+        k,
+        Object.fromEntries(
+          ["op", "description", "numerator", "denominator"].filter((f) => typeof all[k][f] === "string").map((f) => [f, all[k][f]]),
+        ),
+      ]),
+  );
+}
+export type Reading = { a: any; c?: any; index?: number; metric?: string; match?: any };
+/** What an answer shows and says. The answer window and a board tile both read it here, so they always agree. */
+export function reading({ a, c, index = 0, metric, match }: Reading) {
+  const r = a.results?.[index];
+  const k = metric ?? r?.metric;
+  const exact = r && match && k === r.metric ? match : undefined;
+  const built = r ? exact?.plan : a.plan;
+  const dates: [string, string] = c ? [c.snapshot.first_day, c.snapshot.stop_day] : ["1992-01-01", "1999-01-01"];
+  const scope: Scope | undefined = built
+    ? {
+        metric: built.metric,
+        start: built.start,
+        end: built.end_exclusive,
+        ...(c && built[filterKey(c)] ? { filter: [filterDim(c), built[filterKey(c)]] as [string, string] } : {}),
+      }
+    : r && scopeOf({ ...r, metric: k }, dates);
+  const plain = r ? resultView({ ...r, metric: k }) : catalogView(a);
+  const view = exact ? catalogView(plain.lowest ? { ...exact, analysis: { operation: "lowest" } } : exact) : plain;
+  const line = driverLine(a);
+  const where = scope?.filter && (c ? speak(c.catalog.dataset).join + " " + place(c, scope.filter[1]) : "in " + scope.filter[1]);
+  const alone =
+    r?.rows.length === 1 &&
+    !r.fields.length &&
+    scope &&
+    cap(name(r.metric)) + (where ? " " + where : "") + ", " + period(scope.start, scope.end) + ".";
+  return {
+    r,
+    exact,
+    built,
+    scope,
+    view,
+    where,
+    num: line ? undefined : view.num,
+    head: line ? line[0] : alone || view.head,
+    body: line ? line[1] : view.body,
+  };
+}
+export type Change = { metric: string; was: any; now: any };
+/**
+ * The builder always uses the current definition. A generated query keeps the one it was written with, and runTile in
+ * cloud/boards.mjs words that case. Both must match, because the page tells this notice from the other warnings by its text.
+ */
+export const changeText = ({ metric, now }: Change, generated: boolean) =>
+  `The definition of ${metric.replaceAll("_", " ")} ${now ? "changed" : "was withdrawn"} after this answer was saved. The number ${generated ? "still uses the earlier" : "already uses the new"} one.`;
+/** What is different between two definitions, in the words of each. */
+export function differences({ was, now }: Change): { label: string; was: string; now: string }[] {
+  const text = (d: any): Record<string, string> => ({
+    Meaning: d?.description || "",
+    Formula: d?.sql || (d?.numerator ? name(d.numerator) + " / " + name(d.denominator) : ""),
+    Date: typeof d?.date === "string" ? name(d.date) : d?.date ? JSON.stringify(d.date) : "",
+  });
+  const a = text(was);
+  const b = text(now);
+  return Object.keys(a)
+    .filter((k) => a[k] !== b[k])
+    .map((k) => ({ label: k, was: a[k] || "None", now: b[k] || "None" }));
+}
 /** A builder query as a question, for the history and the board. */
 export const sentence = (c: any, p: any) =>
   `${name(p.metric)} by ${name(p.group_by)}` +

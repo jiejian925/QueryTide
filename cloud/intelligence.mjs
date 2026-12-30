@@ -57,13 +57,39 @@ async function useTotals(env){
   try{totalsReady=!!(await env.DB.prepare("SELECT ready FROM qt_rollup WHERE id=1 AND ready=1").bind().all()).results.length}catch{}
   return totalsReady;
 }
+/** Only the database has a time limit. SQLITE_ERROR marks a mistake in the SQL, whose names can sound like one. */
+const overLimit=e=>{
+  const message=String(e.message||"");
+  return !!e.database&&!message.includes("SQLITE_ERROR")&&/timeout|timed out|overloaded|exceeded|reset/i.test(message);
+};
+/** Run compiled queries on the Commerce database, on the daily totals where those give the same answer. */
+async function runCloud(env,model,compiled,queries){
+  const results=[];
+  for(const [i,query] of compiled.entries()){
+    const now=performance.now();
+    const faster=route(model,query.sql);
+    const run=async sql=>{
+      try{return (await env.DB.prepare(sql).bind(...query.args).all()).results}
+      catch(e){e.database=true;throw e}
+    };
+    let rows;
+    if(faster&&await useTotals(env)){
+      // The totals can be taken away for a reload while this Worker keeps running.
+      try{rows=await run(faster);query.sql=faster;queries[i].rollup=true}
+      catch(e){if(!/no such table: rollup_/i.test(e.message))throw e;totalsReady=false}
+    }
+    rows??=await run(query.sql);
+    resultShape(query,rows);
+    results.push(finish(query,queries[i],rows,now));
+  }
+  return results;
+}
+const digest=async text=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text))),n=>n.toString(16).padStart(2,"0")).join("");
 const saved=24*60*60*1000;
 /** The same question, context, model and level give the same key. The question itself is not stored in it. */
 async function answerKey(id,db,pack,context,data){
   const question=data.question.toLowerCase().replace(/\s+/g," ").replace(/[\s?.!]+$/,"");
-  const text=JSON.stringify([3,system,id,providers[id].request,db,pack.revision,context,question,data.previous||null]);
-  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
-  return "answers/"+Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
+  return "answers/"+await digest(JSON.stringify([3,system,id,providers[id].request,db,pack.revision,context,question,data.previous||null]));
 }
 async function savedAnswer(env,key){
   try{
@@ -111,26 +137,7 @@ async function plan(r, env) {
   }
   /** Run the queries where the data is here, and return the answer. `first` is the answer that this one corrects. */
   async function deliver({decision,compiled},first){
-    const results=[];
-    if(db==="commerce"){
-      for(const [i,query] of compiled.entries()){
-        const now=performance.now();
-        const faster=route(model,query.sql);
-        const run=async sql=>{
-          try{return (await env.DB.prepare(sql).bind(...query.args).all()).results}
-          catch(e){e.database=true;throw e}
-        };
-        let rows;
-        if(faster&&await useTotals(env)){
-          // The totals can be taken away for a reload while this Worker keeps running.
-          try{rows=await run(faster);query.sql=faster;decision.queries[i].rollup=true}
-          catch(e){if(!/no such table: rollup_/i.test(e.message))throw e;totalsReady=false}
-        }
-        rows??=await run(query.sql);
-        resultShape(query,rows);
-        results.push(finish(query,decision.queries[i],rows,now));
-      }
-    }
+    const results=db==="commerce"?await runCloud(env,model,compiled,decision.queries):[];
     const answer={decision:{action:"query",queries:decision.queries,assumptions:String(decision.assumptions||"").slice(0,480)},results,revision:pack.revision,usage,answered_by:{model:id,name:providers[id].name,level}};
     // The other datasets run in the browser, so only the browser learns that a corrected query fails.
     if(first&&db!=="commerce")answer.fallback={queries:first.decision.queries,assumptions:String(first.decision.assumptions||"").slice(0,480)};
@@ -170,8 +177,7 @@ async function plan(r, env) {
       }
       if(e instanceof ModelFailure)return failed(id,e,owner,q);
       const message=String(e.message||""), cut=e instanceof CutOff;
-      // Only the database has a time limit. SQLITE_ERROR marks a mistake in the SQL, whose names can sound like one.
-      const limit=e.database&&!message.includes("SQLITE_ERROR")&&/timeout|timed out|overloaded|exceeded|reset/i.test(message);
+      const limit=overLimit(e);
       issue=cut?"The model returned an incomplete answer.":/^(Use |Check |Only |Missing |The query)/.test(message)?message:
         limit?"This query exceeded the cloud database time limit.":
         message.includes("D1_ERROR")?"The generated SQL did not run in SQLite.":"The model returned an invalid response.";

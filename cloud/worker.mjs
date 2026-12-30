@@ -13,6 +13,7 @@ const admin = (r, env) =>
   !!r.headers.get("oai-authenticated-user-id") &&
   r.headers.get("oai-authenticated-user-email")?.toLowerCase() ===
     env.ADMIN_EMAIL.toLowerCase();
+const secret = /glpat-|sk-(or-v1-)?[a-z0-9]{16}|PRIVATE KEY/i;
 const read = async (bucket, key) => {
   const obj = await bucket.get(key);
   return { value: obj ? await obj.json() : null, etag: obj?.etag };
@@ -98,13 +99,12 @@ export default {
           live: !!(env.OPENROUTER_API_KEY || env.TOK_API_KEY) && !info.unavailable,
           models: await modelStates(env, isAdmin),
           quota: info,
-          // Boards stay hidden until they can be saved. This is the one switch that shows them.
-          ...(env.BOARDS === "1" ? { boards: true } : {}),
           ...(isAdmin ? { ending: env.TOK_API_KEY?.slice(-4) } : {}),
         });
       }
       if (path === "/plan" && r.method === "POST") return await plan(r, env);
       if (path === "/months" && r.method === "GET") return await monthsOf(u.searchParams, env);
+      if (/^\/boards(\/|$)/.test(path)) return await boardsAPI(r, env, path, isAdmin);
       if (/^\/state\/(delivery|flights|racing)$/.test(path)) {
         const key = "studio/" + path.split("/")[2];
         if (r.method === "GET") {
@@ -131,7 +131,7 @@ export default {
         if (
           !tag ||
           raw.length > 4000000 ||
-          /glpat-|sk-(or-v1-)?[a-z0-9]{16}|PRIVATE KEY/i.test(raw)
+          secret.test(raw)
         )
           return fail("Invalid workspace.", 400);
         const next = JSON.parse(raw);

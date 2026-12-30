@@ -1160,6 +1160,31 @@ a.option:hover {
   min-height: 46px;
   font-size: 15px;
 }
+.target {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--mute);
+}
+.target .pick {
+  max-width: 100%;
+  color: var(--ink);
+  font-weight: 600;
+}
+.target .pick span,
+.board h1 .pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.target .seg button {
+  flex: 1;
+  text-align: center;
+}
+.tray [role="alert"] {
+  margin-top: 8px;
+  color: var(--bad);
+}
 .mini {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -1200,6 +1225,28 @@ a.option:hover {
   margin-top: 16px;
   color: var(--mute);
 }
+.board > .problem {
+  color: var(--bad);
+}
+.board h1 {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.board h1 .pick {
+  max-width: 100%;
+}
+.board h1 .pick svg.lucide {
+  width: 22px;
+  height: 22px;
+}
+.board .quiet svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+.manage {
+  margin-top: 12px;
+}
 .tiles {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -1224,6 +1271,12 @@ a.option:hover {
   color: var(--mute);
   font-size: 13px;
   line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.tile .q small {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
 }
 .tile .q:hover {
   text-decoration: underline;
@@ -1249,9 +1302,52 @@ a.option:hover {
   color: var(--mute);
   font-size: 13px;
 }
-.tile .plot {
+.tile .plot,
+.tile > .scroll {
   margin-top: auto;
   padding-top: 12px;
+}
+.tile .ran {
+  padding-top: 8px;
+  font-size: 12px;
+}
+.tile.a[data-hollow] .num {
+  color: var(--tile);
+  -webkit-text-stroke-color: #fff;
+}
+.notice {
+  display: flex;
+  gap: 9px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--warnbg);
+  color: var(--warn);
+  border-radius: 8px;
+}
+.notice > div {
+  min-width: 0;
+}
+.tile .notice p {
+  margin: 0;
+  color: inherit;
+}
+.notice button {
+  margin-top: 8px;
+  padding: 7px 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 7px;
+  font-weight: 600;
+}
+.changes {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.changes dt {
+  font-weight: 600;
+}
+.changes dd span {
+  display: block;
+  overflow-wrap: anywhere;
 }
 .edit {
   display: flex;
@@ -1486,6 +1582,21 @@ a.option:hover {
   .edit .icon {
     width: 40px;
     height: 40px;
+  }
+  .edit .seg button,
+  .target .seg button,
+  .board .quiet,
+  .notice button,
+  .tile .q,
+  .target .pick,
+  .toast button {
+    min-height: 40px;
+  }
+  .board h1 .pick {
+    min-height: 44px;
+  }
+  .target {
+    margin-bottom: 0;
   }
   .toast:not(:empty) {
     bottom: 120px;

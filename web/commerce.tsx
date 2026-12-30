@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, CodeXml, History, Plus, Settings2 } from "lucide-react";
 import { Answer } from "./answer";
+import { AddToBoard, Board, BoardNotice, BoardTray } from "./board";
+import { fromBoard, remember, startsOnBoard, useBack, useBoards } from "./boards";
 import { Sea } from "./charts";
 import { Dialog, Frame } from "./frame";
 import { failure, offersDeepSeek, setModel, useModel } from "./model";
@@ -8,6 +10,7 @@ import type { Model } from "./model";
 import { waveOf } from "./view";
 import type { Scope } from "./view";
 
+const cloud = (window as any).querytide;
 /** The months of one reviewed measure, from the daily totals in the cloud. It never reaches the AI. */
 async function daily({ metric, filter }: Scope) {
   const query = new URLSearchParams({ metric, ...(filter ? { field: filter[0], value: filter[1] } : {}) });
@@ -40,6 +43,14 @@ export function Commerce() {
   const [waiting, N] = useState<Model>();
   const model = useModel();
   const [sales, W] = useState<any>();
+  const [onBoard, T] = useState(startsOnBoard);
+  const board = useBoards({ on: true, showing: onBoard, run: cloud.run });
+  const owner = !!account?.admin;
+  const shared = board.board?.id;
+  useEffect(() => {
+    if (onBoard || startsOnBoard()) remember("commerce", onBoard, shared);
+  }, [onBoard, shared]);
+  useBack(board, T);
   const clarification = useRef<any>(null);
   const refresh = () =>
     fetch("/account", { cache: "no-store" })
@@ -49,6 +60,7 @@ export function Commerce() {
   useEffect(() => {
     void refresh();
     daily({ metric: "revenue", start: "", end: "" }).then((x) => W(x?.wave), () => {});
+    fromBoard(cloud.run).then((x) => x && show(x), (e) => M(e.message));
   }, []);
   function show(next?: any) {
     clarification.current = null;
@@ -57,6 +69,7 @@ export function Commerce() {
     M("");
     Q("");
     S(next?.question || "");
+    T(false);
     scrollTo({ top: 0 });
   }
   /** `again` is an earlier question to ask once more, after the same turn as before. `to` is for this question only. */
@@ -69,6 +82,7 @@ export function Commerce() {
     F(undefined);
     S(text);
     P("");
+    T(false);
     const previous = again ? again.previous : clarification.current || a?.plan;
     try {
       const response = await fetch("/plan", {
@@ -118,8 +132,14 @@ export function Commerce() {
     <Frame
       db="commerce"
       datasets={["delivery", "flights", "racing", "commerce"]}
-      view="answer"
-      onView={() => show()}
+      view={onBoard ? "board" : "answer"}
+      board={owner || onBoard || board.list?.length ? board.board?.tiles.length || 0 : undefined}
+      onView={(v) => {
+        // Coming back from the board returns to the answer that was open.
+        if (v === "answer" && !onBoard) return show();
+        T(v === "board");
+        scrollTo({ top: 0 });
+      }}
       onDataset={(x) => (location.href = "?dataset=" + x)}
       menu={[
         { text: "What the numbers mean", icon: BookOpen, run: () => P("What the numbers mean") },
@@ -149,7 +169,9 @@ export function Commerce() {
         model: { value: model, set: setModel, states: account?.models },
       }}
     >
-      {fresh ? (
+      {onBoard ? (
+        <Board board={board} owner={owner} db="commerce" open={show} />
+      ) : fresh ? (
         <>
           {sales && <Sea wave={sales} chosen={["1992-01-01", "1999-01-01"]} />}
           <main className="page intro">
@@ -185,8 +207,18 @@ export function Commerce() {
               New analysis
             </button>
           }
+          tray={
+            owner
+              ? (x) => (
+                  <BoardTray board={board} open={() => T(true)}>
+                    <AddToBoard key={x.title} board={board} item={x} />
+                  </BoardTray>
+                )
+              : undefined
+          }
         />
       )}
+      <BoardNotice board={board} />
       {panel && (
         <Dialog title={panel} onClose={() => P("")}>
           {panel === "History"

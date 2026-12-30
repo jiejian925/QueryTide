@@ -266,15 +266,17 @@ export function Bars({ view, pick, onPick, hollow, small }: Marks) {
 }
 const lines = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)"];
 /** One line per group over the same periods. */
-export function Comparison({ r, metric, hollow }: { r: any; metric: string; hollow?: boolean }) {
+export function Comparison({ r, metric, hollow, height = 286 }: { r: any; metric: string; hollow?: boolean; height?: number }) {
   const [box, full] = useWidth(860);
-  const times = [...new Set<string>(r.rows.map((v: any) => String(v[r.period])))].sort();
+  const times = [...new Set<string>(r.rows.map((v: any) => String(v[r.period])))].sort((a, b) =>
+    // Months can be the numbers 1 to 12.
+    a.localeCompare(b, "en", { numeric: true }),
+  );
   const groups = [...new Set<string>(r.rows.map((v: any) => String(v[r.split] ?? "Unknown")))].sort();
   const values = r.rows.map((v: any) => v[metric]).filter(Number.isFinite);
   if (!values.length) return null;
   const { ticks, lo, hi } = scale(values);
   const width = Math.max(full, times.length * 26 + 60);
-  const height = 286;
   const left = 12 + 7.6 * Math.max(...ticks.map((t) => axis(metric, t).length));
   const x = (i: number) => left + 16 + (i * (width - left - 48)) / (times.length - 1 || 1);
   const y = (v: number) => 14 + ((height - 40) * (hi - v)) / (hi - lo);

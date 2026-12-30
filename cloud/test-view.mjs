@@ -12,8 +12,8 @@ import worker from "../dist/server/index.js";
 globalThis.fetch=async path=>path==="/account"?Response.json({}):path.startsWith("/state/")?Response.json(null)
   :new Response(readFileSync("hosted"+path),{headers:{"Content-Type":path.endsWith(".wasm")?"application/wasm":"application/octet-stream"}});
 const page=buildSync({stdin:{contents:`import {renderToStaticMarkup} from "react-dom/server";import {createElement as h} from "react";
-import {Answer} from "./answer";import {Ask,ModelMenu} from "./frame";export {failure,offersDeepSeek} from "./model";import {AddToBoard} from "./board";export * from "./view";export {cloud,query,days} from "./browser";
-const board={tiles:[],has:()=>false,add(){}};
+import {Answer} from "./answer";import {Ask,ModelMenu} from "./frame";export {failure,offersDeepSeek} from "./model";import {AddToBoard} from "./board";export {asking,identity} from "./boards";export * from "./view";export {cloud,query,days} from "./browser";
+const board={list:[],runs:{},has:()=>false,old:()=>false,add(){}};
 export const box=(model)=>renderToStaticMarkup(h(Ask,{placeholder:"Ask",examples:[],busy:false,text:"",model}));
 export const menu=(value,states)=>renderToStaticMarkup(h(ModelMenu,{value,states,open:true,set(){},toggle(){}}));
 export const html=(a,more)=>renderToStaticMarkup(h(Answer,{a,tray:item=>h(AddToBoard,{board,item}),...more}));`,resolveDir:"web",loader:"tsx"},
@@ -21,6 +21,16 @@ export const html=(a,more)=>renderToStaticMarkup(h(Answer,{a,tray:item=>h(AddToB
 const v=await import("data:text/javascript;base64,"+Buffer.from(page).toString("base64"));
 const flights=await v.cloud.catalog("flights"), racing=await v.cloud.catalog("racing");
 const year={start:"2013-01-01",end_exclusive:"2014-01-01"}, delay={metric:"delay_rate",group_by:"month",filter_value:null,...year};
+
+// The same words and SQL with other values are another answer, and a withdrawn measure is named.
+const saved=parameters=>v.identity("flights",{kind:"sql",question:"And there?",show:0,queries:[{sql:"select ?",parameters}]});
+assert.notEqual(saved(["JFK"]),saved(["LGA"]));
+assert.equal(saved(["JFK"]),saved(["JFK"]));
+// A question asked again is known by its words and the turn before it, whatever its new SQL is.
+const turn=(sql,parameters)=>v.asking("flights",{kind:"sql",question:"And there?",show:0,previous:{queries:[{sql:"select ?",parameters}]},queries:[{sql}]});
+assert.equal(turn("select 1",["JFK"]),turn("select 2",["JFK"]));
+assert.notEqual(turn("select 1",["JFK"]),turn("select 1",["LGA"]));
+await assert.rejects(v.cloud.run("",{dataset:"flights",title:"Gone",definitions:{},source:{kind:"plan",plan:{...delay,metric:"old_rate"}}}),/The definition of old rate was withdrawn/);
 
 // The number is the highest month, and the line across the chart is the rate of the whole year from its counts.
 const months=await v.query(flights,delay), view=v.catalogView(months);
@@ -133,8 +143,15 @@ assert.equal((await get("/months?metric=revenue"))[1].points[0].n,157);
 assert.equal((await get("/months?metric=sum(1)"))[0],400);
 assert.equal((await get("/months?metric=revenue&field=region&value=x'%20or%201=1"))[0],400);
 
-// Boards stay out of sight until a deployment turns them on.
-assert.equal((await get("/account"))[1].boards,undefined);
-assert.equal((await get("/account",{BOARDS:"1"}))[1].boards,true);
+// A board tile reads its answer the way the answer window does, and a changed definition is named with both texts.
+const tile=v.reading({a:{...answer(generated(rows))},c:flights,index:0,metric:"rate",match:await v.matching(flights,generated(rows),v.query)});
+assert.deepEqual([tile.num,tile.head,tile.body],[view.num,view.head,view.body]);
+const kept=v.definitionsOf(flights,"delay_rate");
+assert.deepEqual(Object.keys(kept),["delay_rate","delayed","arrivals"],"A rate depends on both of its counts");
+const now={...kept.delay_rate,description:"At least 30 minutes late."}, changed=[{metric:"delay_rate",was:kept.delay_rate,now}];
+assert.deepEqual(v.differences(changed[0]),[{label:"Meaning",was:kept.delay_rate.description,now:now.description}]);
+const moved=v.html({...months,question:"Delay rate",changed},{c:flights});
+assert.ok(moved.includes("data-hollow")&&moved.includes("Definition changed")&&!moved.includes("Differs from your question")&&moved.includes(now.description));
+assert.match(moved,/<button[^>]*disabled=""[^>]*>Resolve the check to add/);
 console.log("Answers, waves, next steps, corrections, hollow marks and Commerce months passed");
 process.exit(0);

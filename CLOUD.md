@@ -8,7 +8,13 @@ Read the [architecture, cost comparison and validation report](ARCHITECTURE.md).
 
 The words of a question on the original three pages are controls for reviewed metrics. They run in the browser and never call the AI. The question box asks the AI for new SQL. The bar of days above an answer is one more read-only query and is never sent to the AI. For Global Commerce it comes from the monthly route, which reads only the daily totals for a reviewed metric. An answer without such a metric or dates shows no bar.
 
-A board of saved answers is built but hidden. Set BOARDS to 1 on the Worker to show it. Its tiles last only until the page closes.
+### Live boards
+
+The site owner can save answers to a board: the words, the chart or both, from any question and any dataset. **Add to board** is beside every answer. **Arrange** moves, resizes and removes tiles, and a removal can be undone. **Copy link** gives an address that shows the board to anyone who can open the site. Only the owner can change it.
+
+A board keeps the queries and never the numbers. Each tile runs again when the board opens, on **Refresh** and every ten minutes while the page is visible, with the same checks as a new answer and without the AI. Readers share one Commerce run for ten minutes, because that database counts every row it reads. The other datasets run in the browser. A tile shows when it last ran, and one that no longer passes the checks says so and is not run.
+
+When a metric's definition changes, the tile turns hollow and shows the old and the new text. A question built on the page already uses the new definition, which the owner can accept. An answer from the AI keeps its earlier query until the owner asks again and updates the tile. An answer that differs from its question cannot be added. The site holds 30 boards of 24 tiles. They are stored in the `BUCKET` binding under `board-list` and `boards/`, and Commerce runs under `board-runs/`.
 
 The question box has a model button with two choices. **GLM 5.3** is the default and free, through OpenRouter. **DeepSeek** is for difficult questions and uses paid credit, through Tok. Both are asked to think at High. A choice lasts for the browser tab, and each new visit starts on GLM 5.3. The server never moves a question to the other model. When a GLM 5.3 answer has a warning, or GLM 5.3 cannot answer, the page offers **Ask DeepSeek** for that one question.
 
@@ -36,6 +42,8 @@ bash cloud/test.sh
 The build generates the site assets under `hosted/` and a deployable Worker in `dist/server/index.js`. Configure an R2 binding named `BUCKET` and secret values named `ADMIN_EMAIL`, `IP_SALT`, `OPENROUTER_API_KEY` and `TOK_API_KEY`. A missing AI key turns off only its own model. Keep the salt stable. Only deploy behind a gateway that authenticates and overwrites the Sites user headers and trusted Cloudflare IP header. The hosted source and GitHub are separate deployments. A GitHub push alone does not publish a new website.
 
 The Node suite runs the browser SQL implementation with all 30 benchmark reference results, model previews and releases. A mock provider and conditional object store exercise administrator checks, anonymous access, races, quotas and resets without incurring AI charges.
+
+`node cloud/journey.mjs` uses the built site in an installed Edge or Chrome, with stand-ins for the AI and the storage. It adds, arranges, shares, refreshes and deletes boards, makes storage and downloads fail, and checks sizes, contrast and touch targets on a computer and a phone. It is not part of `cloud/test.sh`, because it needs a browser.
 
 ## Relational edition and owner setup
 

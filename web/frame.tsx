@@ -385,7 +385,7 @@ function More({ items }: { items: MenuItem[] }) {
     </div>
   );
 }
-/** The bar every page shares. `board` is the tile count, and is absent until the server offers boards. */
+/** The bar every page shares. `board` is the tile count, and is absent where there are no boards. */
 export function Frame({
   db,
   datasets,

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BookOpen, Check, CodeXml, FlaskConical, History, Settings2, Table2 } from "lucide-react";
 import { Answer } from "./answer";
-import { AddToBoard, Board, BoardNotice, BoardTray, useBoard } from "./board";
+import { AddToBoard, Board, BoardNotice, BoardTray } from "./board";
+import { fromBoard, remember, startsOnBoard, useBack, useBoards } from "./boards";
 import { Commerce } from "./commerce";
 import { Dialog, Frame } from "./frame";
 import type { MenuItem } from "./frame";
@@ -34,11 +35,19 @@ type Ask = {
   /** For this question only. The choice in the question box stays. */
   model?: Model;
   step?: boolean;
+  /** The answer the page starts with, which leaves an opened board on the screen. */
+  start?: boolean;
 };
 type Tab = "dashboard" | "tests" | "studio" | "board";
 function App() {
   const [tab, T] = useState<Tab>(
-    !pack && location.hash === "#studio" ? "studio" : location.hash === "#tests" ? "tests" : "dashboard",
+    !pack && location.hash === "#studio"
+      ? "studio"
+      : location.hash === "#tests"
+        ? "tests"
+        : cloud && startsOnBoard()
+          ? "board"
+          : "dashboard",
   );
   const [report, R] = useState<any[]>(pack?.report || []);
   const [c, C] = useState<any>();
@@ -57,16 +66,18 @@ function App() {
   const [stack, K] = useState<any[]>([]);
   const [result, D] = useState<any>();
   const turn = useRef(0);
-  const boards = !!cloud?.account.boards;
-  const board = useBoard();
+  const board = useBoards({ on: !!cloud, showing: tab === "board", run: cloud?.run });
+  // Only the owner adds to boards. Everyone else sees them once there is one.
+  const owner = !!cloud && !!c?.admin;
+  const boards = !!cloud && (owner || tab === "board" || !!board.list?.length);
   const account = cloud?.account;
   const quota = account?.quota;
-  const show = (d: any) => {
+  const show = (d: any, start = false) => {
     A(d);
     M("");
     Q("");
     P("");
-    T((x) => (x === "studio" ? x : "dashboard"));
+    if (!start) T((x) => (x === "studio" ? x : "dashboard"));
     scrollTo({ top: 0 });
   };
   async function ask(question: string, o: Ask = {}) {
@@ -82,7 +93,7 @@ function App() {
     M("");
     F(undefined);
     P("");
-    T("dashboard");
+    if (!o.start) T("dashboard");
     try {
       const d = cloud
         ? await cloud.ask(
@@ -113,7 +124,7 @@ function App() {
       if (d?.action !== "query") return M(String(d?.message || d?.detail || "Choose one of the example questions."));
       const next = { ...d, question: d.followupOf || question };
       K(o.step && a ? [...stack, a] : []);
-      show(next);
+      show(next, o.start);
       H((h) => [next, ...h.filter((x) => x.question !== next.question)].slice(0, 15));
     } catch (e: any) {
       if (mine !== turn.current) return;
@@ -135,15 +146,28 @@ function App() {
         if (!catalog.examples) throw Error();
         if (cloud) L(catalog.live && !catalog.quota?.blocked);
         C(catalog);
-        const start = tab;
-        await ask(catalog.examples[0], { free: true });
-        T(start);
+        await ask(catalog.examples[0], { free: true, start: true });
+        if (cloud)
+          try {
+            const opened = await fromBoard(cloud.run);
+            if (opened) show(opened);
+          } catch (e: any) {
+            M(e.message);
+          }
         if (!pack) R(await (await fetch("/benchmark.json")).json());
       } catch {
         M("QueryTide could not load. Refresh the page to try again.");
       }
     })();
   }, []);
+  const shared = board.board?.id;
+  useEffect(() => {
+    if (cloud && (tab === "board" || (tab === "dashboard" && startsOnBoard()))) remember(db, tab === "board", shared);
+  }, [tab, shared]);
+  useBack(board, (onBoard) => {
+    const hash = location.hash.slice(1);
+    if (cloud && hash !== "studio") T(onBoard ? "board" : hash === "tests" ? hash : "dashboard");
+  });
   // The six-hour allowance can end while the page is open.
   useEffect(() => {
     if (!quota?.reset) return;
@@ -167,7 +191,8 @@ function App() {
     P("");
     if (cloud && x === "studio") return void (location.hash = x);
     T(x);
-    location.hash = x;
+    // The address of a board has its id, which remember() writes.
+    if (!cloud || (x !== "board" && !(x === "dashboard" && tab === "board"))) location.hash = x;
     scrollTo({ top: 0 });
   };
   const run = cloud ? (plan: any) => ask(sentence(c, plan), { plan, step: true }) : undefined;
@@ -214,7 +239,7 @@ function App() {
       db={db}
       datasets={datasets}
       view={tab === "dashboard" ? "answer" : tab === "board" ? "board" : "page"}
-      board={boards ? board.tiles.length : undefined}
+      board={boards ? board.board?.tiles.length || 0 : undefined}
       onView={(v) => go(v === "board" ? "board" : "dashboard")}
       onDataset={openDataset}
       menu={menu}
@@ -243,7 +268,7 @@ function App() {
           }}
         />
       ) : tab === "board" ? (
-        <Board board={board} open={(a) => show(a)} />
+        <Board board={board} owner={owner} db={db} open={show} />
       ) : a || busy || msg ? (
         <Answer
           a={a}
@@ -278,10 +303,10 @@ function App() {
           }
           details={() => P("Query details")}
           tray={
-            boards
+            owner
               ? (x) => (
                   <BoardTray board={board} open={() => go("board")}>
-                    <AddToBoard board={board} item={x} />
+                    <AddToBoard key={x.title} board={board} item={x} />
                   </BoardTray>
                 )
               : undefined

@@ -1,18 +1,31 @@
 import init from "sql.js";
 import { parse } from "yaml";
 import { createTwoFilesPatch } from "diff";
+import { definitionsOf, matching } from "./view";
 const check = (ok: any, msg: string) => {
   if (!ok) throw Error(msg);
 };
 const data: Record<string, Promise<any>> = {},
   engines: Record<string, Promise<any>> = {};
-const context = (db: string) =>
-  (data[db] ??= fetch("/" + db + ".json").then((r) => r.json()));
+/** Load once and share it. A load that failed is forgotten, so the next try loads again. */
+function once(kept: Record<string, Promise<any>>, db: string, load: () => Promise<any>) {
+  if (!kept[db]) {
+    const found = (kept[db] = load());
+    found.catch(() => kept[db] === found && delete kept[db]);
+  }
+  return kept[db];
+}
+const file = async (path: string) => {
+  const r = await fetch(path);
+  check(r.ok, "Could not load " + path + ". Try again.");
+  return r;
+};
+const context = (db: string) => once(data, db, async () => (await file("/" + db + ".json")).json());
 const database = (db: string) =>
-  (engines[db] ??= (async () => {
+  once(engines, db, async () => {
     const [SQL, r] = await Promise.all([
       init({ locateFile: () => "/sql-wasm.wasm" }),
-      fetch("/" + db + ".bin"),
+      file("/" + db + ".bin"),
     ]);
     const bytes = await new Response(
       r.body!.pipeThrough(new DecompressionStream("gzip")),
@@ -20,7 +33,7 @@ const database = (db: string) =>
     const engine = new SQL.Database(new Uint8Array(bytes));
     engine.run("PRAGMA query_only=ON");
     return engine;
-  })());
+  });
 const yaml = (v: string) => parse(v, { maxAliasCount: 0, schema: "core" });
 function model(ctx: any, files: any) {
   const base = ctx.catalog,
@@ -307,7 +320,14 @@ async function workspace(db: string, ctx: any) {
   };
 }
 let runner: Worker | undefined;
-async function runBatch(db: string, plans: any[], metrics: any) {
+let queue: Promise<any> = Promise.resolve();
+/** One batch at a time. All of them share one worker, whose next message must belong to the batch that waits. */
+function runBatch(db: string, plans: any[], metrics: any): Promise<any[]> {
+  const job = queue.then(() => batch(db, plans, metrics));
+  queue = job.catch(() => {});
+  return job;
+}
+async function batch(db: string, plans: any[], metrics: any) {
   if (typeof Worker === "undefined")
     return (await import("./records")).execute(db, plans, metrics);
   return new Promise<any[]>((resolve, reject) => {
@@ -331,18 +351,86 @@ async function runBatch(db: string, plans: any[], metrics: any) {
   });
 }
 let snapshot: any;
+const current = async (db: string) => {
+  const ctx = await context(db);
+  const { project: p } = await workspace(db, ctx);
+  return { ...model(ctx, p.versions[p.refs.main].files), backend: "SQLite · WebAssembly" };
+};
 async function catalog(db: string) {
-  const [ctx, { project: p }, profile] = await Promise.all([
-    context(db),
-    context(db).then((c) => workspace(db, c)),
-    fetch("/account").then((r) => r.json()),
-  ]);
+  const [found, profile] = await Promise.all([current(db), fetch("/account").then((r) => r.json())]);
   Object.assign(account, profile);
-  return (snapshot = {
-    ...model(ctx, p.versions[p.refs.main].files),
-    backend: "SQLite · WebAssembly",
-    ...account,
-  });
+  return (snapshot = { ...found, ...account });
+}
+const recent: Record<string, { at: number; found: Promise<any> }> = {};
+/** The catalog of any dataset for a board, which must not replace the one of this page. Its tiles run together and share it. */
+function catalogOf(db: string) {
+  if (!(recent[db]?.at > Date.now() - 5000)) {
+    const found = current(db);
+    recent[db] = { at: Date.now(), found };
+    found.catch(() => delete recent[db]);
+  }
+  return recent[db].found;
+}
+/** Statements the server has checked, in the form that the record worker runs. */
+const runnable = (queries: any[]) =>
+  queries.map((p) => ({
+    ...p,
+    generated: {
+      sql: "SELECT * FROM (\n" + p.sql.trim().replace(/;$/, "") + "\n) AS answer LIMIT 501",
+      args: p.parameters || [],
+      fields: p.fields,
+      measures: p.measures,
+      n: 500,
+      lineage: [],
+    },
+  }));
+/** Run a saved tile again. The AI takes no part in it. */
+async function run(board: string, tile: any) {
+  const { dataset: db, source: s, title } = tile;
+  const id = crypto.randomUUID();
+  const c = db === "commerce" ? undefined : await catalogOf(db);
+  if (s.kind === "plan") {
+    check(
+      Object.hasOwn(c.catalog.metrics, s.plan.metric),
+      "The definition of " + s.plan.metric.replaceAll("_", " ") + " was withdrawn after this answer was saved, so it did not run.",
+    );
+    const now = definitionsOf(c, s.plan.metric);
+    const changed = Object.entries<any>(tile.definitions)
+      .map(([metric, was]) => ({ metric, was, now: now[metric] || null }))
+      .filter((x) => JSON.stringify(x.was) !== JSON.stringify(x.now));
+    const a = { ...(await query(c, s.plan, s.analysis)), question: title, changed };
+    return { a, c, changed, definitions: now, ran: Date.now() };
+  }
+  let checked: any = { queries: s.queries, changed: [] };
+  if (s.kind === "sql") {
+    const r = await fetch("/boards/" + board + "/run/" + tile.id, { cache: "no-store" });
+    checked = await r.json().catch(() => ({}));
+    check(r.ok, checked.detail || "This answer could not run. Try again.");
+  }
+  const start = performance.now();
+  const results =
+    checked.results || (await runBatch(db, s.kind === "sql" ? runnable(checked.queries) : checked.queries, c.catalog.metrics));
+  const a = {
+    id,
+    dataset: db,
+    action: "query",
+    mode: "query",
+    model: "SQLite",
+    question: s.question,
+    previous: s.previous,
+    results,
+    total_ms: Math.round(performance.now() - start),
+    data_version: c?.snapshot.version,
+    plan: { question: s.question, queries: checked.queries },
+    assumptions: s.assumptions,
+    revision: checked.revision,
+    sql: results.map((x: any) => x.sql).join(";\n\n"),
+    parameters: results.map((x: any) => x.parameters),
+    changed: checked.changed,
+    shown: { index: s.show, metric: s.metric },
+  };
+  const match = c && s.kind === "sql" ? await matching(c, results[s.show], query) : undefined;
+  return { a, c, match, changed: checked.changed.filter((x: any) => x.shown), ran: checked.ran && checked.results ? checked.ran : Date.now() };
 }
 async function ask(
   db: string,
@@ -381,8 +469,8 @@ async function ask(
     d = body.decision;
     if(d?.action==="query" && d.queries){
       d.revision=body.revision;
-      d.fallback=body.fallback;
-      for(const p of [...d.queries,...(body.fallback?.queries||[])])p.generated={sql:"SELECT * FROM (\n"+p.sql.trim().replace(/;$/,"")+"\n) AS answer LIMIT 501",args:p.parameters||[],fields:p.fields,measures:p.measures,n:500,lineage:[]};
+      d.queries=runnable(d.queries);
+      d.fallback=body.fallback&&{...body.fallback,queries:runnable(body.fallback.queries)};
     }
     usage = body.usage;
     cached = body.cached;
@@ -785,4 +873,4 @@ export async function studio(db: string, a: any) {
     diff: patch(versions[refs.main].files, active),
   };
 }
-export const cloud = { ask, catalog, studio, account, query, days };
+export const cloud = { ask, catalog, studio, account, query, days, run };
