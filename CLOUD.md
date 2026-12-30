@@ -12,6 +12,8 @@ The words of a question on the original three pages are controls for reviewed me
 
 The site owner can save answers to a board: the words, the chart or both, from any question and any dataset. **Add to board** is beside every answer. **Arrange** moves, resizes and removes tiles, and a removal can be undone. **Copy link** gives an address that shows the board to anyone who can open the site. Only the owner can change it.
 
+A chat is a first question with its follow-ups ([chats.ts](web/chats.ts)). An example or **New analysis** starts another one. The browser keeps the last 30 chats of each dataset, with their results, in IndexedDB. They are never sent to the server, and **History → Clear history** deletes them for the open dataset. A reopened answer shows its saved numbers and does not run again.
+
 A board keeps the queries and never the numbers. Each tile runs again when the board opens, on **Refresh** and every ten minutes while the page is visible, with the same checks as a new answer and without the AI. Readers share one Commerce run for ten minutes, because that database counts every row it reads. The other datasets run in the browser. A tile shows when it last ran, and one that no longer passes the checks says so and is not run.
 
 When a metric's definition changes, the tile turns hollow and shows the old and the new text. A question built on the page already uses the new definition, which the owner can accept. An answer from the AI keeps its earlier query until the owner asks again and updates the tile. An answer that differs from its question cannot be added. The site holds 30 boards of 24 tiles. They are stored in the `BUCKET` binding under `board-list` and `boards/`, and Commerce runs under `board-runs/`.

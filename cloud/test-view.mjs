@@ -12,7 +12,7 @@ import worker from "../dist/server/index.js";
 globalThis.fetch=async path=>path==="/account"?Response.json({}):path.startsWith("/state/")?Response.json(null)
   :new Response(readFileSync("hosted"+path),{headers:{"Content-Type":path.endsWith(".wasm")?"application/wasm":"application/octet-stream"}});
 const page=buildSync({stdin:{contents:`import {renderToStaticMarkup} from "react-dom/server";import {createElement as h} from "react";
-import {Answer} from "./answer";import {Ask,ModelMenu} from "./frame";export {failure,offersDeepSeek} from "./model";export {requestPlan} from "./plan";import {AddToBoard} from "./board";export {asking,identity} from "./boards";export * from "./view";export {cloud,query,days} from "./browser";
+import {Answer} from "./answer";import {Ask,ModelMenu} from "./frame";export {failure,offersDeepSeek} from "./model";export {requestPlan} from "./plan";import {AddToBoard} from "./board";export {asking,identity} from "./boards";export {join,titleOf} from "./chats";export * from "./view";export {cloud,query,days} from "./browser";
 const board={list:[],runs:{},has:()=>false,old:()=>false,add(){}};
 export const box=(model)=>renderToStaticMarkup(h(Ask,{placeholder:"Ask",examples:[],busy:false,text:"",model}));
 export const menu=(value,states)=>renderToStaticMarkup(h(ModelMenu,{value,states,open:true,set(){},toggle(){}}));
@@ -182,5 +182,22 @@ assert.deepEqual(v.differences(changed[0]),[{label:"Meaning",was:kept.delay_rate
 const moved=v.html({...months,question:"Delay rate",changed},{c:flights});
 assert.ok(moved.includes("data-hollow")&&moved.includes("Definition changed")&&!moved.includes("Differs from your question")&&moved.includes(now.description));
 assert.match(moved,/<button[^>]*disabled=""[^>]*>Resolve the check to add/);
+{
+// A chat keeps its questions in the order they were asked, and each knows the answer it follows.
+const said=(question,previous,more)=>({question,previous,results:[],...more}), chatOf=(...steps)=>steps.reduce((open,[a,how,at])=>v.join(open&&at!==undefined?{...open,at}:open,"flights",a,how),undefined), again={again:true}, step={step:true};
+const asks=open=>[open.at,...open.chat.turns.map(t=>t.a.question+(t.after??""))].join();
+const one=said("One"), two=said("Two",{n:1}), three=said("Three",{n:2});
+assert.equal(asks(chatOf([one],[two],[three])),"2,One,Two0,Three1");
+assert.equal(asks(chatOf([one],[two],[said("Three",{n:1}),{},0])),"2,One,Two0,Three0","A follow-up of an earlier answer says which");
+const renewed=chatOf([one],[two],[{...two,id:"new"},again]);
+assert.deepEqual([asks(renewed),renewed.chat.turns[1].a.id],["1,One,Two0","new"],"The last question asked again keeps its place");
+assert.equal(asks(chatOf([one],[two],[three],[{...two,id:"new"},again,1])),"3,One,Two0,Three1,Two0","What later turns were built on stays");
+assert.equal(asks(chatOf([one],[two],[said("Two",{n:2})])),"2,One,Two0,Two1","The same words after another answer are another question");
+assert.equal(asks(chatOf([one],[one],[one])),"2,One,One0,One1","Only asking again replaces, also where an answer names nothing before it");
+const built=(q,question=q)=>({question,plan:{q}});
+assert.equal(asks(chatOf([built("A"),step],[built("B"),step],[built("C"),step],[built("B"),step])),"1,A,B0,C1","Words changed back return to their turn");
+assert.equal(asks(chatOf([built("A","My question")],[built("B"),step],[built("A"),step])),"0,My question,B0","The question stays in the words of the reader");
+assert.equal(v.titleOf(chatOf([said("1997",{question:"Revenue?",clarification:"Which year?"})]).chat),"Revenue?");
+}
 console.log("Answers, waves, next steps, corrections, hollow marks and Commerce months passed");
 process.exit(0);

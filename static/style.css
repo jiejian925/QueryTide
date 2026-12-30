@@ -1011,6 +1011,119 @@ code {
   overflow-wrap: anywhere;
 }
 
+/* A chat: its questions in the colors of the bar above, and the open one is lit */
+.chat {
+  --focus: #8ff0de;
+  --mute: var(--seamute);
+  --hair: #ffffff24;
+  padding: 0 var(--pad) 10px;
+  background: var(--sea);
+  color: #fff;
+}
+.chat .spread {
+  min-height: 44px;
+}
+.chat h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chat h2 svg {
+  color: var(--glow);
+}
+.chat h2 span {
+  color: var(--mute);
+  font-size: 13px;
+  font-weight: 450;
+}
+/* Four questions and a part of the next, which shows that there are more. */
+.chat ol {
+  position: relative;
+  max-height: 190px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border-radius: 8px;
+  list-style: none;
+}
+.chat li + li {
+  border-top: 1px solid var(--hair);
+}
+.chat li button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px 12px;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px;
+}
+.chat li button:hover:enabled,
+.chat [aria-current] {
+  background: var(--sea2);
+}
+.chat li button:focus-visible {
+  outline-offset: -2px;
+}
+.chat .n,
+.chat small,
+.chat .gist {
+  color: var(--mute);
+}
+.chat [aria-current] {
+  box-shadow: inset 3px 0 var(--glow);
+}
+.chat [aria-current] .n {
+  color: var(--glow);
+}
+.chat .said {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.chat small {
+  display: block;
+  font-weight: 450;
+}
+.chat .gist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat .gist b {
+  color: #fff;
+  font-weight: 650;
+}
+.chat .gist svg {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  margin-right: 6px;
+  color: #ffc977;
+  vertical-align: -2px;
+}
+.option.past,
+.past > * {
+  display: block;
+}
+.past b {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.past span {
+  overflow: hidden;
+  margin-top: 4px;
+  padding-left: 12px;
+  border-left: 2px solid var(--hair);
+  font-weight: 450;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.past small {
+  margin-top: 6px;
+  color: var(--mute);
+  font-weight: 450;
+}
+
 /* Other pages */
 .message,
 .page {
@@ -1708,6 +1821,19 @@ a.option:hover {
   .rail {
     margin-top: 14px;
   }
+  .chat ol {
+    max-height: 168px;
+  }
+  .chat li button {
+    grid-template-columns: 18px minmax(0, 1fr);
+    min-height: 48px;
+  }
+  .chat .gist {
+    grid-column: 2;
+  }
+  .chat .quiet {
+    min-height: 40px;
+  }
   .inside {
     padding: 14px var(--pad) 32px;
   }
@@ -1797,6 +1923,7 @@ a.option:hover {
     letter-spacing: -0.01em;
   }
   .top .brand span,
+  .chat h2 span,
   .tabs svg {
     display: none;
   }

@@ -4,6 +4,8 @@ import { Answer } from "./answer";
 import { AddToBoard, Board, BoardNotice, BoardTray } from "./board";
 import { fromBoard, remember, startsOnBoard, useBack, useBoards } from "./boards";
 import { Sea } from "./charts";
+import { followUp, Past, Thread } from "./chat";
+import { useChats } from "./chats";
 import { Dialog, Frame } from "./frame";
 import { failure, flaggedText, offersDeepSeek, setModel, useModel } from "./model";
 import type { Model } from "./model";
@@ -33,8 +35,8 @@ function Definitions() {
   );
 }
 export function Commerce() {
-  const [history, H] = useState<any[]>([]);
-  const [a, A] = useState<any>();
+  const chats = useChats("commerce", true);
+  const { a } = chats;
   const [account, C] = useState<any>();
   const [panel, P] = useState("");
   const [busy, B] = useState(false);
@@ -63,18 +65,19 @@ export function Commerce() {
   useEffect(() => {
     void refresh();
     daily({ metric: "revenue", start: "", end: "" }).then((x) => W(x?.wave), () => {});
-    fromBoard(cloud.run).then((x) => x && show(x), (e) => M(e.message));
+    fromBoard(cloud.run).then((x) => x && bring(x), (e) => M(e.message));
   }, []);
-  function show(next?: any) {
+  /** Bring the answer to the front, once `change` has said which one it is. */
+  function show(change: () => void) {
     clarification.current = null;
-    A(next);
+    change();
     P("");
     M("");
     Q("");
-    S(next?.question || "");
     T(false);
-    scrollTo({ top: 0 });
   }
+  const bring = (d: any) => show(() => chats.bring(d));
+  const leave = () => show(chats.leave);
   /** `again` is an earlier question to ask once more, after the same turn as before. `to` is for this question only. */
   async function ask(text: string, again?: { previous: any }, to: Model = model, fresh = false) {
     text = text.trim();
@@ -88,6 +91,7 @@ export function Commerce() {
     P("");
     T(false);
     const previous = again ? again.previous : clarification.current || a?.plan;
+    const into = chats.open;
     try {
       const { ok, body } = await requestPlan({ dataset: "commerce", question: text, previous, fresh, model: to }, add);
       const { decision, results, revision, detail, cached, answered_by, review } = body;
@@ -114,8 +118,7 @@ export function Commerce() {
         plan: { question: text, queries: decision.queries, ...(review && { review }) },
         assumptions: decision.assumptions,
       };
-      show(item);
-      H((h) => [item, ...h].slice(0, 15));
+      show(() => chats.add(into, item, { again: !!again }));
     } catch (e: any) {
       M(e.message);
     } finally {
@@ -136,14 +139,14 @@ export function Commerce() {
       board={owner || onBoard || board.list?.length ? board.board?.tiles.length || 0 : undefined}
       onView={(v) => {
         // Coming back from the board returns to the answer that was open.
-        if (v === "answer" && !onBoard) return show();
+        if (v === "answer" && !onBoard) return leave();
         T(v === "board");
         scrollTo({ top: 0 });
       }}
       onDataset={(x) => (location.href = "?dataset=" + x)}
       menu={[
         { text: "What the numbers mean", icon: BookOpen, run: () => P("What the numbers mean") },
-        ...(history.length ? [{ text: "History", icon: History, run: () => P("History") }] : []),
+        { text: "History", icon: History, run: () => P("History") },
         ...(account?.admin
           ? [
               { text: flaggedText(account.flags), icon: Flag, href: "#review" },
@@ -153,7 +156,7 @@ export function Commerce() {
           : []),
       ]}
       ask={{
-        placeholder: clarification.current ? "Clarify the question" : a ? "Ask a follow-up" : "Ask about Global Commerce",
+        placeholder: clarification.current ? "Clarify the question" : followUp(chats.open) || "Ask about Global Commerce",
         examples: [],
         note: !account
           ? undefined
@@ -171,7 +174,7 @@ export function Commerce() {
       }}
     >
       {onBoard ? (
-        <Board board={board} owner={owner} db="commerce" open={show} />
+        <Board board={board} owner={owner} db="commerce" open={bring} />
       ) : fresh ? (
         <>
           {sales && <Sea wave={sales} chosen={["1992-01-01", "1999-01-01"]} />}
@@ -183,53 +186,61 @@ export function Commerce() {
           </main>
         </>
       ) : (
-        <Answer
-          a={a}
-          daily={daily}
+        <Thread
+          open={chats.open}
           busy={busy}
           msg={msg}
-          title={failed?.title}
-          asked={asked}
-          waiting={waiting}
-          steps={steps}
-          deeper={
-            troubled && offersDeepSeek(troubled.from, account)
-              ? () => ask(troubled.question, troubled, "deepseek")
-              : undefined
-          }
-          again={() => ask(a.question, a, a.answered_by?.model, true)}
-          retry={() => {
-            Q(asked);
-            document.getElementById("question")?.focus();
-          }}
-          dismiss={() => M("")}
-          actions={
-            <button type="button" className="quiet" onClick={() => show()}>
-              <Plus />
-              New analysis
-            </button>
-          }
-          tray={
-            owner
-              ? (x) => (
-                  <BoardTray board={board} open={() => T(true)}>
-                    <AddToBoard key={x.title} board={board} item={x} />
-                  </BoardTray>
-                )
-              : undefined
-          }
-        />
+          onOpen={(at) => show(() => chats.show(chats.open!.chat, at))}
+          onNew={leave}
+        >
+          <Answer
+            a={a}
+            daily={daily}
+            busy={busy}
+            msg={msg}
+            title={failed?.title}
+            asked={asked}
+            waiting={waiting}
+            steps={steps}
+            deeper={
+              troubled && offersDeepSeek(troubled.from, account)
+                ? () => ask(troubled.question, troubled, "deepseek")
+                : undefined
+            }
+            again={() => ask(a.question, a, a.answered_by?.model, true)}
+            retry={() => {
+              Q(asked);
+              document.getElementById("question")?.focus();
+            }}
+            dismiss={() => M("")}
+            actions={
+              chats.open?.chat.turns.length === 1 && (
+                <button type="button" className="quiet" onClick={leave}>
+                  <Plus />
+                  New analysis
+                </button>
+              )
+            }
+            tray={
+              owner
+                ? (x) => (
+                    <BoardTray board={board} open={() => T(true)}>
+                      <AddToBoard key={x.title} board={board} item={x} />
+                    </BoardTray>
+                  )
+                : undefined
+            }
+          />
+        </Thread>
       )}
       <BoardNotice board={board} />
       {panel && (
         <Dialog title={panel} onClose={() => P("")}>
-          {panel === "History"
-            ? history.map((x) => (
-                <button type="button" className="option" key={x.id} disabled={busy} onClick={() => show(x)}>
-                  {x.question}
-                </button>
-              ))
-            : <Definitions />}
+          {panel === "History" ? (
+            <Past chats={chats} db="commerce" disabled={busy} onOpen={(x) => show(() => chats.show(x))} onClear={leave} />
+          ) : (
+            <Definitions />
+          )}
         </Dialog>
       )}
     </Frame>

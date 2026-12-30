@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BookOpen, Check, CodeXml, Flag, FlaskConical, History, Settings2, Table2 } from "lucide-react";
+import { BookOpen, Check, CodeXml, Flag, FlaskConical, History, Plus, Settings2, Table2 } from "lucide-react";
 import { Answer } from "./answer";
 import { AddToBoard, Board, BoardNotice, BoardTray } from "./board";
 import { fromBoard, remember, startsOnBoard, useBack, useBoards } from "./boards";
+import { followUp, Past, Thread } from "./chat";
+import { join, useChats } from "./chats";
 import { Commerce } from "./commerce";
 import { Dialog, Frame } from "./frame";
 import type { MenuItem } from "./frame";
@@ -53,7 +55,10 @@ function App() {
   );
   const [report, R] = useState<any[]>(pack?.report || []);
   const [c, C] = useState<any>();
-  const [a, A] = useState<any>();
+  /** The answer the page starts with, which belongs to no chat. */
+  const [first, A] = useState<any>();
+  const chats = useChats(db, !!cloud);
+  const a = chats.a || first;
   const [q, Q] = useState("");
   const [asked, S] = useState("");
   const [msg, M] = useState("");
@@ -65,31 +70,46 @@ function App() {
   const [panel, P] = useState("");
   const [live, L] = useState(false);
   const [epoch, tick] = useState(0);
-  const [history, H] = useState<any[]>([]);
-  const [stack, K] = useState<any[]>([]);
   const [result, D] = useState<any>();
-  const turn = useRef(0);
+  const latest = useRef(0);
   const board = useBoards({ on: !!cloud, showing: tab === "board", run: cloud?.run });
   // Only the owner adds to boards. Everyone else sees them once there is one.
   const owner = !!cloud && !!c?.admin;
   const boards = !!cloud && (owner || tab === "board" || !!board.list?.length);
   const account = cloud?.account;
   const quota = account?.quota;
-  const show = (d: any, start = false) => {
-    A(d);
+  /** Bring the answer to the front, once `change` has said which one it is. */
+  const show = (change: () => void, start = false) => {
+    change();
     M("");
     Q("");
     P("");
     if (!start) T((x) => (x === "studio" ? x : "dashboard"));
-    scrollTo({ top: 0 });
+  };
+  const bring = (d: any) => show(() => chats.bring(d));
+  /** The reader turns to something else, so a change that is still on its way comes too late. */
+  const turnTo = (change: () => void) => {
+    latest.current++;
+    show(change);
+  };
+  const leave = () => {
+    turnTo(chats.leave);
+    // A quicker question can have overtaken the answer the page starts with.
+    if (!first && c) void ask(c.examples[0], { free: true, start: true });
   };
   async function ask(question: string, o: Ask = {}) {
     if (busy || !question.trim()) return;
-    const mine = ++turn.current;
+    const mine = ++latest.current;
     const free = o.free || !!o.plan || !!o.records;
     const useAI = !free && (live || !!o.again);
     const to = o.model || model;
-    const previous = o.again ? o.again.previous : free && question !== LAST ? null : a?.plan;
+    const previous = o.again ? o.again.previous : question === LAST || (!free && chats.open) ? a?.plan : null;
+    // An example is a question of its own. Everything else goes on with the open chat.
+    // The answer the page starts with joins a chat only when it is changed or followed itself.
+    const into =
+      o.free && question !== LAST
+        ? undefined
+        : chats.open || (first && (o.step || question === LAST) ? join(undefined, db, first) : undefined);
     S(question);
     B(useAI);
     W(cloud && useAI ? to : undefined);
@@ -108,10 +128,10 @@ function App() {
             o.records ? { action: "query", queries: o.records } : o.plan,
             !!o.fresh,
             to,
-            (step) => mine === turn.current && add(step),
+            (step: any) => mine === latest.current && add(step),
           )
         : pack
-          ? (question === LAST && a && pack.data[db].followups[a.question]) || pack.data[db].answers[question]
+          ? (question === LAST && a && pack.data[db].followups[a.followupOf || a.question]) || pack.data[db].answers[question]
           : await (
               await fetch("/ask", {
                 method: "POST",
@@ -120,24 +140,22 @@ function App() {
                   dataset: db,
                   mode: useAI ? "live" : "replay",
                   question,
-                  previous: free && question !== LAST ? null : a?.id,
+                  previous: question === LAST || (!free && chats.open) ? a?.id : null,
                 }),
               })
             ).json();
       // A quicker choice made after this one has already answered.
-      if (mine !== turn.current) return;
+      if (mine !== latest.current) return;
       if (d?.action !== "query") return M(String(d?.message || d?.detail || "Choose one of the example questions."));
-      const next = { ...d, question: d.followupOf || question };
-      K(o.step && a ? [...stack, a] : []);
-      show(next, o.start);
-      H((h) => [next, ...h.filter((x) => x.question !== next.question)].slice(0, 15));
+      const next = { ...d, question };
+      show(() => (o.start ? A(next) : chats.add(into, next, { step: o.step, again: !!o.again })), o.start);
     } catch (e: any) {
-      if (mine !== turn.current) return;
+      if (mine !== latest.current) return;
       const { title, text } = failure(e.reply || { detail: e.message });
       M(cloud ? text : "This answer could not load. Check the server and try again.");
       F({ title, question, previous, from: e.reply?.model });
     } finally {
-      if (mine === turn.current) B(false);
+      if (mine === latest.current) B(false);
     }
   }
   useEffect(() => {
@@ -155,7 +173,7 @@ function App() {
         if (cloud)
           try {
             const opened = await fromBoard(cloud.run);
-            if (opened) show(opened);
+            if (opened) bring(opened);
           } catch (e: any) {
             M(e.message);
           }
@@ -215,6 +233,7 @@ function App() {
         return { wave: dailyWave(c, scope.metric, rows), totals: totals(c, plan, rows) };
       }
     : undefined;
+  const turn = chats.open?.chat.turns[chats.open.at];
   const troubled = msg
     ? failed
     : a?.answered_by && { question: a.question, previous: a.previous, from: a.answered_by.model };
@@ -250,7 +269,7 @@ function App() {
       onDataset={openDataset}
       menu={menu}
       ask={{
-        placeholder: live || !cloud ? "Ask about " + titles[db] : "Choose an example",
+        placeholder: live || !cloud ? followUp(chats.open) || "Ask about " + titles[db] : "Choose an example",
         examples,
         note,
         busy,
@@ -274,51 +293,64 @@ function App() {
           }}
         />
       ) : tab === "board" ? (
-        <Board board={board} owner={owner} db={db} open={show} />
+        <Board board={board} owner={owner} db={db} open={bring} />
       ) : a || busy || msg ? (
-        <Answer
-          a={a}
-          c={c}
-          run={run}
-          query={cloud?.query}
-          daily={daily}
+        <Thread
+          open={chats.open}
           busy={busy}
           msg={msg}
-          title={failed?.title}
-          asked={asked}
-          waiting={waiting}
-          steps={steps}
-          deeper={
-            troubled && offersDeepSeek(troubled.from, account)
-              ? () => ask(troubled.question, { again: troubled, model: "deepseek" })
-              : undefined
-          }
-          again={() => ask(a.question, { again: a, fresh: true, model: a.answered_by?.model })}
-          retry={() => {
-            Q(asked);
-            document.getElementById("question")?.focus();
-          }}
-          dismiss={() => M("")}
-          back={
-            stack.length
-              ? () => {
-                  const last = stack.at(-1);
-                  K(stack.slice(0, -1));
-                  show(last);
-                }
-              : undefined
-          }
-          details={() => P("Query details")}
-          tray={
-            owner
-              ? (x) => (
-                  <BoardTray board={board} open={() => go("board")}>
-                    <AddToBoard key={x.title} board={board} item={x} />
-                  </BoardTray>
-                )
-              : undefined
-          }
-        />
+          c={c}
+          onOpen={(at) => turnTo(() => chats.show(chats.open!.chat, at))}
+          onNew={leave}
+        >
+          <Answer
+            a={a}
+            c={c}
+            run={run}
+            query={cloud?.query}
+            daily={daily}
+            busy={busy}
+            msg={msg}
+            title={failed?.title}
+            asked={asked}
+            waiting={waiting}
+            steps={steps}
+            deeper={
+              troubled && offersDeepSeek(troubled.from, account)
+                ? () => ask(troubled.question, { again: troubled, model: "deepseek" })
+                : undefined
+            }
+            again={() => ask(a.question, { again: a, fresh: true, model: a.answered_by?.model })}
+            retry={() => {
+              Q(asked);
+              document.getElementById("question")?.focus();
+            }}
+            dismiss={() => M("")}
+            back={
+              turn?.step && turn.after !== undefined
+                ? () => turnTo(() => chats.show(chats.open!.chat, turn.after))
+                : undefined
+            }
+            actions={
+              chats.open?.chat.turns.length === 1 && (
+                <button type="button" className="quiet" onClick={leave}>
+                  <Plus />
+                  New analysis
+                </button>
+              )
+            }
+            details={() => P("Query details")}
+            tray={
+              owner
+                ? (x) => (
+                    <BoardTray board={board} open={() => go("board")}>
+                      <AddToBoard key={x.title} board={board} item={x} />
+                    </BoardTray>
+                  )
+                : undefined
+            }
+          />
+        </Thread>
       ) : (
         <main className="message">
           <p>Loading {titles[db]}…</p>
@@ -331,20 +363,9 @@ function App() {
             <Records db={db} run={(records) => ask(records[0].title, { records, step: true })} />
           )}
           {panel === "Metric catalog" && c && <Catalog c={c} />}
-          {panel === "History" &&
-            history.map((x) => (
-              <button
-                type="button"
-                className="option"
-                key={x.id || x.question}
-                onClick={() => {
-                  K([]);
-                  show(x);
-                }}
-              >
-                {x.question}
-              </button>
-            ))}
+          {panel === "History" && (
+            <Past chats={chats} db={db} disabled={busy} onOpen={(x) => turnTo(() => chats.show(x))} onClear={leave} />
+          )}
           {panel === "AI questions" && c && (
             <AI
               c={c}

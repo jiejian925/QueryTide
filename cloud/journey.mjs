@@ -1,17 +1,17 @@
 /*
  * Live boards as people use them: the built site in Edge or Chrome, with real clicks, keys and drags.
  * It needs a browser, so it is not part of cloud/test.sh. Set PICTURES to a folder to keep pictures of the pages.
- * The parts flow, faults, sizes and steps do not depend on each other. `node cloud/journey.mjs flow` runs one, so they can run side by side.
+ * The parts flow, faults, sizes, steps and chats do not depend on each other. `node cloud/journey.mjs flow` runs one, so they can run side by side.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import {launch,until,wait} from "./browser.mjs";
-import {asked,owner,replies,serve,turns} from "./journey-site.mjs";
+import {asked,followed,owner,replies,serve,turns} from "./journey-site.mjs";
 
 const part=process.argv[2];
-const parts={flow,faults,sizes,steps};
-if(part&&!Object.hasOwn(parts,part))throw Error("Use flow, faults, sizes, steps or nothing for all.");
+const parts={flow,faults,sizes,steps,chats};
+if(part&&!Object.hasOwn(parts,part))throw Error("Use flow, faults, sizes, steps, chats or nothing for all.");
 let site=await serve();
 const browser=await launch(), pictures=process.env.PICTURES;
 let bucket=site.env.BUCKET;
@@ -81,6 +81,178 @@ async function steps(){
   await page.see(()=>document.querySelector(".answer .receipt")&&!document.querySelector(".steps"));
   assert.deepEqual(page.problems,[]);
   passed("working-steps");
+}
+/** A first question and its follow-ups stay together: on the page, in the history and after a reload. */
+async function chats(){
+  const me=await browser.visitor({headers:owner}), page=await me.page(site.url+"/?dataset=flights");
+  const ready=()=>page.see(()=>document.querySelector(".says h1")&&document.querySelector(".tray .add"));
+  const rows=()=>page.evaluate(()=>[...document.querySelectorAll(".chat li")].map(x=>x.querySelector(".said").firstChild.textContent+(x.querySelector("[aria-current]")?" *":"")));
+  const history=async()=>{
+    await page.click(".more > button");
+    await page.click("#more button","History");
+    await page.see(()=>document.querySelector("dialog h2")?.textContent==="History");
+    await wait(200);
+    return page.evaluate(()=>[...document.querySelectorAll(".past")].map(x=>[x.querySelector("b").textContent,...[...x.querySelectorAll("span")].map(y=>y.textContent)]));
+  };
+  const close=()=>page.click("dialog button","Close");
+  const box=()=>page.evaluate(()=>document.querySelector("#question").placeholder);
+  const late="avg(flights.arr_delay >= 15) as delay_rate", top=n=>[{title:"Delay rate by destination",sql:`select flights.dest as destination, ${late} from flights group by flights.dest order by delay_rate desc limit ${n}`,parameters:[],fields:["destination"],measures:["delay_rate"],chart:"horizontal"}];
+  const first="What is the worst delay rate by destination?", second="Only show the top 10", third="And the top 5", fourth="Now the top 3";
+  Object.assign(replies,{[first]:top(100),[second]:top(10),[third]:top(5),[fourth]:top(3)});
+  const said=async(question,at)=>{await ask(page,question);await page.see(n=>document.querySelectorAll(".chat li").length===n,at)};
+  const before=()=>followed.at(-1)?.queries?.[0].sql.match(/limit (\d+)/)?.[1];
+
+  await ready();
+  assert.equal(await box(),"Ask about NYC flights");
+  assert.deepEqual(await history(),[],"The answer the page starts with is no question of the reader");
+  await close();
+  await said(first,0);
+  await said(second,2);
+  assert.equal(before(),"100","The AI gets the answer that is followed");
+  await said(third,3);
+  assert.deepEqual(await rows(),[first,second,third+" *"]);
+  await picture(page,"chat-desktop");
+  // An earlier answer opens in full, and a follow-up then follows that one.
+  await page.click(".chat li button");
+  await page.see(()=>document.querySelector(".chat li:first-child [aria-current]"));
+  assert.equal(await box(),"Ask a follow-up to question 1");
+  assert.ok(await page.evaluate(()=>!!document.activeElement.closest(".chat li:first-child")),"The focus stays on the question");
+  await said(fourth,4);
+  assert.equal(before(),"100");
+  assert.equal(await page.evaluate(()=>document.querySelector(".chat li:last-child .said small").textContent),"Follows question 1");
+  assert.deepEqual(await history(),[[first,second,third,fourth]],"One entry holds the first question and its follow-ups");
+  await picture(page,"chat-history");
+  await close();
+  // A change to the words of an answer is a step of the same chat, with a way back.
+  await page.click(".scope button","Build a question");
+  await page.see(()=>document.querySelectorAll(".chat li").length===5&&document.querySelector(".scope .back"));
+  await page.click(".scope .back");
+  await page.see(()=>document.querySelector(".chat li:nth-child(4) [aria-current]"));
+
+  // A new analysis starts another chat, and so does an example.
+  await page.click(".chat button","New analysis");
+  await page.see(()=>!document.querySelector(".chat")&&document.querySelector(".says h1"));
+  await said(second,0);
+  assert.equal(followed.at(-1),undefined,"The first question of a chat follows nothing");
+  await page.type("#question","delay");
+  await page.click('.asklist [role="option"]');
+  await page.see(()=>!document.querySelector(".chat")&&!document.querySelector("#question").value&&document.querySelector(".scope .pick"));
+  const all=await history();
+  assert.deepEqual([all.length,all[1],all[2].slice(0,2)],[3,[second],[first,second]]);
+  await close();
+
+  // The chats outlast a reload, and stay with their dataset, their browser and the page.
+  await page.goto(site.url+"/?dataset=flights");
+  await ready();
+  assert.deepEqual(await history(),all);
+  await page.click(".past:nth-of-type(3)");
+  await page.see(()=>document.querySelectorAll(".chat li").length===5);
+  await page.click(".chat li:nth-child(3) button");
+  const calls=asked.length;
+  await said(fourth,6);
+  assert.deepEqual([before(),asked.length>calls],["5",true],"The chat goes on after a reload");
+  assert.ok(![...bucket.items.keys()].some(k=>/chat/.test(k)),"The server keeps no chat");
+  const guest=await browser.visitor(), other=await guest.page(site.url+"/?dataset=flights");
+  await other.see(()=>document.querySelector(".says h1"));
+  await other.click(".more > button");
+  await other.click("#more button","History");
+  await other.see(()=>document.querySelector("dialog")&&!document.querySelector(".past"));
+
+  // Commerce works the same, also after the AI asked something back.
+  await page.goto(site.url+"/?dataset=commerce");
+  await page.see(()=>document.querySelector("#question")&&!document.querySelector("#question").disabled&&document.querySelector(".tabs"));
+  await wait(400);
+  const revenue="What was the revenue of each region in 1997?";
+  await page.type("#question","How is business?");
+  await page.key("Enter");
+  await page.see(()=>document.querySelector(".message p:last-of-type")?.textContent==="Name a measure.");
+  await ask(page,revenue);
+  replies["Only the first two"]=[{...replies[revenue][0],sql:replies[revenue][0].sql+" limit 2"}];
+  await said("Only the first two",2);
+  assert.match(await page.evaluate(()=>document.querySelector(".chat li").textContent),/How is business\? Name a measure\./);
+  assert.deepEqual(await history(),[["How is business?","Only the first two"]]);
+  await page.goto(site.url+"/?dataset=commerce");
+  await page.see(()=>document.querySelector(".tabs"));
+  assert.equal((await history()).length,1);
+  // Two tabs that go on with one chat keep both ways.
+  const tab=await me.page(site.url+"/?dataset=commerce");
+  await tab.see(()=>!document.querySelector("#question").disabled&&document.querySelector(".tabs"));
+  await tab.click(".more > button");
+  await tab.click("#more button","History");
+  await tab.click(".past");
+  await page.click(".past");
+  replies["Only the first"]=[{...replies[revenue][0],sql:replies[revenue][0].sql+" limit 1"}];
+  await said("Only the first",3);
+  await ask(tab,"Only the first two");
+  await tab.see(()=>document.querySelectorAll(".chat li").length===3);
+  await wait(300);
+  assert.deepEqual((await history()).map(x=>x.at(-1)).sort(),["Only the first","Only the first two"]);
+  // Clearing takes two presses, also in a hurry, and only this dataset's chats go, in every tab.
+  await page.click("dialog button","Clear history");
+  await page.see(()=>document.activeElement.textContent==="Keep them");
+  await page.key("Enter");
+  await page.see(()=>document.activeElement.textContent==="Clear history");
+  await page.click("dialog button","Clear history");
+  await page.click("dialog button","Delete 2 chats");
+  await tab.see(()=>!document.querySelector(".chat")&&document.querySelector(".intro"));
+  await page.see(()=>!document.querySelector("dialog"));
+  assert.deepEqual(await history(),[]);
+  await page.goto(site.url+"/?dataset=commerce");
+  await page.see(()=>document.querySelector(".tabs"));
+  assert.deepEqual(await history(),[]);
+  await page.goto(site.url+"/?dataset=flights");
+  await ready();
+  assert.equal((await history()).length,3);
+  await close();
+
+  // Sizes, in both themes. The list scrolls inside itself.
+  await history();
+  await page.evaluate(()=>document.querySelector(".past").click());
+  await page.see(()=>document.querySelectorAll(".chat li").length===6);
+  for(const theme of ["dark","light"])for(const [width,height] of [[1440,900],[800,1024],[390,844],[320,640]]){
+    await page.size(width,height,width<700);
+    await page.evaluate(theme=>{document.documentElement.dataset.theme=theme},theme);
+    await wait(250);
+    const found=await page.evaluate(width=>{
+      const out=[...document.querySelectorAll(".chat *")].filter(x=>(r=>r.width&&(r.right>width+1||r.left<-1))(x.getBoundingClientRect())).map(x=>x.outerHTML.slice(0,80));
+      const low=[...document.querySelectorAll(".chat button")].map(x=>x.getBoundingClientRect().height).filter(h=>h<(width<700?40:32));
+      return {out,low,wide:document.documentElement.scrollWidth>width,tall:document.querySelector(".chat").offsetHeight>260};
+    },width);
+    assert.deepEqual(found,{out:[],low:[],wide:false,tall:false},theme+" "+width);
+    await picture(page,["chat",theme,width].join("-"));
+  }
+  assert.deepEqual(page.problems,[]);
+
+  // A question that overtakes the opening answer leaves a page to come back to. The opening answer is the first of a chat that changes it.
+  const hasty=await browser.visitor({headers:owner}), early=await hasty.page();
+  await early.call("Page.addScriptToEvaluateOnNewDocument",{source:"{const real=fetch;let held=true;window.fetch=async(u,o)=>{if(held&&String(u).includes('/flights.bin')){held=false;await new Promise(r=>setTimeout(r,2500))}return real(u,o)}}"});
+  await early.goto(site.url+"/?dataset=flights");
+  await early.see(()=>document.querySelector("#question"));
+  await wait(500);
+  await ask(early,first);
+  await early.click(".answer button","New analysis");
+  await early.see(()=>document.querySelector(".scope .pick")&&document.querySelector(".says h1")&&!document.querySelector(".chat"));
+  await early.choose("Group by","origin");
+  await early.see(()=>document.querySelectorAll(".chat li").length===2&&document.querySelector(".scope .back"));
+  await early.click(".scope .back");
+  await early.see(()=>document.querySelector(".chat li:first-child [aria-current]"));
+
+  // A browser that refuses to store still keeps the chats of the page, and says so.
+  const shut=await browser.visitor({headers:owner}), last=await shut.page();
+  await last.call("Page.addScriptToEvaluateOnNewDocument",{source:"indexedDB.open=()=>{throw Error('blocked')}"});
+  await last.goto(site.url+"/?dataset=flights");
+  await last.see(()=>document.querySelector(".says h1")&&document.querySelector(".tray .add"));
+  await ask(last,first);
+  await ask(last,second);
+  await last.see(()=>document.querySelectorAll(".chat li").length===2);
+  await last.click(".more > button");
+  await last.click("#more button","History");
+  await last.see(()=>document.querySelectorAll(".past").length===1&&document.querySelector("dialog").textContent.includes("This browser does not store new chats"));
+  await last.click("dialog button","Clear history");
+  await last.click("dialog button","Delete 1 chat");
+  await last.see(()=>!document.querySelector("dialog")&&!document.querySelector(".chat"));
+  assert.deepEqual(last.problems,[]);
+  passed("chats");
 }
 async function flow(){
   // mixed-board: answers, charts and both, from different questions and datasets, straight from the answer window.

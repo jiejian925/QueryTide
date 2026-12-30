@@ -27,14 +27,17 @@ export const replies={
      join nation on nation.n_nationkey=customer.c_nationkey join region on region.r_regionkey=nation.n_regionkey where orders.o_orderdate >= ? and orders.o_orderdate < ? group by region.r_name order by revenue desc`,["region"],["revenue"],"horizontal",["1997-01-01","1998-01-01"])],
 };
 export const asked=[];
+/** The earlier answer that came with each of those questions. */
+export const followed=[];
 /** What happens before the next calls to the AI are answered, in order: a wait, and an error status if there is one. */
 export const turns=[];
 /** The two providers' addresses in place of the providers. Each reply has what the site asks of the free model. */
 export async function standIn(url,body){
   if(url==="https://openrouter.ai/api/v1/key")return Response.json({data:{}});
   if(!["https://tok.my/v1/chat/completions","https://openrouter.ai/api/v1/chat/completions"].includes(url))throw Error("Unexpected address "+url);
-  const {question}=JSON.parse(JSON.parse(body).messages[1].content);
+  const {question,previous}=JSON.parse(JSON.parse(body).messages[1].content);
   asked.push(question);
+  followed.push(previous);
   const turn=turns.shift();
   if(turn)await new Promise(done=>setTimeout(done,turn.wait));
   if(turn?.status)return Response.json({error:{code:turn.status,message:"Stand-in"}},{status:turn.status});

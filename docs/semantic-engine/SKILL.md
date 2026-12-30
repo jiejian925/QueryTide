@@ -219,7 +219,7 @@ Or:
 
 ### Follow-ups
 
-The client sends the last plan as `previous`. After a clarification, the Commerce page sends the first question with the AI's reply. The other hosted pages do not keep that link, so the person should ask the whole question again.
+The client sends the plan of the open answer as `previous`, which is the last one unless the person opened an earlier question of the chat. It never sends the rest of the chat. The first question of a chat has no `previous`. After a clarification, the Commerce page sends the first question with the AI's reply. The other hosted pages do not keep that link, so the person should ask the whole question again.
 
 ## 6. Checks that code enforces, SQL path
 
