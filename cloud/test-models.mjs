@@ -1,7 +1,7 @@
 /*
  * Which model gets a question, and what a reader is told when it cannot answer. Both AI services are scripted here.
- * Source of each rule: the approved model choice. DeepSeek is the default. Particle-1 never costs money, and steps in
- * when DeepSeek cannot answer. Questions here go to Particle-1 unless they name another model. Both think at High. Saved answers stay apart. Both keys stay on the server. 10 questions cover both models.
+ * Source of each rule: the approved model choice. DeepSeek is the default. OpenRouter never costs money, and steps in
+ * when DeepSeek cannot answer. Questions here go to OpenRouter unless they name another model. Both think at High. Saved answers stay apart. Both keys stay on the server. 10 questions cover both models.
  */
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
@@ -70,17 +70,26 @@ async function site(script=[reply(right)],{env={},left=1000,info}={}){
     ask:(body={},admin)=>call("/plan",{model:"free",...body},admin),account:admin=>call("/account",undefined,admin)};
 }
 
-// Particle-1 picked: only OpenRouter, and every part that keeps it free is there.
+// OpenRouter picked: only OpenRouter, and every part that keeps it free is there.
 {
   const s=await site(), a=await s.ask();
   const [{url,messages,...request}]=s.sent;
   assert.equal(url,openRouter);
-  assert.deepEqual(request,{model:"particle-ai/particle-1:free",temperature:0,response_format:{type:"json_object"},max_tokens:16000,
+  assert.deepEqual(request,{models:["z-ai/glm-5.3:free","particle-ai/particle-1:free","openrouter/free"],temperature:0,response_format:{type:"json_object"},max_tokens:16000,
     reasoning:{effort:"high",exclude:true},provider:{max_price:{prompt:0,completion:0},require_parameters:true}});
   assert.equal(messages.length,2);
-  assert.deepEqual(a.answered_by,{model:"free",name:"Particle-1",level:"High"});
+  assert.deepEqual(a.answered_by,{model:"free",name:"OpenRouter",level:"High",served:"particle-ai/particle-1-20261027:free"});
   assert.equal(a.usage.thinking,true);
   assert.equal(s.to(tok),0);
+}
+// OpenRouter can use another model for each call. The answer names the one that wrote it.
+{
+  const by=(queries,model)=>reply(queries,{model});
+  const mended=await site([by(broken,"a/one:free"),by(right,"b/two:free")]);
+  assert.equal((await mended.ask()).answered_by.served,"b/two:free");
+  assert.equal((await mended.ask()).answered_by.served,"b/two:free","A saved answer keeps the name");
+  const kept=await site([by(broken,"a/one:free"),status(503)]);
+  assert.equal((await kept.ask()).answered_by.served,"a/one:free");
 }
 // DeepSeek picked, or no model named: only Tok, with thinking on.
 for(const model of ["deepseek",undefined]){
@@ -116,8 +125,6 @@ const failures={
   "too slow":[()=>{throw new DOMException("The operation timed out","TimeoutError")},504,"slow"],
   "a cost":[reply(right,{usage:{cost:0.0001}}),502,"unavailable"],
   "no reported cost":[reply(right,{usage:{}}),502,"unavailable"],
-  "the paid model of another size":[reply(right,{model:"particle-ai/particle-1-large"}),502,"unavailable"],
-  "another model":[reply(right,{model:"deepseek/deepseek-v4"}),502,"unavailable"],
   "no model named":[reply(right,{model:undefined}),502,"unavailable"],
   "an empty model name":[reply(right,{model:""}),502,"unavailable"]
 };
@@ -229,7 +236,7 @@ for(const info of [status(500),()=>{throw new TypeError("fetch failed")},()=>new
   assert.equal((await (await site([],{env:{TOK_API_KEY:undefined,OPENROUTER_API_KEY:undefined}})).account()).live,false);
   assert.equal((await (await site([],{info:status(401)})).account(true)).models.free.reason,"key");
 }
-// Every way DeepSeek can fail brings in Particle-1 once, for one question of the allowance. Particle-1 never brings in DeepSeek.
+// Every way DeepSeek can fail brings in OpenRouter once, for one question of the allowance. OpenRouter never brings in DeepSeek.
 const lost={busy:status(429),"key refused":status(401),"no credit":status(402),down:status(503),"connection lost":()=>{throw new TypeError("fetch failed")},"too slow":()=>{throw new DOMException("The operation timed out","TimeoutError")}};
 for(const [name,answer] of Object.entries(lost)){
   const s=await site([answer,reply(right)]), a=await s.ask({model:"deepseek"});
@@ -244,7 +251,7 @@ for(const [name,answer] of Object.entries(lost)){
 {
   const s=await site([status(503),reply([query("select nothing from flights")]),reply(right),status(503)]), a=await s.ask({model:"deepseek"});
   assert.deepEqual([a.status,s.to(tok),s.to(openRouter)],[200,1,2]);
-  assert.equal((await s.ask()).cached>0,true,"It is saved for readers who pick Particle-1");
+  assert.equal((await s.ask()).cached>0,true,"It is saved for readers who pick OpenRouter");
 }
 // A saved backup answer can still fail in the browser, which asks again. So once the allowance is taken it does not serve.
 {
@@ -278,7 +285,7 @@ for(const bad of [reply([],{choices:[{finish_reason:"stop",message:{content:"I a
   const back=reply([],{choices:[{finish_reason:"stop",message:{content:JSON.stringify({action:"clarify",message:"Which year?"})}}]});
   const a=await (await site([status(503),back])).ask({model:"deepseek"});
   assert.equal(a.decision.message,"Which year?");
-  assert.match(a.decision.note,/Particle-1 asked this\. Its host keeps questions and may train on them/);
+  assert.match(a.decision.note,/a free model asked this through OpenRouter\. Its host may keep the question and train on it/);
   for(const model of ["free","deepseek"])assert.equal((await (await site([back])).ask({model})).decision.note,undefined);
 }
 // DeepSeek's own first answer is kept over a backup, and an answer in the wrong form is no failure of the service.

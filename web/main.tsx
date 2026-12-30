@@ -385,7 +385,7 @@ function AI({ c, live, set }: { c: any; live: boolean; set: (live: boolean) => v
     <>
       <p>
         Typed questions go to the model you choose in the question box, with the metric definitions and the plan before
-        them: DeepSeek through Tok, or Particle-1 through OpenRouter. Particle-1 is free and also steps in when DeepSeek cannot answer. Both are asked to think at High. The host of Particle-1 keeps questions and may train on them, so leave private information out. Database rows stay in your
+        them: DeepSeek through Tok, or a free model through OpenRouter. OpenRouter also steps in when DeepSeek cannot answer. Both are asked to think at High. The host of a free model may keep your question and train on it, so leave private information out. Database rows stay in your
         browser. Examples, records and changes to the question on the page never use the AI.
       </p>
       {c.admin ? (
@@ -394,7 +394,7 @@ function AI({ c, live, set }: { c: any; live: boolean; set: (live: boolean) => v
           {account.models?.free.reason === "key"
             ? "The OpenRouter key is missing or was refused."
             : account.models?.free.free_left !== undefined &&
-              "Particle-1 has " + account.models.free.free_left + " free requests left today for everyone."}{" "}
+              "OpenRouter has " + account.models.free.free_left + " free requests left today for everyone."}{" "}
           You have no question limit.{" "}
           <a href="#admin">GitLab settings</a>
         </p>

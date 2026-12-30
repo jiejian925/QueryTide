@@ -169,7 +169,7 @@ In [intelligence.mjs](../../cloud/intelligence.mjs), in this order:
 1. Reject an unknown model, an unknown dataset, an empty question or one over 800 characters. A request that names no model gets DeepSeek.
 2. Find four-digit years from 1900 to 2099, ignoring numbers after words such as "order", "id" or "top". If **every** year is before coverage, or every year is after it, return a clarification. This costs no AI call and no quota. A mix such as 1997 and 2025 goes on to the AI.
 3. Look for a saved answer. The key covers the system prompt, the chosen model with its thinking level and other request settings, dataset, model revision, model files, question and previous plan. Case, extra spaces and final punctuation are ignored. `fresh: true` skips the lookup. Because capitals can matter, as in the ship mode SHIP, a saved answer is compared with the question as typed now. It is asked anew when that finds more to check.
-4. Stop when the chosen model cannot be used: its key is missing or refused, or Particle-1 has no free requests left today. A question for DeepSeek then goes to Particle-1 if that can be used. This takes nothing from the quota. The count of free requests is read from OpenRouter at most once a minute. When it cannot be read, the question goes on.
+4. Stop when the chosen model cannot be used: its key is missing or refused, or OpenRouter has no free requests left today. A question for DeepSeek then goes to OpenRouter if that can be used. This takes nothing from the quota. The count of free requests is read from OpenRouter at most once a minute. When it cannot be read, the question goes on.
 5. Take one use from the visitor's quota, which covers both models. The retries in section 7 do not take another one.
 
 The year check can misfire. "Which aircraft were built in 2004?" is stopped on flights, although the year describes the aircraft.
@@ -183,10 +183,10 @@ It does not receive rows, test questions or reference SQL. Both models are asked
 
 | Model | Route | Request |
 |---|---|---|
-| Particle-1, the backup | `particle-ai/particle-1:free` through OpenRouter | Temperature 0, High effort and a price cap of zero. Its host keeps questions and may train on them. A reply from another model, or one that does not report a cost of 0, is refused |
+| OpenRouter, the backup | `z-ai/glm-5.3:free`, then `particle-ai/particle-1:free`, then `openrouter/free` | Temperature 0, High effort and a price cap of zero. OpenRouter moves to the next one when a model is busy or down. A host may keep the question and train on it. A reply that names no model or does not report a cost of 0 is refused |
 | DeepSeek, the default | `deepseek-v4.1-flash-1214` through Tok, paid | Thinking on at High effort. This model ignores temperature while it thinks |
 
-When DeepSeek is busy, too slow, unavailable, or its key or credit fails before it gave an answer, Particle-1 takes over the question, and `answered_by.backup` is true. It has its own three calls within the same 150 seconds. The server never moves a question from Particle-1 to DeepSeek. The page offers **Ask DeepSeek** on a Particle-1 answer with a warning and when no free model can answer, and only a press sends the question there. The answer returns `answered_by` with the choice and the level that was asked for. A reply can show that a model thought, but not at which level.
+When DeepSeek is busy, too slow, unavailable, or its key or credit fails before it gave an answer, OpenRouter takes over the question, and `answered_by.backup` is true. `answered_by.served` names the free model. It has its own three calls within the same 150 seconds. The server never moves a question from OpenRouter to DeepSeek. The page offers **Ask DeepSeek** on an OpenRouter answer with a warning and when no free model can answer, and only a press sends the question there. The answer returns `answered_by` with the choice and the level that was asked for. A reply can show that a model thought, but not at which level.
 
 ### What the AI returns
 
@@ -414,7 +414,7 @@ Code refuses extra fields, unknown IDs and filter values, dates that are not `YY
 | Question length | 800 characters | Hosted and local |
 | AI calls per question | 3 | Hosted |
 | AI timeout | Hosted: 90 s for the first call, 150 s for all calls of a question. 12 s OpenAI, 90 s Tok local | Planners |
-| Particle-1 requests | Set by OpenRouter for the whole account: 1,000 a day after buying 10 credits, 50 before, and 20 a minute | Hosted |
+| OpenRouter requests | Set by OpenRouter for the whole account: 1,000 a day after buying 10 credits, 50 before, and 20 a minute | Hosted |
 | Visitor quota | 10 per 6 hours per IP address, across both models | Hosted. The administrator has none |
 | Queries per answer | 1 to 4 | Hosted |
 | SQL length, joins, parameters | 6,000 characters, 12, 60 | Statement check |

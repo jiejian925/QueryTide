@@ -1,7 +1,7 @@
 /*
  * node accuracy/run.mjs check              Run every accepted answer through the query checks. No AI, no cost.
  * node accuracy/run.mjs ai [repeats] [limit]   Ask the real AI. Needs TOK_API_KEY and spends provider credit.
- * Add "free" to ask Particle-1 instead, which needs OPENROUTER_API_KEY and uses the free daily requests. "deepseek" is the default.
+ * Add "free" to ask the free models of OpenRouter instead, which needs OPENROUTER_API_KEY and uses the free daily requests. "deepseek" is the default.
  * Add "unseen" to either for the held-out questions of unseen.mjs. "tuned", the default, names the others.
  * node accuracy/run.mjs pairs              Run the broken and right queries of pairs.mjs. No AI, no cost.
  * Build the databases first with build_browser.py and commerce.py.
@@ -170,7 +170,7 @@ await Promise.all(
     }
   }),
 );
-const report = summary(runs, calls, "Live AI accuracy, " + { deepseek: "DeepSeek", free: "Particle-1" }[model] + " at High thinking" + (heldOut ? ", held-out questions" : ""));
+const report = summary(runs, calls, "Live AI accuracy, " + { deepseek: "DeepSeek", free: "OpenRouter" }[model] + " at High thinking" + (heldOut ? ", held-out questions" : ""));
 save("report.md", report);
 save("runs.json", JSON.stringify(runs, null, 1));
 console.log("\n" + report);

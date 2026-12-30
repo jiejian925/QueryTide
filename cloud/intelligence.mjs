@@ -159,7 +159,7 @@ async function reviewedAnswer(env,{pack,db,model,rules,question}){
 }
 async function plan(r, env) {
   const input=await r.json(), owner=admin(r,env);
-  if(input?.model!==undefined&&!knownModel(input.model))return fail("Choose Particle-1 or DeepSeek.",400);
+  if(input?.model!==undefined&&!knownModel(input.model))return fail("Choose OpenRouter or DeepSeek.",400);
   const asked=await asking(env,input);
   if(!asked)return fail("Check your question.",400);
   const {pack,db,model,rules,question,context,data,previous}=asked, [start,end]=model.coverage;
@@ -195,7 +195,7 @@ async function plan(r, env) {
   if(q.blocked)return json({detail:"10 questions used. Your allowance resets at "+new Date(q.reset).toISOString(),quota:q},429,{"Retry-After":String(Math.ceil((q.reset-Date.now())/1000))});
   let usage,decision,issue="",kept=null,compared=false,mended=false,limited=false;
   /**
-   * Particle-1 takes over a question that DeepSeek could not answer. Never the other way, because DeepSeek costs money.
+   * OpenRouter takes over a question that DeepSeek could not answer. Never the other way, because DeepSeek costs money.
    * Returns a saved answer of its own, true when it is to be asked, or false when it cannot be.
    */
   async function stepIn(failure){
@@ -207,7 +207,7 @@ async function plan(r, env) {
     const theirs=input.fresh===true||q&&db!=="commerce"?null:await savedAnswer(env,key);
     return theirs&&stillFits(theirs.body)?json({...asBackup(theirs.body),cached:theirs.at,quota:q||await quota(r,env)}):true;
   }
-  // Marked on the reply alone. The saved answer also serves readers who pick Particle-1 themselves.
+  // Marked on the reply alone. The saved answer also serves readers who pick OpenRouter themselves.
   const bothFailed=()=>stoodInFor&&failed("deepseek",Object.assign(stoodInFor,{sent:true}),owner,q);
   function asBackup(answer){return stoodInFor?{...answer,answered_by:{...answer.answered_by,backup:true}}:answer}
   /**
@@ -223,9 +223,9 @@ async function plan(r, env) {
   /** Run the queries where the data is here, and return the answer. `first` is the answer that this one corrects. */
   async function deliver({decision,compiled},first){
     const results=db==="commerce"?await runCloud(env,model,compiled,decision.queries):[];
-    const answer={decision:{action:"query",queries:decision.queries,assumptions:String(decision.assumptions||"").slice(0,480)},results,revision:pack.revision,usage,answered_by:{model:id,name:providers[id].name,level}};
+    const answer={decision:{action:"query",queries:decision.queries,assumptions:String(decision.assumptions||"").slice(0,480)},results,revision:pack.revision,usage,answered_by:{model:id,name:providers[id].name,level,...(decision.served&&{served:decision.served})}};
     // The other datasets run in the browser, so only the browser learns that a corrected query fails.
-    if(first&&db!=="commerce")answer.fallback={queries:first.decision.queries,assumptions:String(first.decision.assumptions||"").slice(0,480)};
+    if(first&&db!=="commerce")answer.fallback={...(first.decision.served&&{served:first.decision.served}),queries:first.decision.queries,assumptions:String(first.decision.assumptions||"").slice(0,480)};
     // A failed save must not lose the answer.
     try{await env.BUCKET.put(key,JSON.stringify({at:Date.now(),body:answer}))}catch{}
     return json({...asBackup(answer),quota:q});
@@ -240,8 +240,10 @@ async function plan(r, env) {
       // The parser quotes the reply, and words such as "timed out" in it would read as a fault of the database below.
       try{decision=JSON.parse(reply.content)}catch{throw Error("Not JSON")}
       if(decision.action==="clarify")return json({decision:{action:"clarify",message:String(decision.message).slice(0,600),
-        ...(stoodInFor&&{note:"DeepSeek could not answer, so Particle-1 asked this. Its host keeps questions and may train on them."})},quota:q});
+        ...(stoodInFor&&{note:"DeepSeek could not answer, so a free model asked this through OpenRouter. Its host may keep the question and train on it."})},quota:q});
       if(!Array.isArray(decision.queries)||!decision.queries.length||decision.queries.length>4)throw Error("Return 1 to 4 SELECTs.");
+      // Each call can reach another free model, so the name stays with its own answer.
+      decision.served=reply.served;
       const {compiled,mismatches}=examine(model,rules,db,question,previous,decision.queries);
       let draft={decision,compiled,warnings:decision.queries.flatMap(x=>x.warning||[]).length};
       if(mismatches.length&&!compared){

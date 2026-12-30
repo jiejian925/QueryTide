@@ -10,7 +10,7 @@ Two sets of 100 questions. The **tuned** set in [questions.mjs](questions.mjs) g
 python build_browser.py && python commerce.py   # commerce.py needs duckdb-extension-tpch, see relational.yml
 node accuracy/run.mjs check                     # accepted answers against the query checks and the receipt, no AI and no cost
 TOK_API_KEY=... node accuracy/run.mjs ai 3 100  # each question three times, spends provider credit
-OPENROUTER_API_KEY=... node accuracy/run.mjs ai 1 20 free   # the same with Particle-1, from its free daily requests
+OPENROUTER_API_KEY=... node accuracy/run.mjs ai 1 20 free   # the same with the free models of OpenRouter, from its free daily requests
 ```
 
 DeepSeek is asked unless you add `free`. Both think at High, as on the site. Scores from before the model choice are DeepSeek with thinking off.

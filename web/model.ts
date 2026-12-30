@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 /** The two models of the question box. Every new visit starts on the first, and a choice lasts for this browser tab. */
 export const models = [
-  { id: "deepseek", name: "DeepSeek", tag: "Default", text: "Uses paid credit. Particle-1 steps in when it cannot answer." },
-  { id: "free", name: "Particle-1", tag: "Backup", text: "Free. Its host keeps questions and may train on them." },
+  { id: "deepseek", name: "DeepSeek", tag: "Default", text: "Uses paid credit. OpenRouter steps in when it cannot answer." },
+  { id: "free", name: "OpenRouter", tag: "Backup", text: "The strongest free model that is not busy. Its host may keep the question and train on it." },
 ] as const;
 export type Model = (typeof models)[number]["id"];
 export const nameOf = (id: Model) => models.find((m) => m.id === id)!.name;
@@ -63,7 +63,7 @@ export function failure(body: any): { title?: string; text: string } {
   const [title, more] = words[body.reason] || [undefined, text];
   return { title, text: more + cost };
 }
-/** Whether the page may offer DeepSeek for something Particle-1 answered or failed at. Only a press then sends it there. */
+/** Whether the page may offer DeepSeek for something OpenRouter answered or failed at. Only a press then sends it there. */
 export const offersDeepSeek = (from: unknown, account: any) =>
   from === "free" &&
   !!account?.models?.deepseek?.available &&

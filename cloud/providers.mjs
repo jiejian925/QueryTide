@@ -1,14 +1,16 @@
 // The two models a person can choose. The page sends only a name from this table, never an address, model ID or price.
 const providers={
   free:{
-    name:"Particle-1",secret:"OPENROUTER_API_KEY",url:"https://openrouter.ai/api/v1/chat/completions",
-    // The free model name and the zero price cap each keep this route from spending. A list of models or a plugin could reach a paid one.
-    // Its one free host keeps prompts and may train on them, so a rule against either would refuse every request.
-    request:{model:"particle-ai/particle-1:free",temperature:0,response_format:{type:"json_object"},max_tokens:16000,
+    name:"OpenRouter",secret:"OPENROUTER_API_KEY",url:"https://openrouter.ai/api/v1/chat/completions",
+    // Free models only, strongest first. OpenRouter moves to the next when one is busy or down. GLM 5.3 ranks highest
+    // of those that OpenRouter's benchmarks cover, and is often busy. Particle-1 has answered QueryTide's questions. The free router then picks any free model at random.
+    // A paid name in this list would cost money. The zero price cap refuses it too.
+    // Most free hosts keep prompts and some train on them, so a rule against that would leave GLM 5.3 almost alone.
+    request:{models:["z-ai/glm-5.3:free","particle-ai/particle-1:free","openrouter/free"],temperature:0,response_format:{type:"json_object"},max_tokens:16000,
       reasoning:{effort:"high",exclude:true},
       provider:{max_price:{prompt:0,completion:0},require_parameters:true}},
-    // OpenRouter names the served model with or without its date and ":free".
-    accepts:body=>/^particle-ai\/particle-1(-\d{8})?(:free)?$/.test(body.model)&&body.usage?.cost===0
+    // The reply names the model that OpenRouter used. Without a name or a cost of 0 it cannot be trusted to be free.
+    accepts:body=>typeof body.model==="string"&&!!body.model&&body.usage?.cost===0
   },
   deepseek:{
     name:"DeepSeek",secret:"TOK_API_KEY",url:"https://tok.my/v1/chat/completions",
@@ -54,13 +56,13 @@ async function complete(id,env,messages,ms){
   }
   if(!body)throw new CutOff("No JSON");
   if(!accepts(body)){
-    console.warn("Model refused",id,"another model or a cost was reported");
+    console.warn("Model refused",id,"no model or a cost was reported");
     throw new ModelFailure("unavailable");
   }
   const choice=body.choices?.[0], content=choice?.message?.content;
   if(choice?.finish_reason==="length"||typeof content!=="string"||!content.trim())throw new CutOff("Cut off or empty");
   const usage=body.usage||{}, thought=usage.completion_tokens_details?.reasoning_tokens;
-  return {content,usage:{input_tokens:usage.prompt_tokens,output_tokens:usage.completion_tokens,
+  return {content,...(id==="free"&&{served:body.model.slice(0,100)}),usage:{input_tokens:usage.prompt_tokens,output_tokens:usage.completion_tokens,
     // Whether the model thought at all. The thinking itself is never kept.
     ...(typeof thought==="number"?{thinking:thought>0}:{})}};
 }
@@ -98,7 +100,7 @@ async function modelStates(env,owner){
     const failure=await obstacle(id,env);
     states[id]=failure?{available:false,reason:told(failure.reason,owner),...(failure.reset&&{reset:failure.reset})}:{available:true};
   }
-  // Particle-1 stands in for DeepSeek, so the default stays usable without it.
+  // OpenRouter stands in for DeepSeek, so the default stays usable without it.
   if(!states.deepseek.available&&states.free.available)states.deepseek={available:true,backup:true};
   if(owner&&env.OPENROUTER_API_KEY&&Number.isFinite(freeRequests?.remaining))states.free.free_left=freeRequests.remaining;
   return states;

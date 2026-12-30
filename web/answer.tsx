@@ -672,11 +672,11 @@ function Shown(props: any) {
             <Facts rows={facts} />
             {a.answered_by && (
               <Facts
-                rows={[{ label: "Answered by", text: a.answered_by.name + ", " + a.answered_by.level + " thinking" }]}
+                rows={[{ label: "Answered by", text: a.answered_by.name + (a.answered_by.served ? " (" + a.answered_by.served + ")" : "") + ", " + a.answered_by.level + " thinking" }]}
               />
             )}
             {a.answered_by?.backup && (
-              <p>DeepSeek could not answer, so Particle-1 did. Its host keeps questions and may train on them.</p>
+              <p>DeepSeek could not answer, so a free model did through OpenRouter. Its host may keep the question and train on it.</p>
             )}
             {(chosen.length > 0 || a.assumptions) && (
               <>

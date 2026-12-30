@@ -89,7 +89,7 @@ const up={available:true}, both={free:up,deepseek:up}, closed=v.box({value:"deep
 assert.match(closed,/<button[^>]*aria-label="Model: DeepSeek, thinking High"[^>]*aria-expanded="false"/);
 assert(!v.box(undefined).includes("Model:"),"The local edition has no model button");
 const menu=v.menu("deepseek",both);
-assert.equal(text(menu),"DeepSeek High DeepSeek Default Uses paid credit. Particle-1 steps in when it cannot answer. Particle-1 Backup Free. Its host keeps questions and may train on them. Thinking High");
+assert.equal(text(menu),"DeepSeek High DeepSeek Default Uses paid credit. OpenRouter steps in when it cannot answer. OpenRouter Backup The strongest free model that is not busy. Its host may keep the question and train on it. Thinking High");
 assert.deepEqual([...menu.matchAll(/<input[^>]*>/g)].map(([x])=>[/type="radio"/.test(x),x.match(/value="(\w+)"/)[1],/checked/.test(x),/disabled/.test(x)]),
   [[true,"deepseek",true,false],[true,"free",false,false]]);
 const reset=new Date(2026,11,29,19).getTime(), used={available:false,reason:"used_up",reset};
@@ -98,15 +98,16 @@ assert.match(text(spent),/No free requests left today\. It starts again at 7:00.
 assert.deepEqual([...spent.matchAll(/<input[^>]*>/g)].map(([x])=>/disabled/.test(x)),[false,true]);
 
 // The receipt names the model that answered, and an answer without AI names none.
-const by={model:"free",name:"Particle-1",level:"High"}, named=v.html({...answer(generated(rows)),answered_by:by});
-assert.match(text(named),/Answered by Particle-1, High thinking/);
-const stood=/DeepSeek could not answer, so Particle-1 did\. Its host keeps questions and may train on them\./;
+const by={model:"free",name:"OpenRouter",level:"High"}, named=v.html({...answer(generated(rows)),answered_by:by});
+assert.match(text(named),/Answered by OpenRouter, High thinking/);
+assert.match(text(v.html({...answer(generated(rows)),answered_by:{...by,served:"a/one:free"}})),/Answered by OpenRouter \(a\/one:free\), High thinking/);
+const stood=/DeepSeek could not answer, so a free model did through OpenRouter\. Its host may keep the question and train on it\./;
 assert.match(text(v.html({...answer(generated(rows)),answered_by:{...by,backup:true}})),stood);
 assert.doesNotMatch(text(named),stood);
 assert(!text(calm).includes("Answered by"));
 assert.match(text(v.html({...answer(generated(rows)),answered_by:{...by,model:"deepseek",name:"DeepSeek"},cached:reset})),/Ask DeepSeek again/);
 // The wait names the model, counts seconds and shows no progress. The local edition keeps its own words.
-assert.equal(text(v.html(undefined,{busy:true,asked:"Which month?",waiting:"free"})),"Which month? Particle-1 is thinking High thinking takes longer. 0 seconds so far.");
+assert.equal(text(v.html(undefined,{busy:true,asked:"Which month?",waiting:"free"})),"Which month? OpenRouter is thinking High thinking takes longer. 0 seconds so far.");
 assert.match(text(v.html(undefined,{busy:true,asked:"Which month?"})),/Working through your question/);
 
 // DeepSeek is offered for the free route alone, and only while a press could reach it.
@@ -120,17 +121,17 @@ assert.match(v.html({...answer(generated(rows,{warning:[missing]})),answered_by:
 assert.doesNotMatch(v.html({...answer(generated(rows)),answered_by:by},{deeper(){}}),offer,"An answer that fits needs no second model");
 
 // A failure names the model, what happens next and whether the question counted. It never blames the database.
-const failed=(reason,more)=>{const {title,text}=v.failure({model:"free",reason,detail:"Particle-1 is unavailable. Check OPENROUTER_API_KEY and its spending limit.",sent:true,quota:{remaining:3},...more});return title+" | "+text};
+const failed=(reason,more)=>{const {title,text}=v.failure({model:"free",reason,detail:"OpenRouter is unavailable. Check OPENROUTER_API_KEY and its spending limit.",sent:true,quota:{remaining:3},...more});return title+" | "+text};
 const counted="Your question was sent, so it counts toward your 10.";
-assert.match(failed("used_up",{sent:false,reset}),/^Particle-1 has no free requests left today \| It starts again at 7:00.PM\. Your question was not sent and did not use your allowance\.$/);
-assert.equal(failed("busy"),"Particle-1 is busy | Try again in a minute. "+counted);
-assert.equal(failed("slow"),"Particle-1 took too long | Try again, or ask a simpler question. "+counted);
-assert.equal(failed("unavailable"),"Particle-1 is unavailable | Try again later. "+counted);
-assert.equal(failed("key",{quota:{admin:true}}),"Particle-1 is unavailable | Its key or spending limit needs attention.");
+assert.match(failed("used_up",{sent:false,reset}),/^OpenRouter has no free requests left today \| It starts again at 7:00.PM\. Your question was not sent and did not use your allowance\.$/);
+assert.equal(failed("busy"),"OpenRouter is busy | Try again in a minute. "+counted);
+assert.equal(failed("slow"),"OpenRouter took too long | Try again, or ask a simpler question. "+counted);
+assert.equal(failed("unavailable"),"OpenRouter is unavailable | Try again later. "+counted);
+assert.equal(failed("key",{quota:{admin:true}}),"OpenRouter is unavailable | Its key or spending limit needs attention.");
 assert.deepEqual(v.failure({detail:"10 questions used."}),{text:"10 questions used."});
-const trouble=v.html(undefined,{msg:"Try again in a minute.",title:"Particle-1 is busy",asked:"Which month?",retry(){},deeper(){}});
+const trouble=v.html(undefined,{msg:"Try again in a minute.",title:"OpenRouter is busy",asked:"Which month?",retry(){},deeper(){}});
 assert.match(trouble,offer);
-assert.equal(text(trouble),"Which month? Particle-1 is busy Try again in a minute. Ask DeepSeek Edit question");
+assert.equal(text(trouble),"Which month? OpenRouter is busy Try again in a minute. Ask DeepSeek Edit question");
 
 // Commerce months come from the daily totals alone. These are real rows of that table.
 const db=new DatabaseSync(":memory:"), sql=readFileSync("cloud/migrations/0002_rollups.sql","utf8");

@@ -62,7 +62,7 @@ globalThis.fetch = async (path, opts = {}) => {
       [aircraftOnlyReply]:named?aircraft:average(`select avg(p.year) as average_year ${planes}`,"average_year"),
     }[question];
     return Response.json({
-      model: "particle-ai/particle-1:free",
+      model: correction ? "b/two:free" : "particle-ai/particle-1:free",
       usage: { cost: 0 },
       choices: [
         {
@@ -159,7 +159,7 @@ assert.deepEqual((await cloud.ask("delivery", "Compare the number of orders by s
 const key = env.TOK_API_KEY;
 delete env.TOK_API_KEY;
 const { answered_by: stoodIn } = await cloud.ask("delivery", "Compare the number of orders by state", null, true, undefined, true, "deepseek");
-assert.deepEqual([stoodIn.model, stoodIn.name, stoodIn.backup], ["free", "Particle-1", true]);
+assert.deepEqual([stoodIn.model, stoodIn.name, stoodIn.backup, stoodIn.served], ["free", "OpenRouter", true, "particle-ai/particle-1:free"]);
 const spare = env.OPENROUTER_API_KEY;
 delete env.OPENROUTER_API_KEY;
 await assert.rejects(cloud.ask("delivery", "Compare the number of orders by state", null, true, undefined, true, "deepseek"), (e) => {
@@ -168,6 +168,10 @@ await assert.rejects(cloud.ask("delivery", "Compare the number of orders by stat
 });
 assert.equal(cloud.account.models.deepseek.available, false, "The menu learns that the model is out of use");
 env.OPENROUTER_API_KEY = spare;
+// Two free models wrote the two versions here, and only the first one runs. The page names the model of the SQL it shows.
+const july = await cloud.ask("flights", julyQuestion, null, true, undefined, false, "deepseek");
+assert.match(july.sql, /select avg\(distance\)/);
+assert.deepEqual([july.answered_by.served, july.answered_by.backup], ["particle-ai/particle-1:free", true]);
 env.TOK_API_KEY = key;
 // The reported refusal of accuracy question flights-14. 136.7 is the total seats of flights with an aircraft record over their number.
 const seats = await cloud.ask("flights", seatsQuestion, null, true);

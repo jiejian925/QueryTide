@@ -518,8 +518,18 @@ async function ask(
       results = await runBatch(db, d.queries, c.catalog.metrics);
     } catch (e) {
       // The corrected queries did not run. The first ones still stand, with their warning.
-      if (d.fallback)
-        return ask(db, q, previous, live, { ...d.fallback, action: "query", revision: d.revision, usage, cached, answered_by });
+      if (d.fallback) {
+        const { served, ...first } = d.fallback;
+        return ask(db, q, previous, live, {
+          ...first,
+          action: "query",
+          revision: d.revision,
+          usage,
+          cached,
+          // Another free model may have written the first ones.
+          answered_by: served ? { ...answered_by, served } : answered_by,
+        });
+      }
       // This SQL runs only in the browser, so a saved answer may never have worked.
       const broken = !/^Could not load/.test((e as Error).message);
       if (!cached && !(review && live && broken))
